@@ -53,7 +53,8 @@ management remains in Member Tools; self-delete remains in My Account.
   after each run and retains the last detection and clearance times and the
   highest observed pending count for the latest incident, including after
   recovery. Preview-mode staging can show a backlog because it holds the queue.
-- Messaging shows counts and pages of 50 records, filterable by status, including
+- Messaging → Inbound shows the Needs attention count, recent received mail, inbox shortcuts, and on-demand plain-text previews. Club Administrators can mark mail reviewed. See [Inbound email](email.md#inbound-email) for provisioning.
+- Messaging → Outbound shows counts and pages of 50 records, filterable by status, including
   recipient, kind, subject, created/available/sent times, attempts and safe errors.
   Pagination uses `(created_at,id)`. Club Administrators can expand **Preview message** to inspect queued message text and recipient; provider response payloads and credentials remain omitted.
 - Retry locks the failed row, retains ID/content/recipient/attempt count and the
