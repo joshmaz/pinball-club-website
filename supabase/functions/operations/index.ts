@@ -1,3 +1,4 @@
+import { sendInboundSample } from "../inbound-email/send-sample.ts";
 import { getReceivedEmail } from "../inbound-email/provider.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.56.1";
 import { getMatchplay } from "../matchplay-event-review/provider.mjs";
@@ -29,6 +30,16 @@ Deno.serve(async req => {
     const body = await req.json();
     const { action } = body;
     const token = (Deno.env.get("MATCHPLAY_API_TOKEN") || "").trim();
+    const staging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
+    if (action === "inbound_send_sample") {
+      if (!staging) return json({ error: "Synthetic email is available only in staging." }, 409);
+      const secret = Deno.env.get("RESEND_INBOUND_WEBHOOK_SECRET");
+      if (!secret) return json({ error: "The staging signing secret is missing." });
+      const response = await sendInboundSample(url, body.kind, secret);
+      if (!response) return json({ error: "Choose a sample email." });
+      if (!response.ok) return json({ error: "The staging webhook rejected the sample." });
+      return json({ ok: true });
+    }
     if (action === "inbound_list") {
       const attention = ["pending", "message", "reply", "unknown"];
       let query = db.from("snh_inbound_email")
@@ -42,7 +53,7 @@ Deno.serve(async req => {
           .is("reviewed_at", null).in("classification", attention),
       ]);
       if (page.error || count.error) return json({ error: "Inbound mail could not load." }, 503);
-      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count });
+      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canSendSample: staging });
     }
     if (action === "inbound_preview" || action === "inbound_review") {
       if (!Number.isSafeInteger(body.id) || body.id < 1) return json({ error: "Invalid message ID." }, 400);

@@ -1,3 +1,4 @@
+import { getInboundSample, isInboundStaging } from "./samples.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.56.1";
 import { Webhook } from "npm:svix@1.76.1";
 import { classifyInbound } from "./classify.mjs";
@@ -5,6 +6,7 @@ import { getReceivedEmail } from "./provider.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response(null, { status: 405 });
+  const staging = isInboundStaging(Deno.env.get("SUPABASE_URL"));
   const workerSecret = Deno.env.get("INBOUND_EMAIL_WORKER_SECRET");
   const scheduled = req.headers.get("x-inbound-worker-secret");
   try {
@@ -14,7 +16,7 @@ Deno.serve(async (req) => {
     });
     if (scheduled !== null) {
       if (!workerSecret || scheduled !== workerSecret) return new Response(null, { status: 401 });
-      if (!Deno.env.get("RESEND_INBOUND_API_KEY")) return new Response(null, { status: 503 });
+      if (!staging && !Deno.env.get("RESEND_INBOUND_API_KEY")) return new Response(null, { status: 503 });
       const { data, error } = await db.rpc("snh_claim_inbound_email");
       if (error) throw error;
       for (const mail of data) {
@@ -46,6 +48,7 @@ Deno.serve(async (req) => {
     };
     if (event.type !== "email.received") return new Response("OK");
     const mail = event.data;
+    if (staging && !getInboundSample(mail.email_id)) return new Response(null, { status: 422 });
     const { error } = await db.from("snh_inbound_email").upsert({
       resend_id: mail.email_id,
       internet_message_id: mail.message_id,

@@ -2,7 +2,7 @@
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
-  var messagingView = 'outbound', inboundRows = [], inboundCursor = null, inboundCount = 0, inboundAttention = true;
+  var messagingView = 'outbound', inboundRows = [], inboundCursor = null, inboundCount = 0, inboundAttention = true, canSendInboundSample = false;
   var inboxes = ['info', 'support', 'webmaster'].map(function (name) { return name + '@snhpinballclub.com'; });
   var names = { matchplay: 'Match Play', ifpa: 'IFPA', pinballmap: 'Pinball Map', pintips: 'PinTips', opdb: 'OPDB', ipdb: 'IPDB', kineticist: 'Kineticist' };
   function el(tag, text, parent) {
@@ -660,6 +660,20 @@
   }
   function renderInbound() {
     el('h4', 'Inbound email', content);
+    if (canSendInboundSample) {
+      var controls = el('div', null, content);
+      var label = el('label', 'Sample email ', controls);
+      var sample = el('select', null, label);
+      Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
+        .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });
+      button('Send synthetic email', controls, function () {
+        mutate(async function () {
+          await edge('inbound_send_sample', { kind: sample.value });
+          inboundAttention = false;
+          return { message: 'Sample received. The scheduled worker classifies it within five minutes.' };
+        });
+      });
+    }
     el('p', inboundCount + ' need attention', content);
     button(inboundAttention ? 'Show all mail' : 'Show needs attention', content, function () {
       inboundAttention = !inboundAttention;
@@ -717,6 +731,7 @@
     inboundRows = append ? inboundRows.concat(page.rows) : page.rows;
     inboundCursor = page.more ? page.rows[page.rows.length - 1].id : null;
     inboundCount = page.attention;
+    canSendInboundSample = page.canSendSample === true;
   }
   async function loadInbound(append) {
     if (busy) return;
