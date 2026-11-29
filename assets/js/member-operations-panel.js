@@ -2,6 +2,8 @@
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
+  var messagingView = 'outbound', inboundRows = [], inboundCursor = null, inboundCount = 0, inboundAttention = true;
+  var inboxes = ['info', 'support', 'webmaster'].map(function (name) { return name + '@snhpinballclub.com'; });
   var names = { matchplay: 'Match Play', ifpa: 'IFPA', pinballmap: 'Pinball Map', pintips: 'PinTips', opdb: 'OPDB', ipdb: 'IPDB', kineticist: 'Kineticist' };
   function el(tag, text, parent) {
     var node = document.createElement(tag);
@@ -19,16 +21,18 @@
     if (!window.location) return;
     var params = new URLSearchParams(window.location.search);
     params.set('panel', 'operations'); params.set('section', current);
-    if (current === 'messaging' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
+    if (current === 'messaging' && messagingView === 'outbound' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
+    if (current === 'messaging' && messagingView === 'inbound') params.set('mail', 'inbound'); else params.delete('mail');
     params.delete('game'); params.delete('event');
     window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
   }
   async function selectSection(section, messageStatus) {
     if (busy) return;
     current = section;
-    if (messageStatus !== undefined) filter = messageStatus;
+    if (messageStatus !== undefined) { filter = messageStatus; messagingView = 'outbound'; }
     route();
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); }
+    else if (current === 'messaging' && messagingView === 'inbound') await loadInbound(false);
     else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await loadMessages(false); }
     else if (!snapshot) await load();
     else render();
@@ -509,6 +513,8 @@
       });
     }
     if (current === 'messaging') {
+      renderMessagingTabs();
+      if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       renderEmailTemplateTester(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
@@ -640,6 +646,88 @@
     }
     setBusy();
   }
+  function renderMessagingTabs() {
+    var views = el('div', null, content);
+    views.setAttribute('role', 'group');
+    views.setAttribute('aria-label', 'Messaging views');
+    ['outbound', 'inbound'].forEach(function (view) {
+      var tab = button(view === 'inbound' ? 'Inbound' : 'Outbound', views, function () {
+        messagingView = view;
+        selectSection('messaging');
+      });
+      tab.setAttribute('aria-pressed', String(view === messagingView));
+    });
+  }
+  function renderInbound() {
+    el('h4', 'Inbound email', content);
+    el('p', inboundCount + ' need attention', content);
+    button(inboundAttention ? 'Show all mail' : 'Show needs attention', content, function () {
+      inboundAttention = !inboundAttention;
+      loadInbound(false);
+    });
+    var body = table(['Received / inbox', 'Sender / subject', 'Classification', 'Review']);
+    var labels = { pending: 'Awaiting classification', message: 'Message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam', unknown: 'Unclassified' };
+    inboundRows.forEach(function (mail) {
+      var row = el('tr', null, body);
+      var inbox = cell(row, date(mail.received_at));
+      mail.recipients.forEach(function (recipient) {
+        var address = recipient.toLowerCase().trim();
+        if (inboxes.indexOf(address) === -1) { el('div', recipient, inbox); return; }
+        var link = el('a', 'Open ' + address.split('@')[0] + ' inbox', el('div', null, inbox));
+        link.href = 'https://resend.com/inboxes/' + address;
+        link.target = '_blank'; link.rel = 'noopener noreferrer';
+      });
+      var summary = cell(row, mail.sender);
+      el('div', mail.subject || '(No subject)', summary);
+      cell(row, labels[mail.classification]);
+      var review = cell(row, mail.reviewed_at ? 'Reviewed ' + date(mail.reviewed_at) : '');
+      button('Preview', review, function () { previewInbound(mail); });
+      if (!mail.reviewed_at) button('Mark reviewed', review, function () {
+        mutate(async function () {
+          await edge('inbound_review', { id: mail.id });
+          return { message: 'Message marked reviewed.' };
+        });
+      });
+    });
+    if (!inboundRows.length) el('p', inboundAttention ? 'No inbound mail needs attention.' : 'No inbound mail recorded.', content);
+    if (inboundCursor) button('Load older mail', content, function () { loadInbound(true); });
+  }
+  async function previewInbound(mail) {
+    var dialog = el('dialog', null, document.body);
+    var heading = el('h4', mail.subject || '(No subject)', dialog);
+    heading.id = 'inbound-preview-heading';
+    dialog.setAttribute('aria-labelledby', heading.id);
+    el('p', 'From ' + mail.sender, dialog);
+    el('p', 'To ' + mail.recipients.join(', '), dialog);
+    el('p', date(mail.received_at), dialog);
+    var preview = el('pre', 'Loading preview...', dialog);
+    preview.style.whiteSpace = 'pre-wrap';
+    preview.style.overflowWrap = 'anywhere';
+    preview.setAttribute('aria-live', 'polite');
+    button('Close', dialog, function () { dialog.close(); });
+    dialog.addEventListener('close', function () { dialog.remove(); });
+    dialog.showModal();
+    try {
+      var result = await edge('inbound_preview', { id: mail.id });
+      preview.textContent = result.text || 'No plain-text preview is available.';
+    } catch (error) { preview.textContent = error.message; }
+  }
+  async function fetchInbound(append) {
+    var page = await edge('inbound_list', { attention: inboundAttention, before: append ? inboundCursor : null });
+    inboundRows = append ? inboundRows.concat(page.rows) : page.rows;
+    inboundCursor = page.more ? page.rows[page.rows.length - 1].id : null;
+    inboundCount = page.attention;
+  }
+  async function loadInbound(append) {
+    if (busy) return;
+    busy = true; setBusy();
+    try { await fetchInbound(append); status.textContent = 'Inbound mail refreshed.'; }
+    catch (error) {
+      if (!append) { inboundRows = []; inboundCursor = null; inboundCount = 0; }
+      status.textContent = error.message;
+    }
+    finally { render(); busy = false; setBusy(); }
+  }
   async function fetchMessages(append) {
     var rows = await rpc('snh_operations_messages',{p_status:filter || null,p_before:append && cursor ? cursor.created_at : null,p_before_id:append && cursor ? cursor.id : null});
     messages = append ? messages.concat(rows) : rows;
@@ -659,7 +747,8 @@
     try { pinballmap = await rpc('snh_operations_pinballmap'); pinballmapError=''; }
     catch { pinballmap=null; pinballmapError='Pinball Map import information could not load. Check access and deployment, then refresh.'; }
     try { configuration = await edge('configuration'); } catch { configuration=null; }
-    if (current==='messaging') { await loadTemplateTesterConfiguration(); await fetchMessages(false); }
+    if (current === 'messaging' && messagingView === 'inbound') await fetchInbound(false);
+    else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await fetchMessages(false); }
     render();
   }
   async function load() {
@@ -674,6 +763,7 @@
     root=document.getElementById('member-panel-operations'); if (!root) return;
     if (window.SNHMemberRoutes) current = window.SNHMemberRoutes.read().operationsSection || 'overview';
     if (window.location) { var candidate = new URLSearchParams(window.location.search).get('messageStatus'); if (['pending','sending','sent','failed','canceled'].indexOf(candidate) !== -1) filter=candidate; }
+    if (window.location && new URLSearchParams(window.location.search).get('mail') === 'inbound') messagingView = 'inbound';
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');
     tabs=document.getElementById('operations-sections');
     ['overview','integrations','ai-usage','cache','messaging','jobs','audit'].forEach(function (section) {

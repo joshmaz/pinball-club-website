@@ -1,3 +1,4 @@
+import { getReceivedEmail } from "../inbound-email/provider.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.56.1";
 import { getMatchplay } from "../matchplay-event-review/provider.mjs";
 
@@ -28,6 +29,43 @@ Deno.serve(async req => {
     const body = await req.json();
     const { action } = body;
     const token = (Deno.env.get("MATCHPLAY_API_TOKEN") || "").trim();
+    if (action === "inbound_list") {
+      const attention = ["pending", "message", "reply", "unknown"];
+      let query = db.from("snh_inbound_email")
+        .select("id,sender,recipients,subject,received_at,classification,reviewed_at")
+        .order("id", { ascending: false }).limit(51);
+      if (body.attention === true) query = query.is("reviewed_at", null).in("classification", attention);
+      if (Number.isSafeInteger(body.before) && body.before > 0) query = query.lt("id", body.before);
+      const [page, count] = await Promise.all([
+        query,
+        db.from("snh_inbound_email").select("id", { count: "exact", head: true })
+          .is("reviewed_at", null).in("classification", attention),
+      ]);
+      if (page.error || count.error) return json({ error: "Inbound mail could not load." }, 503);
+      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count });
+    }
+    if (action === "inbound_preview" || action === "inbound_review") {
+      if (!Number.isSafeInteger(body.id) || body.id < 1) return json({ error: "Invalid message ID." }, 400);
+      if (action === "inbound_review") {
+        const result = await db.from("snh_inbound_email")
+          .update({ reviewed_at: new Date().toISOString(), reviewed_by: auth.user.id })
+          .eq("id", body.id).is("reviewed_at", null);
+        if (result.error) return json({ error: "Review could not be saved." }, 503);
+        return json({ ok: true });
+      }
+      const result = await db.from("snh_inbound_email")
+        .select("resend_id").eq("id", body.id).maybeSingle();
+      if (result.error || !result.data) return json({ error: "Message unavailable." });
+      try {
+        const response = await getReceivedEmail(result.data.resend_id);
+        if (response.status === 404) return json({ error: "Resend no longer has this message." });
+        if (!response.ok) return json({ error: "Resend preview is temporarily unavailable." });
+        const mail = await response.json();
+        return json({ text: typeof mail.text === "string" ? mail.text.slice(0, 50000) : "" });
+      } catch {
+        return json({ error: "Resend preview is temporarily unavailable." });
+      }
+    }
     if (action === "configuration") {
       const { data: budget } = await db.rpc("snh_notification_live_status");
       return json({

@@ -245,9 +245,18 @@ Reference: [Resend — Send with Supabase SMTP](https://resend.com/docs/send-wit
 
 Auth email templates are edited in Supabase Dashboard → Authentication → Email Templates. A few templates already reference `support@snhpinballclub.com` for help copy.
 
-## Inbound mail (temporary)
+## Inbound email
 
-Until a dedicated mailbox exists, **Cloudflare Email Routing** forwards `support@snhpinballclub.com` to the operator inbox. Outbound auth mail still sends through Resend; forwarding only affects replies and mail sent *to* the support address.
+Resend receives mail for the club's custom domain. The former Cloudflare Email Routing forward from support to the operator inbox was temporary and has been removed.
+
+Club Administrators can use **Operations → Messaging → Inbound** to review mail for Info, Support, Webmaster and other addresses handled by Resend. The webhook stores metadata, the scheduled worker classifies messages, and Preview fetches the plain-text body from Resend on demand. Provider retention limits preview availability. Marking mail reviewed records the reviewer and time in Supabase. The view displays the Needs attention count.
+
+### Provisioning and verification
+
+1. Apply the inbound email migration and deploy the `inbound-email` and `operations` Edge Functions to the intended Supabase project before publishing the updated dashboard.
+2. Set `RESEND_INBOUND_WEBHOOK_SECRET` to the signing secret for the Resend webhook and `RESEND_INBOUND_API_KEY` to a server-side key that can retrieve received emails. Set `INBOUND_EMAIL_WORKER_SECRET` in Edge Function secrets and the same value as `snh_inbound_email_worker_secret` in Vault. The five-minute scheduled worker uses the existing `snh_pinballmap_ingest_supabase_url` Vault entry for the project URL.
+3. Subscribe the production endpoint (`/functions/v1/inbound-email`) to `email.received`. Use an isolated receiving setup and separate webhook credentials in staging to keep production correspondence out of staging.
+4. Verify delivery to Info, Support, Webmaster, and another club address. Check that a retried webhook produces a single row, the worker classifies new rows, a Club Administrator can preview and mark a message reviewed, and other users cannot access the data.
 
 ## Secrets checklist
 
