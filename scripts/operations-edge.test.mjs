@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { createClient } from '@supabase/supabase-js';
 const sources = {};
 for (const name of ['operations','notification-dispatch']) sources[name] = ts.transpileModule(
- await readFile(new URL(`../supabase/functions/${name}/index.ts`,import.meta.url),'utf8').then(s=>s.replace(/^import .*;\n/gm,'')),
+ await readFile(new URL(`../supabase/functions/${name}/index.ts`,import.meta.url),'utf8').then(s=>s.replace(/^import .*;\r?\n/gm,'')),
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 function setup(t,name,options={}) {
  const calls=[]; let handler;
@@ -15,6 +15,7 @@ function setup(t,name,options={}) {
   const url=new URL(input); calls.push({url,init});
   if(url.hostname==='api.resend.com') return Response.json({id:'mock-provider-id'});
   if(url.pathname==='/auth/v1/user') return Response.json({id:'user'});
+  if(url.pathname==='/rest/v1/snh_inbound_email') return Response.json({resend_id:'resend-message'});
   if(url.pathname==='/rest/v1/members') return Response.json(options.denied ? [] : [{id:'member'}]);
   if(url.pathname==='/rest/v1/rpc/snh_notification_live_status') return Response.json({rolling_limit:100,per_run_limit:10,sent_last_24h:0,in_flight:0,used:0,remaining:100,eligible_pending:1,waiting_pending:0,expired_pending:0});
   if(url.pathname==='/rest/v1/rpc/snh_observe_notification_backlog') return Response.json(null);
@@ -29,10 +30,11 @@ function setup(t,name,options={}) {
   throw new Error('Unexpected fetch '+url);
  };
  t.mock.method(globalThis,'fetch',fakeFetch);
- new Function('Deno','createClient','getMatchplay',sources[name])(
+ new Function('Deno','createClient','getMatchplay','getReceivedEmail',sources[name])(
  {env:{get:k=>env[k]},serve:fn=>{handler=fn;}},
  (url,key,opts)=>createClient(url,key,{...opts,global:{...opts?.global,fetch:fakeFetch}}),
- async()=>{if(options.providerFails) throw new Error('private-token');return {data:{userId:123}};});
+ async()=>{if(options.providerFails) throw new Error('private-token');return {data:{userId:123}};},
+ async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});});
  return {calls,request: (body,headers={Authorization:'Bearer user-session'})=>handler(new Request('https://function.test',{
  method:'POST',headers,body:JSON.stringify(body)}))};
 }
@@ -143,4 +145,14 @@ for (const action of ['synthetic', 'send_preview']) test(action + ' still sends 
  assert.deepEqual(JSON.parse(sends[0].init.body).to,['test@example.com']);
  assert.match(JSON.parse(sends[0].init.body).subject,isPreview ? /^\[STAGING PREVIEW\]/ : /^\[STAGING TEST\]/);
  assert.ok(!f.calls.some(c=>/snh_(claim_notification|finish_notification|expire_notification_jobs)/.test(c.url.pathname)));
+});
+
+test('Inbound preview requires a Club Administrator and returns only plain text',async t=>{
+ const denied=setup(t,'operations',{denied:true});
+ assert.equal((await denied.request({action:'inbound_preview',id:7})).status,403);
+ assert.equal(denied.calls.length,2);
+ const allowed=setup(t,'operations');
+ const response=await allowed.request({action:'inbound_preview',id:7});
+ assert.deepEqual(await response.json(),{text:'Plain text'});
+ assert.equal(allowed.calls[2].url.searchParams.get('id'),'eq.7');
 });

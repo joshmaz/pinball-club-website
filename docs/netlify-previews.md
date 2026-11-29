@@ -167,7 +167,7 @@ matching function source in this repository. Confirm its owner and lifecycle
 before relying on it. The read-only inventory found these deployed staging function
 names: `account-delete`, `ai-game-enrich-propose`, `email-template-tester`,
 `fourthwall-connection-test`, `ipdb-reference-sync`, `matchplay-event-review`,
-`notification-dispatch`, `opdb-reference-sync`, `operations`, `photo-finalize`,
+`inbound-email`, `notification-dispatch`, `opdb-reference-sync`, `operations`, `photo-finalize`,
 `photo-publish`, `photo-upload-intent`, `pinballmap-ingest`,
 `publishing-discord-dispatch`, and `publishing-media`. Recheck the deployed function
 list before every release that depends on a capability.
