@@ -336,7 +336,7 @@ Deno.serve(async (req: Request) => {
             "Content-Type": "application/json",
             "Idempotency-Key": "template-test-" + crypto.randomUUID(),
           },
-          body: JSON.stringify({ from, to: [testEmail], template }),
+          body: JSON.stringify({ from, to: [testEmail], reply_to: "support@snhpinballclub.com", template }),
         });
         if (!response.ok) return json({ error: "Resend could not accept this template test. Check the template and sender configuration." }, 502);
         return json({ ok: true, message: "Template test sent to the configured test inbox. No notification was queued." });

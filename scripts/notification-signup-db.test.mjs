@@ -135,7 +135,7 @@ try {
   assert.equal((await db.query("select count(*)::int n from notification_outbox where delivery_deadline_at='infinity'")).rows[0].n, 3, 'Previously queued first attempts adopt the new policy');
   const source = await readFile(new URL('../supabase/functions/notification-dispatch/index.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /membership_editor|membership_admin|club_admin|member_roles/);
-  const js = ts.transpileModule(source.replace(/^import .*;\n/gm, ''), {
+  const js = ts.transpileModule(source.replace(/^import .*;\r?\n/gm, ''), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
   }).outputText;
   const delivered = [], logs = [], accepted = new Map();
