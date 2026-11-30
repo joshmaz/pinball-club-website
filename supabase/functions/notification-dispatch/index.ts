@@ -234,6 +234,10 @@ Deno.serve(async (req) => {
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const request = await req.json().catch(() => ({}));
   if (request && request.action === "send_preview") return sendPreview(db, request.notification_id);
+  if (request?.action === "send_synthetic") {
+    if (!isStagingProject()) return response({ error: "Synthetic tests are available only in staging" }, 409);
+    return dispatch(db, "test");
+  }
   const scheduled = req.headers.get("x-notification-scheduled") === "true";
   const run = await db.from("operations_job_runs").insert({ job: "notification_dispatch" }).select("id").single();
   if (run.error) return response({ error: "Could not record job start" }, 503);
@@ -327,8 +331,7 @@ async function sendPreview(db: SupabaseClient, notificationId: unknown): Promise
   return response({ sent: result.ok, preview: true, error: result.ok ? undefined : result.error }, result.ok ? 200 : 502);
 }
 
-async function dispatch(db: SupabaseClient): Promise<Response> {
-  const mode = Deno.env.get("NOTIFICATION_DELIVERY_MODE") || "preview";
+async function dispatch(db: SupabaseClient, mode = Deno.env.get("NOTIFICATION_DELIVERY_MODE") || "preview"): Promise<Response> {
   const isStaging = isStagingProject();
   if (!["preview", "test", "queue_test", "live"].includes(mode)) return response({ mode, error: "Invalid delivery mode" }, 500);
   if (isStaging && mode === "live") {
@@ -480,7 +483,12 @@ async function send(apiKey: string, from: string, to: string, subject: string,
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },
-      body: JSON.stringify(template ? { from, to: [to], template } : { from, to: [to], subject, text }),
+      body: JSON.stringify({
+        from,
+        to: [to],
+        reply_to: "support@snhpinballclub.com",
+        ...(template ? { template } : { subject, text }),
+      }),
     });
     if (!res.ok) return { ok: false, error: `Resend HTTP ${res.status}` };
     const data = await res.json();
