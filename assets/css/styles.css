@@ -3521,6 +3521,10 @@ footer {
   font-weight: 700;
 }
 
-[data-dues-results] :is(details[data-payer], .dues-payer-row) + :is(details[data-payer], .dues-payer-row) {
+[data-dues-results] details[data-payer] + details[data-payer] {
+  margin-block-start: .75rem;
+}
+
+[data-dues-results] .member-dues-actions + details[data-dues-section] {
   margin-block-start: .75rem;
 }

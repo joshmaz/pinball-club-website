@@ -153,15 +153,12 @@
 
   function renderPayer(parent, group, state, payer, review, reload) {
     const { saved, dates, matches, status, activity } = review;
-    const quickApply = payer?.member_id && dates.length && !group.duplicates;
-    const row = quickApply ? element(parent, "div") : parent;
-    if (quickApply) row.className = "dues-payer-row";
-    const section = element(row, "details");
+    const section = element(parent, "details");
     const linkedMember = payer?.member_id ? state.members.find(member => member.id === payer.member_id) : null;
     const linkLabel = linkedMember?.name
       ? "Linked to " + linkedMember.name
       : payer?.member_id ? "Linked member" : "";
-    const dateRange = quickApply
+    const dateRange = dates.length
       ? [...new Set([dates[0].slice(0, 10), dates.at(-1).slice(0, 10)])].join(" to ")
       : "";
     const renewalStatus = overdue(payer || {}) ? "Payment overdue for review" : "";
@@ -189,17 +186,6 @@
         p_email: group.email, p_dates: datesToApply, p_member: memberId, p_name: rosterName
       });
       await reload(datesToApply.length === 1 ? "Payment recorded." : "Payments recorded.");
-    }
-
-    if (quickApply) {
-      const actions = element(row, "div");
-      actions.className = "member-dues-actions";
-      const quickFeedback = element(actions, "span");
-      quickFeedback.setAttribute("role", "status");
-      const button = action(actions, dates.length === 1 ? "Record payment" : "Record all " + dates.length + " payments",
-        () => applyPayments(dates, payer.member_id), quickFeedback, "club-button");
-      button.setAttribute("aria-label", button.textContent + " for " + (linkedMember?.name || group.email));
-      actions.append(quickFeedback);
     }
 
     function memberPicker(container, label, allowUnlinked) {
@@ -487,6 +473,8 @@
       if (!visible.has(email)) visible.set(email, { email, name: payer?.roster_name, dates: [] });
     }
     const queue = [];
+    const linkedRoutine = [];
+    const unlinkedRoutine = [];
     const waiting = [];
     const completed = [];
     const membersByEmail = new Map();
@@ -510,8 +498,13 @@
       const review = { saved, dates, matches, activity: paymentActivity([...saved].sort(), dates) };
       const entry = { group, payer, review };
       if (dates.length) {
-        review.status = dates.length + " to review";
-        queue.push(entry);
+        if (canRecordRoutine(entry, !paymentEmails.error)) {
+          review.status = dates.length + " to record";
+          (payer.member_id ? linkedRoutine : unlinkedRoutine).push(entry);
+        } else {
+          review.status = dates.length + " to review";
+          queue.push(entry);
+        }
       } else if (payer && !payer.member_id && matches.length) {
         review.status = "Needs member link";
         queue.push(entry);
@@ -538,48 +531,57 @@
       }
     }
 
-    function showSection(key, title, entries) {
+    function showSection(key, title, entries, parent = results) {
       if (!entries.length) return;
-      const section = element(results, "details");
+      const section = element(parent, "details");
       section.dataset.duesSection = key;
       section.open = openSections.has(key);
       element(section, "summary", title + " (" + entries.length + ")");
       showEntries(section, entries);
     }
 
+    function showRoutine(key, title, routine, linked) {
+      if (!routine.length) return;
+      const paymentCount = routine.reduce((count, entry) => count + entry.review.dates.length, 0);
+      const section = element(results, "section");
+      section.dataset.duesSection = key;
+      element(section, "h3", title);
+      element(section, "p", routine.length + (routine.length === 1 ? " payer · " : " payers · ")
+        + paymentCount + (paymentCount === 1 ? " payment" : " payments"));
+      const actions = element(section, "div");
+      actions.className = "member-dues-actions";
+      action(actions, linked ? "Record all linked payments" : "Record all without linking", async () => {
+        if (!window.confirm("Record " + paymentCount + (paymentCount === 1 ? " payment" : " payments")
+          + (linked ? " for linked payers?" : " without linking them to website members?"))) return;
+        let recorded = 0;
+        const failures = [];
+        for (const { group, payer, review } of routine) {
+          try {
+            const result = await request("apply", {
+              p_email: group.email, p_dates: review.dates, p_member: payer.member_id, p_name: payer.roster_name
+            });
+            recorded += result.added;
+          } catch (error) {
+            failures.push(group.email + " (" + error.message + ")");
+          }
+        }
+        const outcome = recorded + (recorded === 1 ? " payment recorded." : " payments recorded.");
+        await render(outcome + (failures.length ? " Could not record payments for " + failures.join("; ") + "." : ""));
+      }, status, "club-button");
+      showSection(key, "Show payers", routine, section);
+    }
+
     if (visible.size) {
       const active = element(results, "section");
       active.dataset.duesSection = "active";
-      element(active, "h3", "Ready to review (" + queue.length + ")");
+      element(active, "h3", "Needs review (" + queue.length + ")");
       if (!queue.length) element(active, "p", "No payers need review right now.");
-      const routine = queue.filter(entry => canRecordRoutine(entry, !paymentEmails.error));
       if (paymentEmails.error) {
         element(active, "p", "PayPal profile email matches could not be checked. Reload before bulk recording unlinked payments.");
       }
-      if (routine.length) {
-        const paymentCount = routine.reduce((count, entry) => count + entry.review.dates.length, 0);
-        const actions = element(active, "div");
-        actions.className = "member-dues-actions";
-        action(actions, "Record " + paymentCount + " routine " + (paymentCount === 1 ? "payment" : "payments"), async () => {
-          if (!window.confirm("Record " + paymentCount + " payments for " + routine.length
-            + " regular payers? Existing member links are kept. Unlinked payments are saved for later linking.")) return;
-          let recorded = 0;
-          const failures = [];
-          for (const { group, payer, review } of routine) {
-            try {
-              const result = await request("apply", {
-                p_email: group.email, p_dates: review.dates, p_member: payer.member_id, p_name: payer.roster_name
-              });
-              recorded += result.added;
-            } catch (error) {
-              failures.push(group.email + " (" + error.message + ")");
-            }
-          }
-          const outcome = recorded + (recorded === 1 ? " payment recorded." : " payments recorded.");
-          await render(outcome + (failures.length ? " Could not record payments for " + failures.join("; ") + "." : ""));
-        }, status, "club-button");
-      }
       showEntries(active, queue);
+      showRoutine("routine-linked", "Regular linked payers", linkedRoutine, true);
+      showRoutine("routine-unlinked", "Regular unlinked payers", unlinkedRoutine, false);
       showSection("waiting", "Waiting", waiting);
       showSection("completed", "Completed", completed);
     }
