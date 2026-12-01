@@ -6,8 +6,8 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../assets/js/member-dues-reconciliation.js', import.meta.url), 'utf8');
 const context = {};
 vm.runInNewContext(script.replace('  const panel = document.getElementById("member-dues-reconciliation");',
-  '  globalThis.reviewRules = { paymentActivity, membershipReviewReason, canRecordRoutine }; return;'), context);
-const { paymentActivity, membershipReviewReason, canRecordRoutine } = context.reviewRules;
+  '  globalThis.reviewRules = { paymentActivity, membershipPaymentStatus, canRecordRoutine }; return;'), context);
+const { paymentActivity, membershipPaymentStatus, canRecordRoutine } = context.reviewRules;
 
 test('bulk recording keeps familiar unmatched payers unlinked and leaves exceptions for review', () => {
   const entry = { group: {}, payer: { roster_name: 'Known payer' }, review: { activity: 'Regular payer', matches: [] } };
@@ -28,24 +28,15 @@ test('payer activity distinguishes first payments, backfills, and returning paye
     'Returning payer · Previous payment 2026-01-31');
 });
 
-test('review flags active monthly members only with confirmed coverage across the grace period', () => {
+test('membership compares recorded dues with today and leaves uncertain history unclassified', () => {
   const receipts = ['2026-01-31', '2026-02-28'];
-  const verified = { from: '2026-03-01', through: '2026-04-04' };
-  const reason = (coverage, pending = false, recorded = receipts, monitored = false) =>
-    membershipReviewReason(true, recorded, monitored, pending, coverage, '2026-04-04');
-
-  assert.equal(reason(null), '');
-  assert.equal(reason({ ...verified, from: '2026-03-29' }), '');
-  assert.equal(reason({ ...verified, through: '2026-04-03' }), '');
-  assert.equal(reason(verified, true), '');
-  assert.equal(reason(verified, false, ['2026-02-28']), '');
-  assert.match(reason(verified, false, ['2026-02-28'], true), /Possible missed renewal/);
-  assert.equal(reason(verified), 'Possible missed renewal · Expected around 2026-03-28');
-  assert.equal(reason(verified, false, [...receipts, '2026-03-30']), '');
-});
-
-test('recent confirmed dues can flag a basic membership even without a coverage range', () => {
-  assert.equal(membershipReviewReason(false, ['2026-03-31'], false, false, null, '2026-04-04'),
-    'Recent dues recorded');
-  assert.equal(membershipReviewReason(false, ['2026-01-31'], false, false, null, '2026-04-04'), '');
+  assert.equal(membershipPaymentStatus(receipts, false, false, '2026-03-27'), 'current');
+  assert.equal(membershipPaymentStatus(receipts, false, false, '2026-03-28'), 'grace');
+  assert.equal(membershipPaymentStatus(receipts, false, false, '2026-04-03'), 'grace');
+  assert.equal(membershipPaymentStatus(receipts, false, false, '2026-04-04'), 'late');
+  assert.equal(membershipPaymentStatus(receipts, false, true, '2026-04-04'), 'pending');
+  assert.equal(membershipPaymentStatus(['2026-02-28'], false, false, '2026-04-04'), 'unknown');
+  assert.equal(membershipPaymentStatus(['2026-02-28'], true, false, '2026-04-04'), 'late');
+  assert.equal(membershipPaymentStatus([], false, false, '2026-04-04'), 'unknown');
+  assert.equal(membershipPaymentStatus(['2026-03-31'], false, false, '2026-04-04'), 'current');
 });

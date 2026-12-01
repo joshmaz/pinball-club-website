@@ -3528,3 +3528,26 @@ footer {
 [data-dues-results] .member-dues-actions + details[data-dues-section] {
   margin-block-start: .75rem;
 }
+
+.membership-review-table {
+  overflow-x: auto;
+  margin-block: .75rem 1.25rem;
+}
+
+.membership-review-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.membership-review-table caption {
+  text-align: start;
+  font-weight: 700;
+  margin-block-end: .5rem;
+}
+
+.membership-review-table :is(th, td) {
+  padding: .65rem;
+  border-block-end: 1px solid currentColor;
+  text-align: start;
+  vertical-align: top;
+}

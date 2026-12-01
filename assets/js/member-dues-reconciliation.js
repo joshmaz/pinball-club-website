@@ -129,17 +129,17 @@
     return activity;
   }
 
-  function membershipReviewReason(active, receipts, monitored, pending, coverage, today) {
+  function membershipPaymentStatus(receipts, monitored, pending, today) {
     const last = receipts.at(-1);
-    if (!last) return "";
+    if (pending) return "pending";
+    if (!last) return "unknown";
     const due = shiftMonths(last, 1);
-    const graceEnds = shiftMonths(last, 1, 7);
-    if (!active) return today >= last && today < graceEnds ? "Recent dues recorded" : "";
-    if (pending || !coverage || coverage.from > due || coverage.through < graceEnds) return "";
+    if (today < due) return "current";
     const previous = receipts.at(-2);
     const monthly = monitored
       || (previous && last >= shiftMonths(previous, 1, -7) && last <= shiftMonths(previous, 1, 7));
-    return monthly ? "Possible missed renewal · Expected around " + due : "";
+    if (!monthly) return "unknown";
+    return today < shiftMonths(last, 1, 7) ? "grace" : "late";
   }
 
   function canRecordRoutine({ group, payer, review }, checkedPayPalEmails) {
@@ -302,11 +302,9 @@
   const reviewPanel = document.getElementById("member-membership-review");
   const reviewResults = reviewPanel.querySelector("[data-membership-review-results]");
   const reviewStatus = reviewPanel.querySelector("[data-membership-review-status]");
-  const coverageForm = reviewPanel.querySelector("[data-membership-coverage]");
   const tabs = directoryTab.parentElement;
   const tabPanels = new Map([[directoryTab, directory], [duesTab, panel], [reviewTab, reviewPanel]]);
   const tabButtons = [...tabPanels.keys()];
-  let coverage = null;
   let reviewGeneration = 0;
 
   function selectTab(tab) {
@@ -341,22 +339,6 @@
     if (authorized && !reviewPanel.hidden) void renderMembershipReview();
   });
 
-  coverageForm.addEventListener("submit", event => {
-    event.preventDefault();
-    const from = coverageForm.elements.from.value;
-    const through = coverageForm.elements.through.value;
-    if (from > through || through > clubDate()) {
-      reviewStatus.textContent = "Enter a start date on or before the end date, with the end date on or before today.";
-      return;
-    }
-    coverage = { from, through };
-    void renderMembershipReview();
-  });
-  coverageForm.addEventListener("reset", () => {
-    coverage = null;
-    if (authorized && !reviewPanel.hidden) void renderMembershipReview();
-  });
-
   async function renderMembershipReview() {
     const current = ++reviewGeneration;
     reviewResults.replaceChildren();
@@ -368,14 +350,9 @@
       ]);
       if (current !== reviewGeneration || !authorized || reviewPanel.hidden) return;
       if (directoryRows == null) throw new Error("Could not load website membership status.");
-      const rowsByMember = new Map(directoryRows.map(row => [row.member_id, row]));
       const linked = new Map();
-      const unlinkedPayers = [];
       for (const payer of state.payers) {
-        if (!payer.member_id) {
-          if (payer.last_received) unlinkedPayers.push(payer);
-          continue;
-        }
+        if (!payer.member_id) continue;
         const payers = linked.get(payer.member_id) || [];
         payers.push(payer);
         linked.set(payer.member_id, payers);
@@ -383,65 +360,74 @@
 
       const today = clubDate();
       const candidates = [];
-      for (const [memberId, payers] of linked) {
-        const member = rowsByMember.get(memberId);
-        if (!member) continue;
-        const receipts = [...new Set(payers.flatMap(payer => state.receipts[payer.email] || [])
-          .map(receipt => receipt.slice(0, 10)))].sort();
-        const last = receipts.at(-1);
-        if (!last) continue;
+      const otherMembers = [];
+      const paymentLabels = {
+        current: "Current",
+        grace: "Renewal due · grace period",
+        late: "Possible missed renewal",
+        pending: "Newer payment awaiting reconciliation",
+        unknown: "Payment status unknown"
+      };
+      for (const member of directoryRows) {
+        const memberId = member.member_id;
+        const payers = linked.get(memberId) || [];
         const active = member.membership_status === "active";
+        if (!active && !payers.length) continue;
+        const receipts = [...new Set(payers.flatMap(payer => state.receipts[payer.email] || [])
+          .map(receipt => receipt.slice(0, 10)).filter(date => date <= today))].sort();
+        const last = receipts.at(-1);
         const pending = payers.some(payer => [...(groups.get(payer.email)?.dates || [])]
-          .some(date => date.slice(0, 10) > last));
+          .some(receipt => {
+            const date = receipt.slice(0, 10);
+            return date <= today && (!last || date > last);
+          }));
         const monitored = payers.some(payer => payer.review_enabled);
-        const reason = membershipReviewReason(active, receipts, monitored, pending, coverage, today);
-        if (!reason) continue;
+        const payment = membershipPaymentStatus(receipts, monitored, pending, today);
+        const suggestion = !active && payment === "current" ? "Consider Full Access"
+          : active && payment === "late" ? "Verify PayPal before considering Basic" : "";
         const name = member.display_name || [member.first_name, member.last_name].filter(Boolean).join(" ")
           || member.email || "Unnamed member";
-        candidates.push({ memberId, name, active, last, reason });
+        const paymentLabel = payers.length ? paymentLabels[payment] : "No linked PayPal payer";
+        (suggestion ? candidates : otherMembers).push({ memberId, name, active, last, paymentLabel, suggestion });
       }
 
-      if (candidates.length) {
-        element(reviewResults, "h3", "Website membership to review");
-        const list = element(reviewResults, "ul");
-        for (const { memberId, name, active, last, reason } of candidates.sort((a, b) => a.name.localeCompare(b.name))) {
-          const row = element(list, "li");
-          element(row, "p", [name, active ? "Full Access Member" : "Basic Member", reason, "Last recorded payment " + last].join(" · "));
-          action(row, "Open membership for " + name, async () => {
+      function showComparison(parent, entries, caption, showAction) {
+        const scroll = element(parent, "div");
+        scroll.className = "membership-review-table";
+        const table = element(scroll, "table");
+        element(table, "caption", caption);
+        const header = element(element(table, "thead"), "tr");
+        const columns = ["Member", "Website access", "PayPal dues", "Last recorded payment"];
+        if (showAction) columns.push("Suggested review");
+        for (const column of columns) element(header, "th", column).scope = "col";
+        const body = element(table, "tbody");
+        for (const { memberId, name, active, last, paymentLabel, suggestion } of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+          const row = element(body, "tr");
+          element(row, "th", name).scope = "row";
+          element(row, "td", active ? "Full Access" : "Basic");
+          element(row, "td", paymentLabel);
+          element(row, "td", last || "—");
+          if (!showAction) continue;
+          const cell = element(row, "td");
+          element(cell, "div", suggestion);
+          const button = action(cell, "Open membership", async () => {
             if (await window.snhOpenMembershipEditor(memberId)) {
               selectTab(directoryTab);
               directory.querySelector('[data-member-focus="' + memberId + '"]')?.focus();
             }
           }, reviewStatus);
+          button.setAttribute("aria-label", "Open membership for " + name);
         }
       }
-      if (unlinkedPayers.length) {
-        element(reviewResults, "h3", "Payments waiting for a website link");
-        const list = element(reviewResults, "ul");
-        for (const payer of unlinkedPayers.sort((a, b) => b.last_received.localeCompare(a.last_received))) {
-          const row = element(list, "li");
-          element(row, "p", [payer.roster_name, payer.email, "Last recorded payment " + payer.last_received].filter(Boolean).join(" · "));
-          action(row, "Review link for " + (payer.roster_name || payer.email), async () => {
-            await render();
-            selectTab(duesTab);
-            const target = [...results.querySelectorAll("details[data-payer]")]
-              .find(section => section.dataset.payer === payer.email);
-            if (!target) {
-              status.textContent = "This payer is no longer in the dues review.";
-              panel.focus();
-              return;
-            }
-            const container = target.closest("details[data-dues-section]");
-            if (container) container.open = true;
-            target.open = true;
-            target.querySelector(":scope > summary")?.focus();
-          }, reviewStatus);
-        }
+      if (candidates.length) showComparison(reviewResults, candidates, "Possible access changes", true);
+      if (otherMembers.length) {
+        const details = element(reviewResults, "details");
+        element(details, "summary", "Other website members in this comparison (" + otherMembers.length + ")");
+        showComparison(details, otherMembers, "Website access and recorded dues", false);
       }
-      const summary = !candidates.length && !unlinkedPayers.length ? "No membership changes or links to review. " : "";
-      reviewStatus.textContent = summary + (coverage
-        ? "Checking for gaps from " + coverage.from + " through " + coverage.through + "."
-        : "Enter a verified date range to check for missed monthly renewals.");
+      reviewStatus.textContent = "As of " + today + " · " + (candidates.length
+        ? candidates.length + (candidates.length === 1 ? " possible access change." : " possible access changes.")
+        : "No possible access changes found in recorded dues.");
     } catch (error) {
       if (current === reviewGeneration && authorized && !reviewPanel.hidden) {
         reviewStatus.textContent = error.message || "Could not load membership review.";
@@ -638,7 +624,6 @@
         selectTab(directoryTab);
         loaded = false;
         reviewGeneration++;
-        coverageForm.reset();
         reviewResults.replaceChildren();
         reviewStatus.textContent = "";
         clear();
