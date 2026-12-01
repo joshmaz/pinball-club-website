@@ -32,6 +32,20 @@ rollback tool.
 The new triggers record changes made after their migrations are applied; they
 do not reconstruct older event or member edits.
 
+## Games editor pattern
+
+The Games editor sends only changed sections and sends a field patch for game
+details. The game write functions compare typed values before updating and
+auditing, so an unchanged save or a retry with the same values adds no audit
+entries. A blank sale form represents no listing. Entering a status such as
+draft explicitly creates a listing.
+
+The audit viewer uses game titles, owner display names when available, and field
+labels from the editor. It keeps the original audit payload expandable. Use the
+same pattern when reviewing another module: compare the values actually stored,
+capture real before and after values, and give those values readable labels in
+the operations dashboard.
+
 ## Migration verification
 
 After applying the migrations to the intended environment, use a club-admin
