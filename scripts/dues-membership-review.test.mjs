@@ -40,3 +40,10 @@ test('membership compares recorded dues with today and leaves uncertain history 
   assert.equal(membershipPaymentStatus([], false, false, '2026-04-04'), 'unknown');
   assert.equal(membershipPaymentStatus(['2026-03-31'], false, false, '2026-04-04'), 'current');
 });
+
+test('October payments remain current for an October report reviewed in November', () => {
+  const receipts = ['2026-09-04', '2026-10-04'];
+  assert.equal(membershipPaymentStatus(receipts, false, false, '2026-10-31'), 'current');
+  assert.equal(membershipPaymentStatus(receipts, false, true, '2026-10-31'), 'current');
+  assert.equal(membershipPaymentStatus(receipts, false, false, '2026-11-30'), 'late');
+});

@@ -415,7 +415,12 @@
           </section>
 
           <section id="member-membership-review" role="tabpanel" aria-labelledby="member-membership-review-tab" tabindex="0" hidden>
-            <p>Compare recorded PayPal dues with website access today. Check PayPal before reducing access, since recent payments may still need to be imported or linked.</p>
+            <p>Compare recorded PayPal dues with website access as of the end of your report. Check PayPal before reducing access, since recent payments may still need to be imported or linked.</p>
+            <form data-membership-report>
+              <label class="member-dues-field">PayPal report through <input type="date" name="through" aria-describedby="membership-report-help"></label>
+              <p id="membership-report-help">Leave blank to use the latest recorded payment date. Enter the report end date if it covers later days.</p>
+              <button type="submit" class="members-sidebar-link">Update comparison</button>
+            </form>
             <p data-membership-review-status role="status"></p>
             <div data-membership-review-results></div>
           </section>

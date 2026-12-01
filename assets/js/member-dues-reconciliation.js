@@ -129,17 +129,17 @@
     return activity;
   }
 
-  function membershipPaymentStatus(receipts, monitored, pending, today) {
+  function membershipPaymentStatus(receipts, monitored, pending, asOf) {
     const last = receipts.at(-1);
-    if (pending) return "pending";
-    if (!last) return "unknown";
+    if (!last) return pending ? "pending" : "unknown";
     const due = shiftMonths(last, 1);
-    if (today < due) return "current";
+    if (asOf < due) return "current";
+    if (pending) return "pending";
     const previous = receipts.at(-2);
     const monthly = monitored
       || (previous && last >= shiftMonths(previous, 1, -7) && last <= shiftMonths(previous, 1, 7));
     if (!monthly) return "unknown";
-    return today < shiftMonths(last, 1, 7) ? "grace" : "late";
+    return asOf < shiftMonths(last, 1, 7) ? "grace" : "late";
   }
 
   function canRecordRoutine({ group, payer, review }, checkedPayPalEmails) {
@@ -302,10 +302,12 @@
   const reviewPanel = document.getElementById("member-membership-review");
   const reviewResults = reviewPanel.querySelector("[data-membership-review-results]");
   const reviewStatus = reviewPanel.querySelector("[data-membership-review-status]");
+  const reportForm = reviewPanel.querySelector("[data-membership-report]");
   const tabs = directoryTab.parentElement;
   const tabPanels = new Map([[directoryTab, directory], [duesTab, panel], [reviewTab, reviewPanel]]);
   const tabButtons = [...tabPanels.keys()];
   let reviewGeneration = 0;
+  let reportThrough = "";
 
   function selectTab(tab) {
     const active = authorized ? tab : directoryTab;
@@ -339,6 +341,17 @@
     if (authorized && !reviewPanel.hidden) void renderMembershipReview();
   });
 
+  reportForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const through = reportForm.elements.through.value;
+    if (through > clubDate()) {
+      reviewStatus.textContent = "Choose a report end date on or before today.";
+      return;
+    }
+    reportThrough = through;
+    void renderMembershipReview();
+  });
+
   async function renderMembershipReview() {
     const current = ++reviewGeneration;
     reviewResults.replaceChildren();
@@ -359,6 +372,15 @@
       }
 
       const today = clubDate();
+      const latestRecorded = state.payers.reduce((latest, payer) => {
+        const date = payer.last_received;
+        return date && date <= today && date > latest ? date : latest;
+      }, "");
+      const asOf = reportThrough || latestRecorded;
+      if (!asOf) {
+        reviewStatus.textContent = "No recorded PayPal dues to compare yet.";
+        return;
+      }
       const candidates = [];
       const otherMembers = [];
       const paymentLabels = {
@@ -373,8 +395,8 @@
         const payers = linked.get(memberId) || [];
         const active = member.membership_status === "active";
         if (!active && !payers.length) continue;
-        const receipts = [...new Set(payers.flatMap(payer => state.receipts[payer.email] || [])
-          .map(receipt => receipt.slice(0, 10)).filter(date => date <= today))].sort();
+        const recorded = payers.flatMap(payer => state.receipts[payer.email] || []).map(receipt => receipt.slice(0, 10));
+        const receipts = [...new Set(recorded.filter(date => date <= asOf))].sort();
         const last = receipts.at(-1);
         const pending = payers.some(payer => [...(groups.get(payer.email)?.dates || [])]
           .some(receipt => {
@@ -382,12 +404,14 @@
             return date <= today && (!last || date > last);
           }));
         const monitored = payers.some(payer => payer.review_enabled);
-        const payment = membershipPaymentStatus(receipts, monitored, pending, today);
+        const payment = membershipPaymentStatus(receipts, monitored, pending, asOf);
+        const newerRecorded = recorded.some(date => date > asOf && date <= today);
         const suggestion = !active && payment === "current" ? "Consider Full Access"
-          : active && payment === "late" ? "Verify PayPal before considering Basic" : "";
+          : active && payment === "late" && !newerRecorded ? "Verify PayPal before considering Basic" : "";
         const name = member.display_name || [member.first_name, member.last_name].filter(Boolean).join(" ")
           || member.email || "Unnamed member";
-        const paymentLabel = payers.length ? paymentLabels[payment] : "No linked PayPal payer";
+        const paymentLabel = !payers.length ? "No linked PayPal payer"
+          : newerRecorded ? paymentLabels[payment] + " · Newer payment on file" : paymentLabels[payment];
         (suggestion ? candidates : otherMembers).push({ memberId, name, active, last, paymentLabel, suggestion });
       }
 
@@ -425,7 +449,24 @@
         element(details, "summary", "Other website members in this comparison (" + otherMembers.length + ")");
         showComparison(details, otherMembers, "Website access and recorded dues", false);
       }
-      reviewStatus.textContent = "As of " + today + " · " + (candidates.length
+      const unlinked = state.payers.filter(payer => !payer.member_id)
+        .map(payer => ({
+          payer,
+          last: (state.receipts[payer.email] || []).map(receipt => receipt.slice(0, 10))
+            .filter(date => date <= asOf).sort().at(-1)
+        }))
+        .filter(entry => entry.last);
+      if (unlinked.length) {
+        const details = element(reviewResults, "details");
+        element(details, "summary", "Payers without a website link (" + unlinked.length + ")");
+        element(details, "p", "Use Reconcile dues to review payer links.");
+        const list = element(details, "ul");
+        for (const { payer, last } of unlinked.sort((a, b) => b.last.localeCompare(a.last))) {
+          element(list, "li", [payer.roster_name, payer.email, "Last payment " + last].filter(Boolean).join(" · "));
+        }
+      }
+      reviewStatus.textContent = "As of " + asOf + (reportThrough ? " (report end)" : " (latest recorded payment)")
+        + " · " + (candidates.length
         ? candidates.length + (candidates.length === 1 ? " possible access change." : " possible access changes.")
         : "No possible access changes found in recorded dues.");
     } catch (error) {
@@ -624,6 +665,8 @@
         selectTab(directoryTab);
         loaded = false;
         reviewGeneration++;
+        reportThrough = "";
+        reportForm.reset();
         reviewResults.replaceChildren();
         reviewStatus.textContent = "";
         clear();
