@@ -197,7 +197,9 @@
       for (const entry of state.members) {
         const otherPayers = otherPayerEmails(entry.id);
         const existing = otherPayers.length ? " · Already linked to " + otherPayers.join(", ") : "";
-        element(select, "option", entry.name + (entry.verifiedEmail ? " (" + entry.verifiedEmail + ")" : "") + existing).value = entry.id;
+        const emailLabel = entry.verifiedEmail && entry.verifiedEmail.toLowerCase() !== entry.name.toLowerCase()
+          ? " (" + entry.verifiedEmail + ")" : "";
+        element(select, "option", entry.name + emailLabel + existing).value = entry.id;
       }
       select.value = payer?.member_id || (matches.length === 1 && matches[0].verifiedEmail === group.email ? matches[0].id : "");
       return select;
@@ -408,8 +410,7 @@
         const newerRecorded = recorded.some(date => date > asOf && date <= today);
         const suggestion = !active && payment === "current" ? "Consider Full Access"
           : active && payment === "late" && !newerRecorded ? "Verify PayPal before considering Basic" : "";
-        const name = member.display_name || [member.first_name, member.last_name].filter(Boolean).join(" ")
-          || member.email || "Unnamed member";
+        const name = window.SNHMemberPortal.adminMemberName(member);
         const paymentLabel = !payers.length ? "No linked PayPal payer"
           : newerRecorded ? paymentLabels[payment] + " · Newer payment on file" : paymentLabels[payment];
         (suggestion ? candidates : otherMembers).push({ memberId, name, active, last, paymentLabel, suggestion });
@@ -479,13 +480,18 @@
   async function render(message, previewImport) {
     const current = ++generation;
     const open = results.querySelector("details[data-payer][open]");
-    const [state, paymentEmails] = await Promise.all([
+    const [state, paymentEmails, directoryRows] = await Promise.all([
       request("load"),
-      window.snhSupabase.rpc("snh_dues_payment_email_suggestions")
+      window.snhSupabase.rpc("snh_dues_payment_email_suggestions"),
+      window.SNHMemberPortal.listMembersForAdmin()
     ]);
     if (current !== generation || !authorized) return;
     loaded = true;
-    state.members.sort((a, b) => a.name.localeCompare(b.name));
+    const names = new Map((directoryRows || []).map(row => [
+      row.member_id, window.SNHMemberPortal.adminMemberName(row)
+    ]));
+    state.members = state.members.map(member => ({ ...member, name: names.get(member.id) || member.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
     state.payerEmailsByMember = new Map();
     for (const payer of state.payers) {
       if (!payer.member_id) continue;

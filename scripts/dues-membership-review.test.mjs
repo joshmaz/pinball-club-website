@@ -9,6 +9,17 @@ vm.runInNewContext(script.replace('  const panel = document.getElementById("memb
   '  globalThis.reviewRules = { paymentActivity, membershipPaymentStatus, canRecordRoutine }; return;'), context);
 const { paymentActivity, membershipPaymentStatus, canRecordRoutine } = context.reviewRules;
 
+test('admin labels prefer a member name when the display name is an email', () => {
+  const portal = readFileSync(new URL('../assets/js/member-portal.js', import.meta.url), 'utf8');
+  const formatter = portal.match(/  function adminMemberName\(row\) \{[\s\S]*?\n  \}/)[0];
+  const adminMemberName = vm.runInNewContext('(' + formatter + ')');
+  assert.equal(adminMemberName({
+    first_name: 'Alex', last_name: 'Example', display_name: 'alex@example.test', email: 'alex@example.test'
+  }), 'Alex Example');
+  assert.equal(adminMemberName({ display_name: 'Ace', email: 'alex@example.test' }), 'Ace');
+  assert.equal(adminMemberName({ email: 'alex@example.test' }), 'alex@example.test');
+});
+
 test('bulk recording keeps familiar unmatched payers unlinked and leaves exceptions for review', () => {
   const entry = { group: {}, payer: { roster_name: 'Known payer' }, review: { activity: 'Regular payer', matches: [] } };
   assert.equal(canRecordRoutine(entry, true), true);
