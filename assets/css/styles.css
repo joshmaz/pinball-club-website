@@ -3529,7 +3529,12 @@ footer {
   margin-block-start: .75rem;
 }
 
-.membership-report-heading,
+.membership-report-heading {
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+}
+
 .membership-report-heading form {
   display: flex;
   flex-wrap: wrap;
@@ -3537,15 +3542,11 @@ footer {
   gap: .5rem 1rem;
 }
 
-.membership-report-heading {
-  justify-content: space-between;
-}
-
 .membership-report-heading :is(h3, .member-dues-field) {
   margin: 0;
 }
 
-.membership-report-heading .member-dues-field {
+.membership-report-heading :is(.member-dues-field, button) {
   width: auto;
 }
 
