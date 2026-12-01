@@ -428,6 +428,11 @@
     return data;
   }
 
+  function adminMemberName(row) {
+    return ((row.first_name || "") + " " + (row.last_name || "")).trim()
+      || row.display_name || row.email || "Unnamed member";
+  }
+
   async function listMembersForAdmin() {
     var client = getClient();
     if (!client) return null;
@@ -1438,6 +1443,7 @@
     ASSIGNABLE_MEMBER_ROLES: ASSIGNABLE_MEMBER_ROLES,
     fetchMemberAdminStats: fetchMemberAdminStats,
     listMembersForAdmin: listMembersForAdmin,
+    adminMemberName: adminMemberName,
     listAuditHistoryForAdmin: listAuditHistoryForAdmin,
     grantMemberRole: grantMemberRole,
     revokeMemberRole: revokeMemberRole,

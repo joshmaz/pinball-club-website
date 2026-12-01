@@ -400,6 +400,7 @@
           <div class="member-admin-tabs" role="tablist" aria-label="Member management" hidden>
             <button type="button" role="tab" id="member-directory-tab" aria-controls="member-directory-panel" aria-selected="true">Directory &amp; roles</button>
             <button type="button" role="tab" id="member-dues-tab" aria-controls="member-dues-reconciliation" aria-selected="false" tabindex="-1">Reconcile dues</button>
+            <button type="button" role="tab" id="member-membership-review-tab" aria-controls="member-membership-review" aria-selected="false" tabindex="-1">Membership review</button>
           </div>
           <section id="member-dues-reconciliation" class="member-dues-panel" role="tabpanel" aria-labelledby="member-dues-tab" tabindex="0" hidden>
             <label for="member-dues-input">Paste PayPal spreadsheet rows, including headers</label>
@@ -411,6 +412,17 @@
             </div>
             <p data-dues-status role="status"></p>
             <div data-dues-results></div>
+          </section>
+
+          <section id="member-membership-review" role="tabpanel" aria-labelledby="member-membership-review-tab" tabindex="0" hidden>
+            <p>Compare recorded PayPal dues with website access as of the end of your report. Check PayPal before reducing access, since recent payments may still need to be imported or linked.</p>
+            <form data-membership-report>
+              <label class="member-dues-field">PayPal report through <input type="date" name="through" aria-describedby="membership-report-help"></label>
+              <p id="membership-report-help">Leave blank to use the latest recorded payment date. Enter the report end date if it covers later days.</p>
+              <button type="submit" class="members-sidebar-link">Update comparison</button>
+            </form>
+            <p data-membership-review-status role="status"></p>
+            <div data-membership-review-results></div>
           </section>
 
           <section id="member-directory-panel">
@@ -1409,7 +1421,7 @@
     };
 
     function adminMemberName(row) {
-      return ((row.first_name || "") + " " + (row.last_name || "")).trim() || row.display_name || row.email || "Unnamed member";
+      return window.SNHMemberPortal.adminMemberName(row);
     }
 
     function adminMayManageRole(slug) {
@@ -1697,7 +1709,28 @@
       });
       adminRender();
       if (!quiet) memberAdminStatus.textContent = "";
+      return true;
     };
+
+    window.snhOpenMembershipEditor = async function (memberId) {
+      if (!adminConfirmDiscard()) return false;
+      if (!await onMemberAdminPanelShown(true)) throw new Error("Could not refresh the member directory.");
+      var row = adminRows.find(function (entry) { return entry.member_id === memberId; });
+      if (!row) throw new Error("This member is no longer in the directory.");
+      memberAdminDirectoryFilter.value = "all";
+      memberAdminDirectorySort.value = "default";
+      memberAdminSearch.value = adminMemberName(row);
+      memberAdminSearchClear.hidden = false;
+      var matching = adminRows.filter(function (entry) {
+        return memberMatchesDirectoryFilter(entry, "all", memberAdminSearch.value.toLowerCase());
+      });
+      adminPage = Math.floor(matching.indexOf(row) / adminPageSize) + 1;
+      adminExpandedId = memberId;
+      adminDraft = null;
+      adminRender();
+      return true;
+    };
+
     memberAdminRefresh.addEventListener("click", function () { if (adminConfirmDiscard()) { adminDraft = null; void onMemberAdminPanelShown(); } });
     [memberAdminDirectoryFilter, memberAdminDirectorySort].forEach(function (control) {
       var previous = control.value;
