@@ -3145,10 +3145,6 @@
         if (!baseline.sale && (sale.status || sale.asking_price_cents !== null || sale.notes)) {
           throw new Error("The sale listing could not be loaded. Reopen the game before editing it.");
         }
-        if (baseline.sale && saleChanged && sale.status === "draft" &&
-            sale.asking_price_cents === null && !sale.notes) {
-          throw new Error("Enter an asking price or notes to save a draft sale listing.");
-        }
         if (Object.keys(details).length) {
           await window.SNHMemberPortal.gamesUpsert(savedGameId, details);
           baseline.details = fields;
@@ -3162,7 +3158,7 @@
           else await window.SNHMemberPortal.gamesSetManualAtClub(savedGameId, ...location);
           baseline.location = location;
         }
-        if (baseline.sale && saleChanged && (sale.status || sale.asking_price_cents !== null || sale.notes)) {
+        if (baseline.sale && saleChanged) {
           await window.SNHMemberPortal.gamesSetSaleListing(savedGameId, { ...sale, status: sale.status || "draft" });
           baseline.sale = sale;
         }
