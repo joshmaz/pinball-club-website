@@ -3516,3 +3516,59 @@ footer {
 [data-dues-results] details[data-payer] > .member-dues-field {
   max-inline-size: calc(100% - 1.25rem);
 }
+
+[data-dues-results] .dues-payer-highlight > summary {
+  font-weight: 700;
+}
+
+[data-dues-results] details[data-payer] + details[data-payer] {
+  margin-block-start: .75rem;
+}
+
+[data-dues-results] .member-dues-actions + details[data-dues-section] {
+  margin-block-start: .75rem;
+}
+
+.membership-report-heading {
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+}
+
+.membership-report-heading form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem 1rem;
+}
+
+.membership-report-heading :is(h3, .member-dues-field) {
+  margin: 0;
+}
+
+.membership-report-heading :is(.member-dues-field, button) {
+  width: auto;
+}
+
+.membership-review-table {
+  overflow-x: auto;
+  margin-block: .75rem 1.25rem;
+}
+
+.membership-review-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.membership-review-table caption {
+  text-align: start;
+  font-weight: 700;
+  margin-block-end: .5rem;
+}
+
+.membership-review-table :is(th, td) {
+  padding: .65rem;
+  border-block-end: 1px solid currentColor;
+  text-align: start;
+  vertical-align: top;
+}
