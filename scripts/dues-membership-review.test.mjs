@@ -6,8 +6,18 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../assets/js/member-dues-reconciliation.js', import.meta.url), 'utf8');
 const context = {};
 vm.runInNewContext(script.replace('  const panel = document.getElementById("member-dues-reconciliation");',
-  '  globalThis.reviewRules = { paymentActivity, membershipReviewReason }; return;'), context);
-const { paymentActivity, membershipReviewReason } = context.reviewRules;
+  '  globalThis.reviewRules = { paymentActivity, membershipReviewReason, canRecordRoutine }; return;'), context);
+const { paymentActivity, membershipReviewReason, canRecordRoutine } = context.reviewRules;
+
+test('bulk recording keeps familiar unmatched payers unlinked and leaves exceptions for review', () => {
+  const entry = { group: {}, payer: { roster_name: 'Known payer' }, review: { activity: 'Regular payer', matches: [] } };
+  assert.equal(canRecordRoutine(entry, true), true);
+  assert.equal(canRecordRoutine(entry, false), false);
+  assert.equal(canRecordRoutine({ ...entry, payer: { member_id: 'member' } }, false), true);
+  assert.equal(canRecordRoutine({ ...entry, group: { duplicates: 1 } }, true), false);
+  assert.equal(canRecordRoutine({ ...entry, review: { ...entry.review, matches: [{ id: 'member' }] } }, true), false);
+  assert.equal(canRecordRoutine({ ...entry, review: { ...entry.review, activity: 'Returning payer' } }, true), false);
+});
 
 test('payer activity distinguishes first payments, backfills, and returning payers', () => {
   assert.equal(paymentActivity([], ['2026-04-30T12:00:00']), 'New payer');

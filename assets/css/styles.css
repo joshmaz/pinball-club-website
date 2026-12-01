@@ -3520,3 +3520,7 @@ footer {
 [data-dues-results] .dues-payer-highlight > summary {
   font-weight: 700;
 }
+
+[data-dues-results] :is(details[data-payer], .dues-payer-row) + :is(details[data-payer], .dues-payer-row) {
+  margin-block-start: .75rem;
+}
