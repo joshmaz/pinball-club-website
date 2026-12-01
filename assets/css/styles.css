@@ -3529,6 +3529,26 @@ footer {
   margin-block-start: .75rem;
 }
 
+.membership-report-heading,
+.membership-report-heading form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem 1rem;
+}
+
+.membership-report-heading {
+  justify-content: space-between;
+}
+
+.membership-report-heading :is(h3, .member-dues-field) {
+  margin: 0;
+}
+
+.membership-report-heading .member-dues-field {
+  width: auto;
+}
+
 .membership-review-table {
   overflow-x: auto;
   margin-block: .75rem 1.25rem;

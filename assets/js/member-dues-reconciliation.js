@@ -142,6 +142,14 @@
     return asOf < shiftMonths(last, 1, 7) ? "grace" : "late";
   }
 
+  function membershipAccessSuggestion(active, payment, confirmedReport, newerRecorded) {
+    if (!active && payment === "current") return "Consider Full Access";
+    if (active && payment === "late" && confirmedReport && !newerRecorded) {
+      return "Verify PayPal before considering Basic";
+    }
+    return "";
+  }
+
   function canRecordRoutine({ group, payer, review }, checkedPayPalEmails) {
     return review.activity === "Regular payer" && !group.duplicates
       && Boolean(payer?.member_id || (checkedPayPalEmails && payer?.roster_name && !review.matches.length));
@@ -185,7 +193,7 @@
       await request("apply", {
         p_email: group.email, p_dates: datesToApply, p_member: memberId, p_name: rosterName
       });
-      await reload(datesToApply.length === 1 ? "Payment recorded." : "Payments recorded.");
+      await reload(datesToApply.length === 1 ? "Payment recorded." : "Payments recorded.", undefined, { row: section });
     }
 
     function memberPicker(container, label, allowUnlinked) {
@@ -264,7 +272,7 @@
         if (!window.confirm(prompt)) return;
         if (!confirmAdditionalLink(target.value)) return;
         await request("relink", { p_email: group.email, p_member: target.value });
-        await reload("Member link saved.");
+        await reload("Member link saved.", undefined, { row: section });
       }, feedback);
     }
 
@@ -304,12 +312,14 @@
   const reviewPanel = document.getElementById("member-membership-review");
   const reviewResults = reviewPanel.querySelector("[data-membership-review-results]");
   const reviewStatus = reviewPanel.querySelector("[data-membership-review-status]");
+  const reviewCutoff = reviewPanel.querySelector("[data-membership-cutoff]");
   const reportForm = reviewPanel.querySelector("[data-membership-report]");
   const tabs = directoryTab.parentElement;
   const tabPanels = new Map([[directoryTab, directory], [duesTab, panel], [reviewTab, reviewPanel]]);
   const tabButtons = [...tabPanels.keys()];
   let reviewGeneration = 0;
   let reportThrough = "";
+  const bulkFeedback = new Map();
 
   function selectTab(tab) {
     const active = authorized ? tab : directoryTab;
@@ -357,6 +367,7 @@
   async function renderMembershipReview() {
     const current = ++reviewGeneration;
     reviewResults.replaceChildren();
+    reviewCutoff.textContent = "PayPal report cutoff";
     reviewStatus.textContent = "Loading membership review…";
     try {
       const [state, directoryRows] = await Promise.all([
@@ -383,6 +394,9 @@
         reviewStatus.textContent = "No recorded PayPal dues to compare yet.";
         return;
       }
+      const reportDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" })
+        .format(new Date(asOf + "T00:00:00Z"));
+      reviewCutoff.textContent = "Reviewing dues through " + reportDate;
       const candidates = [];
       const otherMembers = [];
       const paymentLabels = {
@@ -408,8 +422,7 @@
         const monitored = payers.some(payer => payer.review_enabled);
         const payment = membershipPaymentStatus(receipts, monitored, pending, asOf);
         const newerRecorded = recorded.some(date => date > asOf && date <= today);
-        const suggestion = !active && payment === "current" ? "Consider Full Access"
-          : active && payment === "late" && !newerRecorded ? "Verify PayPal before considering Basic" : "";
+        const suggestion = membershipAccessSuggestion(active, payment, Boolean(reportThrough), newerRecorded);
         const name = window.SNHMemberPortal.adminMemberName(member);
         const paymentLabel = !payers.length ? "No linked PayPal payer"
           : newerRecorded ? paymentLabels[payment] + " · Newer payment on file" : paymentLabels[payment];
@@ -466,8 +479,8 @@
           element(list, "li", [payer.roster_name, payer.email, "Last payment " + last].filter(Boolean).join(" · "));
         }
       }
-      reviewStatus.textContent = "As of " + asOf + (reportThrough ? " (report end)" : " (latest recorded payment)")
-        + " · " + (candidates.length
+      reviewStatus.textContent = (reportThrough ? "Confirmed report end." : "Using the latest recorded payment.")
+        + " " + (candidates.length
         ? candidates.length + (candidates.length === 1 ? " possible access change." : " possible access changes.")
         : "No possible access changes found in recorded dues.");
     } catch (error) {
@@ -477,9 +490,14 @@
     }
   }
 
-  async function render(message, previewImport) {
+  async function render(message, previewImport, focusTarget) {
     const current = ++generation;
     const open = results.querySelector("details[data-payer][open]");
+    const previousFocus = document.activeElement;
+    const restoreFocus = focusTarget && (previousFocus === document.body || results.contains(previousFocus));
+    const previousSection = focusTarget?.row?.closest("[data-dues-section]")?.dataset.duesSection;
+    const payerToFocus = focusTarget?.row?.dataset.payer;
+    const nextPayer = focusTarget?.row?.nextElementSibling?.dataset.payer;
     const [state, paymentEmails, directoryRows] = await Promise.all([
       request("load"),
       window.snhSupabase.rpc("snh_dues_payment_email_suggestions"),
@@ -574,18 +592,26 @@
     }
 
     function showRoutine(key, title, routine, linked) {
-      if (!routine.length) return;
+      if (!routine.length && !bulkFeedback.has(key)) return;
       const paymentCount = routine.reduce((count, entry) => count + entry.review.dates.length, 0);
       const section = element(results, "section");
       section.dataset.duesSection = key;
       element(section, "h3", title);
-      element(section, "p", routine.length + (routine.length === 1 ? " payer · " : " payers · ")
-        + paymentCount + (paymentCount === 1 ? " payment" : " payments"));
+      const feedback = element(section, "p", bulkFeedback.get(key));
+      feedback.setAttribute("role", "status");
+      feedback.dataset.bulkFeedback = key;
+      feedback.tabIndex = -1;
+      if (!routine.length) return;
       const actions = element(section, "div");
       actions.className = "member-dues-actions";
+      section.insertBefore(actions, feedback);
+      element(actions, "span", routine.length + (routine.length === 1 ? " payer · " : " payers · ")
+        + paymentCount + (paymentCount === 1 ? " payment" : " payments"));
       action(actions, linked ? "Record all linked payments" : "Record all without linking", async () => {
         if (!window.confirm("Record " + paymentCount + (paymentCount === 1 ? " payment" : " payments")
           + (linked ? " for linked payers?" : " without linking them to website members?"))) return;
+        const batch = groups;
+        feedback.textContent = "Recording payments…";
         let recorded = 0;
         const failures = [];
         for (const { group, payer, review } of routine) {
@@ -599,8 +625,12 @@
           }
         }
         const outcome = recorded + (recorded === 1 ? " payment recorded." : " payments recorded.");
-        await render(outcome + (failures.length ? " Could not record payments for " + failures.join("; ") + "." : ""));
-      }, status, "club-button");
+        if (batch !== groups || !authorized) return;
+        const message = outcome + (failures.length ? " Could not record payments for " + failures.join("; ") + "." : "");
+        feedback.textContent = message;
+        bulkFeedback.set(key, message);
+        await render(undefined, undefined, { bulk: key });
+      }, feedback, "club-button");
       showSection(key, "Show payers", routine, section);
     }
 
@@ -629,11 +659,31 @@
     } else {
       status.textContent = message || (visible.size ? "" : "No saved reconciliation records.");
     }
+    if (restoreFocus && panel.getClientRects().length
+      && (document.activeElement === document.body || document.activeElement === previousFocus)) {
+      let target;
+      if (focusTarget.bulk) {
+        target = results.querySelector('[data-bulk-feedback="' + focusTarget.bulk + '"]');
+      } else {
+        const container = [...results.querySelectorAll("[data-dues-section]")].reverse()
+          .find(section => section.dataset.duesSection === previousSection);
+        const rows = [...(container?.querySelectorAll("details[data-payer]") || [])];
+        const row = rows.find(entry => entry.dataset.payer === payerToFocus)
+          || rows.find(entry => entry.dataset.payer === nextPayer);
+        target = row?.querySelector("summary") || container?.querySelector(":scope > h3, :scope > summary")
+          || results.querySelector('section[data-dues-section="active"] > h3');
+      }
+      if (target) {
+        if (target.tagName === "H3") target.tabIndex = -1;
+        target.focus();
+      }
+    }
   }
 
   function clear() {
     generation++;
     groups = new Map();
+    bulkFeedback.clear();
     input.value = "";
     results.replaceChildren();
     status.textContent = "";
@@ -644,6 +694,7 @@
     try {
       const parsed = parse(input.value);
       groups = parsed.groups;
+      bulkFeedback.clear();
       await render(undefined, parsed);
       input.value = "";
     } catch (error) {
@@ -673,6 +724,7 @@
         reviewGeneration++;
         reportThrough = "";
         reportForm.reset();
+        reviewCutoff.textContent = "PayPal report cutoff";
         reviewResults.replaceChildren();
         reviewStatus.textContent = "";
         clear();
