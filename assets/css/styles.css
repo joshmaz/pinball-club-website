@@ -3516,3 +3516,7 @@ footer {
 [data-dues-results] details[data-payer] > .member-dues-field {
   max-inline-size: calc(100% - 1.25rem);
 }
+
+[data-dues-results] .dues-payer-highlight > summary {
+  font-weight: 700;
+}
