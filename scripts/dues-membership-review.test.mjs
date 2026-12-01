@@ -6,8 +6,16 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../assets/js/member-dues-reconciliation.js', import.meta.url), 'utf8');
 const context = {};
 vm.runInNewContext(script.replace('  const panel = document.getElementById("member-dues-reconciliation");',
-  '  globalThis.reviewRules = { paymentActivity, membershipPaymentStatus, canRecordRoutine }; return;'), context);
-const { paymentActivity, membershipPaymentStatus, canRecordRoutine } = context.reviewRules;
+  '  globalThis.reviewRules = { paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine }; return;'), context);
+const { paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine } = context.reviewRules;
+
+test('possible reductions require a confirmed report cutoff and no newer payment', () => {
+  assert.equal(membershipAccessSuggestion(true, 'late', false, false), '');
+  assert.equal(membershipAccessSuggestion(true, 'late', true, true), '');
+  assert.equal(membershipAccessSuggestion(true, 'pending', true, false), '');
+  assert.match(membershipAccessSuggestion(true, 'late', true, false), /Verify PayPal/);
+  assert.equal(membershipAccessSuggestion(false, 'current', false, false), 'Consider Full Access');
+});
 
 test('admin labels prefer a member name when the display name is an email', () => {
   const portal = readFileSync(new URL('../assets/js/member-portal.js', import.meta.url), 'utf8');
