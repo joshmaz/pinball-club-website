@@ -70,10 +70,10 @@
     return input;
   }
 
-  function action(parent, title, handler, feedback) {
+  function action(parent, title, handler, feedback, buttonClass = "members-sidebar-link") {
     const button = element(parent, "button", title);
     button.type = "button";
-    button.className = "members-sidebar-link";
+    button.className = buttonClass;
     button.addEventListener("click", async () => {
       button.disabled = true;
       try {
@@ -197,7 +197,7 @@
       const quickFeedback = element(actions, "span");
       quickFeedback.setAttribute("role", "status");
       const button = action(actions, dates.length === 1 ? "Record payment" : "Record all " + dates.length + " payments",
-        () => applyPayments(dates, payer.member_id), quickFeedback);
+        () => applyPayments(dates, payer.member_id), quickFeedback, "club-button");
       button.setAttribute("aria-label", button.textContent + " for " + (linkedMember?.name || group.email));
       actions.append(quickFeedback);
     }
@@ -246,15 +246,19 @@
       action(section, "Select all payments for this payer", () => {
         for (const [, input] of choices) input.checked = true;
       }, feedback);
+      const applyFeedback = element(section, "p");
+      applyFeedback.setAttribute("role", "status");
       action(section, "Apply selected payments", async () => {
+        applyFeedback.textContent = "";
         const selected = choices.filter(([, input]) => input.checked).map(([date]) => date);
         if (!selected.length) throw new Error("Select the payments to apply.");
-        if (!member.value) throw new Error("Choose a website member or select Save payments without linking a member.");
+        if (!member.value) throw new Error("Choose a website member, or select “Save payments without linking a member” above.");
         if (member.value === unlinked && !name.value.trim()) throw new Error("Enter the member’s name so you can identify the payments later.");
         if (member.value !== unlinked && !payer?.member_id && !confirmAdditionalLink(member.value)) return;
         await applyPayments(selected, member.value === unlinked ? null : member.value,
           member.value === unlinked ? name.value.trim() : null);
-      }, feedback);
+      }, applyFeedback);
+      section.append(applyFeedback);
     }
 
     if (payer) {
@@ -573,7 +577,7 @@
           }
           const outcome = recorded + (recorded === 1 ? " payment recorded." : " payments recorded.");
           await render(outcome + (failures.length ? " Could not record payments for " + failures.join("; ") + "." : ""));
-        }, status);
+        }, status, "club-button");
       }
       showEntries(active, queue);
       showSection("waiting", "Waiting", waiting);
