@@ -26,6 +26,7 @@
   var currentGameId = null;
   var mode = "idle"; // idle | edit | new
   var isDirty = false;
+  var savedGameForm = null;
   var suppressDirtyTracking = false;
   var comboboxOpen = false;
   var comboboxActiveIndex = -1;
@@ -335,7 +336,9 @@
     stintsSectionEl = wrapCollapsible("Location stints", stintsEl);
 
     var salePanel = el("div", { className: "member-games-sale member-games-collapsible-panel" });
-    salePanel.appendChild(fieldRow("Status", textInput("mg-sale-status", "draft")));
+    var saleStatusInput = textInput("mg-sale-status");
+    saleStatusInput.placeholder = "e.g. draft";
+    salePanel.appendChild(fieldRow("Status", saleStatusInput));
     salePanel.appendChild(fieldRow("Asking price (cents)", numberInput("mg-sale-cents", "")));
     salePanel.appendChild(fieldRow("Notes", textareaInput("mg-sale-notes", "")));
     saleEl = wrapCollapsible("For sale listing", salePanel);
@@ -1176,7 +1179,7 @@
     var man = document.getElementById("mg-manual");
     if (man) man.value = "follow_map";
     var saleStatus = document.getElementById("mg-sale-status");
-    if (saleStatus) saleStatus.value = "draft";
+    if (saleStatus) saleStatus.value = "";
     var hsDate = document.getElementById("mg-hs-date");
     if (hsDate) hsDate.value = "";
     resetPingolfForm();
@@ -1414,12 +1417,12 @@
 
   async function persistPartyLinkFromForm(gameId) {
     if (!gameId || !window.SNHMemberPortal) return;
-    var sel = document.getElementById("mg-party-link-select");
-    var pid = sel && sel.value ? sel.value : null;
-    var rel = getVal("mg-party-relationship-public");
-    var hideEl = document.getElementById("mg-game-hide-owner-public");
-    var hide = !!(hideEl && hideEl.checked);
-    await window.SNHMemberPortal.gamesSetPartyLink(gameId, pid, rel || null, hide);
+    await window.SNHMemberPortal.gamesSetPartyLink(gameId, ...gameOwnerFields());
+  }
+
+  function gameOwnerFields() {
+    var hide = document.getElementById("mg-game-hide-owner-public");
+    return [getVal("mg-party-link-select") || null, getVal("mg-party-relationship-public") || null, !!(hide && hide.checked)];
   }
 
   async function onSavePartyLink() {
@@ -2934,34 +2937,29 @@
   }
 
   async function loadSale(gameId) {
-    if (!window.SNHMemberPortal || !window.SNHMemberPortal.gamesGetSaleListing) return;
+    var status = document.getElementById("mg-sale-status");
+    var price = document.getElementById("mg-sale-cents");
+    var notes = document.getElementById("mg-sale-notes");
+    status.value = "";
+    price.value = "";
+    notes.value = "";
     try {
       var row = await window.SNHMemberPortal.gamesGetSaleListing(gameId);
-      var s = document.getElementById("mg-sale-status");
-      var c = document.getElementById("mg-sale-cents");
-      var n = document.getElementById("mg-sale-notes");
-      if (row == null || row === "null") {
-        if (s) s.value = "draft";
-        if (c) c.value = "";
-        if (n) n.value = "";
-        return;
+      var listing = typeof row === "string" ? JSON.parse(row) : row;
+      if (listing && listing.status) {
+        status.value = listing.status;
+        price.value = listing.asking_price_cents == null ? "" : String(listing.asking_price_cents);
+        notes.value = listing.notes || "";
       }
-      var r = typeof row === "string" ? JSON.parse(row) : row;
-      if (!r || !r.status) {
-        if (s) s.value = "draft";
-        if (c) c.value = "";
-        if (n) n.value = "";
-        return;
-      }
-      if (s) s.value = r.status || "draft";
-      if (c) c.value = r.asking_price_cents != null ? String(r.asking_price_cents) : "";
-      if (n) n.value = r.notes || "";
+      return true;
     } catch (e) {
       console.warn("sale listing", e);
+      return false;
     }
   }
 
   async function populateForm(gameId) {
+    savedGameForm = null;
     syncGameLibraryLink(null);
     currentGameId = gameId;
     pingolfLoaded = false;
@@ -3023,7 +3021,7 @@
     setButtonVisible(restoreBtnEl, canDelete && deleted);
     renderStints(g.locationStints || []);
     suppressDirtyTracking = false;
-    await loadSale(gameId);
+    var saleLoaded = await loadSale(gameId);
     await loadHighScoresForGame(gameId);
     await loadModsForGame(gameId);
     await loadPingolfTargetsForGame(gameId);
@@ -3035,15 +3033,20 @@
     if (prelPub) prelPub.value = g.partyRelationshipPublic || "";
     var ghOwn = document.getElementById("mg-game-hide-owner-public");
     if (ghOwn) ghOwn.checked = g.hideOwnerPublic === true;
+    savedGameForm = {
+      id: gameId,
+      details: gameDetailsFields(g),
+      owner: gameOwnerFields(),
+      location: gameLocationFields(),
+      sale: saleLoaded ? gameSaleFields() : null
+    };
     isDirty = false;
     setStatus("Editing " + (g.title || g.slug || g.id) + ".");
     focusFirstFormField();
   }
 
-  function addYearOnlyDateUpdate(fields, fieldName, enteredYear, existingDate, isNewGame) {
+  function addYearOnlyDateUpdate(fields, fieldName, enteredYear, existingDate) {
     var year = String(enteredYear || "").trim();
-    var existingYear = String(existingDate || "").slice(0, 4);
-    if (!isNewGame && year === existingYear) return;
     if (!/^\d{4}$/.test(year)) {
       fields[fieldName] = null;
       return;
@@ -3053,6 +3056,44 @@
       ? String(existingDate).slice(4)
       : "-01-01";
     fields[fieldName] = year + existingMonthAndDay;
+  }
+
+  function gameDetailsFields(editingGame) {
+    var releaseYear = getVal("mg-release");
+    var manufactureYear = getVal("mg-mfg");
+    var fields = {
+      title: getVal("mg-title"),
+      slug: getVal("mg-slug") || undefined,
+      details: getVal("mg-details"),
+      manufacturer: getVal("mg-mfr") || null,
+      manufacturerFullName: getVal("mg-mfrfull") || null,
+      type: getVal("mg-type") || null,
+      display: getVal("mg-display") || null,
+      playerCount: getVal("mg-players") ? Number(getVal("mg-players")) : null,
+      pinsideUrl: getVal("mg-pinside") || null,
+      ipdbUrl: getVal("mg-ipdb") || null,
+      kineticistUrl: getVal("mg-kineticist") || null,
+      // OPDB identity and match diagnostics are imported by the catalog integration, not edited here.
+    };
+    addYearOnlyDateUpdate(fields, "releaseDate", releaseYear, editingGame && editingGame.releaseDate);
+    addYearOnlyDateUpdate(fields, "manufactureDate", manufactureYear, editingGame && editingGame.manufactureDate);
+    return fields;
+  }
+
+  function gameLocationFields() {
+    var mode = getVal("mg-manual");
+    if (mode === "force_on" || mode === "force_off") {
+      return [mode === "force_on", getVal("mg-manual-note") || null];
+    }
+    return [null, null];
+  }
+
+  function gameSaleFields() {
+    return {
+      status: getVal("mg-sale-status").toLowerCase(),
+      asking_price_cents: getVal("mg-sale-cents") ? Number(getVal("mg-sale-cents")) : null,
+      notes: getVal("mg-sale-notes") || null
+    };
   }
 
   async function onSaveGame() {
@@ -3079,50 +3120,48 @@
     setGameSaveButtonsState("busy");
     setStatus("Saving…");
     try {
-      var releaseYear = getVal("mg-release");
-      var manufactureYear = getVal("mg-mfg");
-      var fields = {
-        title: getVal("mg-title"),
-        slug: getVal("mg-slug") || undefined,
-        details: getVal("mg-details"),
-        manufacturer: getVal("mg-mfr") || null,
-        manufacturerFullName: getVal("mg-mfrfull") || null,
-        type: getVal("mg-type") || null,
-        display: getVal("mg-display") || null,
-        playerCount: getVal("mg-players") ? Number(getVal("mg-players")) : null,
-        pinsideUrl: getVal("mg-pinside") || null,
-        ipdbUrl: getVal("mg-ipdb") || null,
-        kineticistUrl: getVal("mg-kineticist") || null,
-        // OPDB identity and match diagnostics are imported by the catalog integration, not edited here.
-      };
-      addYearOnlyDateUpdate(fields, "releaseDate", releaseYear, editingGame && editingGame.releaseDate, mode === "new");
-      addYearOnlyDateUpdate(fields, "manufactureDate", manufactureYear, editingGame && editingGame.manufactureDate, mode === "new");
+      var fields = gameDetailsFields(editingGame);
+      var owner = gameOwnerFields();
+      var location = gameLocationFields();
+      var sale = gameSaleFields();
       var savedGameId = currentGameId;
       if (mode === "new") {
-        fields.slug = getVal("mg-slug") || slugify(title);
+        fields.slug = fields.slug || slugify(title);
         savedGameId = await window.SNHMemberPortal.gamesCreate(fields);
-      } else {
-        await window.SNHMemberPortal.gamesUpsert(savedGameId, fields);
-      }
-
-      await persistPartyLinkFromForm(savedGameId);
-
-      if (mode === "edit") {
-        var m = document.getElementById("mg-manual");
-        var mv = m ? m.value : "follow_map";
-        if (mv === "follow_map") {
-          await window.SNHMemberPortal.gamesClearManualAtClub(savedGameId);
-        } else if (mv === "force_on") {
-          await window.SNHMemberPortal.gamesSetManualAtClub(savedGameId, true, getVal("mg-manual-note") || null);
-        } else {
-          await window.SNHMemberPortal.gamesSetManualAtClub(savedGameId, false, getVal("mg-manual-note") || null);
+        if (owner[0] || owner[1] || owner[2]) {
+          await window.SNHMemberPortal.gamesSetPartyLink(savedGameId, ...owner);
         }
-
-        await window.SNHMemberPortal.gamesSetSaleListing(savedGameId, {
-          status: getVal("mg-sale-status") || "draft",
-          asking_price_cents: getVal("mg-sale-cents") ? Number(getVal("mg-sale-cents")) : null,
-          notes: getVal("mg-sale-notes") || null
-        });
+      } else {
+        var baseline = savedGameForm;
+        if (!baseline || baseline.id !== savedGameId) throw new Error("Wait for the game to finish loading.");
+        var details = Object.fromEntries(Object.entries(fields).filter(function (entry) {
+          return entry[1] !== baseline.details[entry[0]];
+        }));
+        // A renamed game keeps the slug shown on the form.
+        if (details.title && fields.slug) details.slug = fields.slug;
+        var ownerChanged = JSON.stringify(owner) !== JSON.stringify(baseline.owner);
+        var locationChanged = JSON.stringify(location) !== JSON.stringify(baseline.location);
+        var saleChanged = JSON.stringify(sale) !== JSON.stringify(baseline.sale);
+        if (!baseline.sale && (sale.status || sale.asking_price_cents !== null || sale.notes)) {
+          throw new Error("The sale listing could not be loaded. Reopen the game before editing it.");
+        }
+        if (Object.keys(details).length) {
+          await window.SNHMemberPortal.gamesUpsert(savedGameId, details);
+          baseline.details = fields;
+        }
+        if (ownerChanged) {
+          await window.SNHMemberPortal.gamesSetPartyLink(savedGameId, ...owner);
+          baseline.owner = owner;
+        }
+        if (locationChanged) {
+          if (location[0] === null) await window.SNHMemberPortal.gamesClearManualAtClub(savedGameId);
+          else await window.SNHMemberPortal.gamesSetManualAtClub(savedGameId, ...location);
+          baseline.location = location;
+        }
+        if (baseline.sale && saleChanged) {
+          await window.SNHMemberPortal.gamesSetSaleListing(savedGameId, { ...sale, status: sale.status || "draft" });
+          baseline.sale = sale;
+        }
       }
 
       var data = await window.SNHMemberPortal.gamesEditorLoad();
