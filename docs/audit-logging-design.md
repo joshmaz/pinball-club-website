@@ -37,8 +37,8 @@ do not reconstruct older event or member edits.
 The Games editor sends only changed sections and sends a field patch for game
 details. The game write functions compare typed values before updating and
 auditing, so an unchanged save or a retry with the same values adds no audit
-entries. A blank sale form represents no listing. Entering a status such as
-draft explicitly creates a listing.
+entries. A draft requires sale details. The server ignores empty draft requests,
+including those submitted by older versions of the editor.
 
 The audit viewer uses game titles, owner display names when available, and field
 labels from the editor. It keeps the original audit payload expandable. Use the

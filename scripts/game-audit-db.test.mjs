@@ -31,6 +31,7 @@ test("game writes audit only meaningful changes and history resolves game and ow
     const guard = extended.indexOf("create or replace function private.snh_require_game_editable");
     await db.exec(extended.slice(guard, extended.indexOf("\n$$;", guard) + 4));
     await db.exec(await migration("20261201064134_meaningful_game_audit.sql"));
+    await db.exec(await migration("20261201131315_prevent_empty_game_sale_drafts.sql"));
     const game = "00000000-0000-0000-0000-000000000002";
     const owner = "00000000-0000-0000-0000-000000000003";
     await db.query("insert into games (id, title, slug) values ($1, 'Jacks Open', 'jacks-open')", [game]);
@@ -43,6 +44,7 @@ test("game writes audit only meaningful changes and history resolves game and ow
     await saveCore({ title: " Jacks Open " });
     await db.query("select snh_games_clear_manual_at_club($1)", [game]);
     await db.query("select snh_games_set_party_link($1, null, null, false)", [game]);
+    await saveSale({ status: " DRAFT ", asking_price_cents: null, notes: "  " });
     assert.equal((await audit()).length, 0);
     assert.equal((await db.query("select * from game_sale_listings")).rows.length, 0);
 
@@ -61,6 +63,8 @@ test("game writes audit only meaningful changes and history resolves game and ow
     await saveSale({ status: "draft", listed_at: "2026-11-30T00:00:00Z" });
     await saveSale({ status: " DRAFT " });
     await saveSale({ status: "draft", asking_price_cents: 30000 });
+    await saveSale({ status: "draft" });
+    assert.equal((await db.query("select asking_price_cents from game_sale_listings")).rows[0].asking_price_cents, 30000);
     rows = await audit();
     assert.deepEqual(rows.map(row => row.action), ["update", "create", "update"]);
     assert.equal(rows[2].old_data.asking_price_cents, null);
