@@ -2,6 +2,8 @@
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
+  var messagingView = 'outbound', inboundRows = [], inboundCursor = null, inboundCount = 0, inboundAttention = true, canSendInboundSample = false;
+  var inboxes = ['info', 'support', 'webmaster'].map(function (name) { return name + '@snhpinballclub.com'; });
   var names = { matchplay: 'Match Play', ifpa: 'IFPA', pinballmap: 'Pinball Map', pintips: 'PinTips', opdb: 'OPDB', ipdb: 'IPDB', kineticist: 'Kineticist' };
   function el(tag, text, parent) {
     var node = document.createElement(tag);
@@ -19,16 +21,18 @@
     if (!window.location) return;
     var params = new URLSearchParams(window.location.search);
     params.set('panel', 'operations'); params.set('section', current);
-    if (current === 'messaging' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
+    if (current === 'messaging' && messagingView === 'outbound' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
+    if (current === 'messaging' && messagingView === 'inbound') params.set('mail', 'inbound'); else params.delete('mail');
     params.delete('game'); params.delete('event');
     window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
   }
   async function selectSection(section, messageStatus) {
     if (busy) return;
     current = section;
-    if (messageStatus !== undefined) filter = messageStatus;
+    if (messageStatus !== undefined) { filter = messageStatus; messagingView = 'outbound'; }
     route();
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); }
+    else if (current === 'messaging' && messagingView === 'inbound') await loadInbound(false);
     else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await loadMessages(false); }
     else if (!snapshot) await load();
     else render();
@@ -346,6 +350,32 @@
 
       var messagingCard = el('section', null, cards); el('h4', 'Messaging', messagingCard);
       el('p', (snapshot.messages.pending || 0) + ' queued | ' + (snapshot.messages.sending || 0) + ' sending | ' + (snapshot.messages.failed || 0) + ' failed', messagingCard);
+      var dispatcher = configuration && configuration.dispatcher;
+      if (dispatcher?.mode === 'queue_test') {
+        el('p', 'Delivery mode: queue_test. Queued email goes only to the configured staging test inbox.', messagingCard);
+      }
+      var notificationHealth = snapshot.notification_health;
+      if (notificationHealth) {
+        var age = notificationHealth.oldest_pending_age_seconds;
+        var ageUnit = age >= 86400 ? 86400 : age >= 3600 ? 3600 : 60;
+        var ageLabel = age == null ? 'None' : age < 60 ? 'Less than 1 minute'
+          : duration(Math.floor(age / ageUnit) * ageUnit);
+        var dispatcherStatus = notificationHealth.last_successful_run_at
+          ? date(notificationHealth.last_successful_run_at) + (notificationHealth.last_successful_run_mode ? ' (' + notificationHealth.last_successful_run_mode + ')' : '')
+          : 'None recorded';
+        var backlogStatus = { daily_limit: 'Daily sending allowance exhausted', delayed: 'Delivery delayed', clear: 'Clear' };
+        el('p', 'Oldest pending: ' + ageLabel, messagingCard);
+        el('p', notificationHealth.sent_last_24h + ' of ' + notificationHealth.rolling_limit + ' sent in the last 24 hours', messagingCard);
+        el('p', 'Last successful dispatcher run: ' + dispatcherStatus, messagingCard);
+        if (notificationHealth.dispatcher_stale) el('p', 'Dispatcher stale: no successful run in the last 30 minutes', messagingCard);
+        el('p', 'Backlog: ' + backlogStatus[notificationHealth.backlog_status], messagingCard);
+        if (notificationHealth.expired_pending > 0) el('p', notificationHealth.expired_pending + ' queued past their delivery deadline', messagingCard);
+        el('p', 'Last backlog detected: ' + (notificationHealth.last_backlog_detected_at ? date(notificationHealth.last_backlog_detected_at) : 'None recorded'), messagingCard);
+        el('p', 'Last backlog cleared: ' + (notificationHealth.last_backlog_cleared_at ? date(notificationHealth.last_backlog_cleared_at) : 'None recorded'), messagingCard);
+        el('p', 'Peak pending in latest backlog: ' + (notificationHealth.peak_backlog_depth ?? 'None recorded'), messagingCard);
+      } else {
+        el('p', 'Notification queue health unavailable', messagingCard);
+      }
       button((snapshot.messages.failed || 0) + ' failed messages', messagingCard, function () { selectSection('messaging', 'failed'); });
 
       renderAiUsageSummary(cards);
@@ -483,13 +513,15 @@
       });
     }
     if (current === 'messaging') {
+      renderMessagingTabs();
+      if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       renderEmailTemplateTester(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
       select.value = filter; select.addEventListener('change', async function () {
         filter = select.value; cursor = null; route(); await loadMessages(false);
       });
-      el('p', 'Retries keep the original recipient, content, message ID, and delivery deadline. Messages older than 23 hours or with a recorded delivery cannot be retried.', content);
+      el('p', 'Retries keep the original recipient, content, message ID, and delivery deadline. Messages past their delivery deadline or with a recorded delivery cannot be retried.', content);
       var dispatcherConfig = configuration && configuration.dispatcher;
       var pendingCount = Number(snapshot.messages.pending || 0);
       if (dispatcherConfig && dispatcherConfig.is_staging && pendingCount > 0) {
@@ -591,15 +623,20 @@
         if (job.key==='notification_dispatch') {
           var dispatcher = configuration && configuration.dispatcher;
           el('p','Delivery mode: ' + (dispatcher ? dispatcher.mode : 'Unknown'),section);
-          if (dispatcher) el('p','Live-send limits: ' + (dispatcher.live_per_run_limit || 10) +
-            ' per run and ' + (dispatcher.live_rolling_24h_limit || 10) + ' per rolling 24 hours.',section);
+          var batchLimit = snapshot.notification_health?.per_run_limit ?? dispatcher?.live_per_run_limit;
+          var rollingLimit = snapshot.notification_health?.rolling_limit ?? dispatcher?.live_rolling_24h_limit;
+          var limitsKnown = batchLimit != null && rollingLimit != null;
+          if (limitsKnown) el('p','Queued delivery limits: ' + batchLimit + ' per run and ' + rollingLimit + ' per rolling 24 hours.',section);
           if (dispatcher && dispatcher.configured) {
-            var dispatchLabel = dispatcher.mode === 'test' ? 'Send test email' : dispatcher.mode === 'preview' ? 'Preview queue' : 'Run live dispatch';
+            var dispatchLabel = dispatcher.mode === 'test' ? 'Send test email' : dispatcher.mode === 'preview' ? 'Preview queue'
+              : dispatcher.mode === 'queue_test' ? 'Run queue test' : 'Run live dispatch';
             var dispatchPrompt = dispatcher.mode === 'test'
               ? 'Send a synthetic test email to the configured test inbox? It will not read or change the queue; each run sends another test copy.'
               : dispatcher.mode === 'live'
-                ? 'Run live dispatch? It can send up to ' + (dispatcher.live_per_run_limit || 10) + ' messages to actual recipients, subject to a maximum of ' + (dispatcher.live_rolling_24h_limit || 10) + ' per rolling 24 hours.'
-                : 'Preview the oldest pending notification? No email will be sent.';
+                ? 'Run live dispatch? Queued messages can be sent to actual recipients.' + (limitsKnown ? ' Limits are ' + batchLimit + ' per run and ' + rollingLimit + ' per rolling 24 hours.' : '')
+                : dispatcher.mode === 'queue_test'
+                  ? 'Process eligible staging notifications? This updates the queue and sends email only to the configured test inbox.'
+                  : 'Preview the oldest pending notification? No email will be sent.';
             button(dispatchLabel,section,function () {
               mutate(function () { return edge('dispatch'); },dispatchPrompt);
             });
@@ -608,6 +645,103 @@
       });
     }
     setBusy();
+  }
+  function renderMessagingTabs() {
+    var views = el('div', null, content);
+    views.setAttribute('role', 'group');
+    views.setAttribute('aria-label', 'Messaging views');
+    ['outbound', 'inbound'].forEach(function (view) {
+      var tab = button(view === 'inbound' ? 'Inbound' : 'Outbound', views, function () {
+        messagingView = view;
+        selectSection('messaging');
+      });
+      tab.setAttribute('aria-pressed', String(view === messagingView));
+    });
+  }
+  function renderInbound() {
+    el('h4', 'Inbound email', content);
+    if (canSendInboundSample) {
+      var controls = el('div', null, content);
+      var label = el('label', 'Sample email ', controls);
+      var sample = el('select', null, label);
+      Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
+        .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });
+      button('Send synthetic email', controls, function () {
+        mutate(async function () {
+          await edge('inbound_send_sample', { kind: sample.value });
+          inboundAttention = false;
+          return { message: 'Sample received. The scheduled worker classifies it within five minutes.' };
+        });
+      });
+    }
+    el('p', inboundCount + ' need attention', content);
+    button(inboundAttention ? 'Show all mail' : 'Show needs attention', content, function () {
+      inboundAttention = !inboundAttention;
+      loadInbound(false);
+    });
+    var body = table(['Received / inbox', 'Sender / subject', 'Classification', 'Review']);
+    var labels = { pending: 'Awaiting classification', message: 'Message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam', unknown: 'Unclassified' };
+    inboundRows.forEach(function (mail) {
+      var row = el('tr', null, body);
+      var inbox = cell(row, date(mail.received_at));
+      mail.recipients.forEach(function (recipient) {
+        var address = recipient.toLowerCase().trim();
+        if (inboxes.indexOf(address) === -1) { el('div', recipient, inbox); return; }
+        var link = el('a', 'Open ' + address.split('@')[0] + ' inbox', el('div', null, inbox));
+        link.href = 'https://resend.com/inboxes/' + address;
+        link.target = '_blank'; link.rel = 'noopener noreferrer';
+      });
+      var summary = cell(row, mail.sender);
+      el('div', mail.subject || '(No subject)', summary);
+      cell(row, labels[mail.classification]);
+      var review = cell(row, mail.reviewed_at ? 'Reviewed ' + date(mail.reviewed_at) : '');
+      button('Preview', review, function () { previewInbound(mail); });
+      if (!mail.reviewed_at) button('Mark reviewed', review, function () {
+        mutate(async function () {
+          await edge('inbound_review', { id: mail.id });
+          return { message: 'Message marked reviewed.' };
+        });
+      });
+    });
+    if (!inboundRows.length) el('p', inboundAttention ? 'No inbound mail needs attention.' : 'No inbound mail recorded.', content);
+    if (inboundCursor) button('Load older mail', content, function () { loadInbound(true); });
+  }
+  async function previewInbound(mail) {
+    var dialog = el('dialog', null, document.body);
+    var heading = el('h4', mail.subject || '(No subject)', dialog);
+    heading.id = 'inbound-preview-heading';
+    dialog.setAttribute('aria-labelledby', heading.id);
+    el('p', 'From ' + mail.sender, dialog);
+    el('p', 'To ' + mail.recipients.join(', '), dialog);
+    el('p', date(mail.received_at), dialog);
+    var preview = el('pre', 'Loading preview...', dialog);
+    preview.style.whiteSpace = 'pre-wrap';
+    preview.style.overflowWrap = 'anywhere';
+    preview.setAttribute('aria-live', 'polite');
+    button('Close', dialog, function () { dialog.close(); });
+    dialog.addEventListener('close', function () { dialog.remove(); });
+    dialog.showModal();
+    try {
+      var result = await edge('inbound_preview', { id: mail.id });
+      preview.textContent = result.text || 'No plain-text preview is available.';
+    } catch (error) { preview.textContent = error.message; }
+  }
+  async function fetchInbound(append) {
+    var page = await edge('inbound_list', { attention: inboundAttention, before: append ? inboundCursor : null });
+    inboundRows = append ? inboundRows.concat(page.rows) : page.rows;
+    inboundCursor = page.more ? page.rows[page.rows.length - 1].id : null;
+    inboundCount = page.attention;
+    canSendInboundSample = page.canSendSample === true;
+  }
+  async function loadInbound(append) {
+    if (busy) return;
+    busy = true; setBusy();
+    try { await fetchInbound(append); status.textContent = 'Inbound mail refreshed.'; }
+    catch (error) {
+      if (!append) { inboundRows = []; inboundCursor = null; inboundCount = 0; }
+      status.textContent = error.message;
+    }
+    finally { render(); busy = false; setBusy(); }
   }
   async function fetchMessages(append) {
     var rows = await rpc('snh_operations_messages',{p_status:filter || null,p_before:append && cursor ? cursor.created_at : null,p_before_id:append && cursor ? cursor.id : null});
@@ -628,7 +762,8 @@
     try { pinballmap = await rpc('snh_operations_pinballmap'); pinballmapError=''; }
     catch { pinballmap=null; pinballmapError='Pinball Map import information could not load. Check access and deployment, then refresh.'; }
     try { configuration = await edge('configuration'); } catch { configuration=null; }
-    if (current==='messaging') { await loadTemplateTesterConfiguration(); await fetchMessages(false); }
+    if (current === 'messaging' && messagingView === 'inbound') await fetchInbound(false);
+    else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await fetchMessages(false); }
     render();
   }
   async function load() {
@@ -643,6 +778,7 @@
     root=document.getElementById('member-panel-operations'); if (!root) return;
     if (window.SNHMemberRoutes) current = window.SNHMemberRoutes.read().operationsSection || 'overview';
     if (window.location) { var candidate = new URLSearchParams(window.location.search).get('messageStatus'); if (['pending','sending','sent','failed','canceled'].indexOf(candidate) !== -1) filter=candidate; }
+    if (window.location && new URLSearchParams(window.location.search).get('mail') === 'inbound') messagingView = 'inbound';
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');
     tabs=document.getElementById('operations-sections');
     ['overview','integrations','ai-usage','cache','messaging','jobs','audit'].forEach(function (section) {

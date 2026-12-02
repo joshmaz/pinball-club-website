@@ -41,18 +41,44 @@
     return String(value);
   }
 
+  function gameFieldLabel(key) {
+    return { partyId: "Owner", hideOwnerPublic: "Hide owner on public site",
+      partyRelationshipPublic: "Public owner relationship", asking_price_cents: "Asking price",
+      manual_at_club_override: "Club location override", manual_at_club_note: "Location override note" }[key] || label(key);
+  }
+
+  function gameFieldValue(entry, key, side, value) {
+    if (key === "partyId") return object(entry.owner_labels)[side] || value;
+    if (key === "hideOwnerPublic" && (value === "true" || value === "false")) return value === "true";
+    if (key === "asking_price_cents" && typeof value === "number") {
+      return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value / 100);
+    }
+    if (key === "manual_at_club_override") {
+      if (value === null) return "Follow Pinball Map";
+      if (typeof value === "boolean") return value ? "Force at club" : "Force away from club";
+    }
+    return value;
+  }
+
   function changes(entry) {
     var before = object(entry.old_data), after = object(entry.new_data);
     var action = String(entry.action || "").toLowerCase();
     var mode = action === "create" || action === "grant" ? "after" :
       action === "delete" || action === "revoke" ? "before" : "compare";
     var keys = Array.from(new Set(Object.keys(before).concat(Object.keys(after))));
+    if (entry.module === "games") keys = keys.filter(function (key) { return key !== "updated_at"; });
     if (mode === "compare") keys = keys.filter(function (key) {
+      if (entry.module === "games") {
+        if (key === "hideOwnerPublic") return String(before[key]) !== String(after[key]);
+        if (before[key] == null && after[key] == null) return false;
+      }
       return !Object.prototype.hasOwnProperty.call(before, key) ||
         !Object.prototype.hasOwnProperty.call(after, key) || !same(before[key], after[key]);
     });
     return { mode: mode, fields: keys.map(function (key) {
-      return { key: key, before: before[key], after: after[key] };
+      return entry.module === "games"
+        ? { key: key, before: gameFieldValue(entry, key, "before", before[key]), after: gameFieldValue(entry, key, "after", after[key]) }
+        : { key: key, before: before[key], after: after[key] };
     }) };
   }
 
@@ -104,7 +130,7 @@
         item.className = "member-audit-change";
         var name = document.createElement("strong");
         name.className = "member-audit-field";
-        name.textContent = label(field.key);
+        name.textContent = entry.module === "games" ? gameFieldLabel(field.key) : label(field.key);
         item.appendChild(name);
         if (change.mode === "compare") {
           ["before", "after"].forEach(function (side) {
@@ -127,7 +153,9 @@
       var listed = object(entry.metadata).changed_fields;
       note.textContent = Array.isArray(listed) && listed.length
         ? "Changed fields: " + listed.map(label).join(", ") + ". Values are not stored for this record."
-        : "No field values were recorded for this change.";
+        : entry.module === "games" && change.mode === "compare"
+          ? "No game field changes shown. See raw data for the recorded values."
+          : "No field values were recorded for this change.";
       cell.appendChild(note);
     }
     var raw = document.createElement("details");
@@ -157,7 +185,11 @@
     addCell(row, entry.actor_label || "System");
     addCell(row, entry.module || "");
     addCell(row, entry.action || "");
-    var recordCell = addCell(row, entry.entity_type || "");
+    var gameTypes = { game: "Game", game_party_link: "Owner link", game_sale_listing: "Sale listing" };
+    var gameType = entry.module === "games" && gameTypes[entry.entity_type];
+    var recordCell = addCell(row, gameType
+      ? [entry.record_label, gameType].filter(Boolean).join(" · ")
+      : entry.entity_type || "");
     if (entry.entity_id) {
       var id = String(entry.entity_id);
       var identifier = document.createElement("span");

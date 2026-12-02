@@ -62,3 +62,15 @@ test("expanded details show resolved names and end with only the audit ID", asyn
   assert.equal(rows[3].children[0].children[0].textContent, "Game image: Medieval Madness");
   assert.equal(rows[3].children[0].children.at(-1).textContent, "Audit entry ID: audit-2");
 });
+
+test("Games history shows the owner change and drops legacy boolean and timestamp noise", () => {
+  const result = changes({
+    module: "games",
+    action: "update",
+    old_data: { partyId: null, hideOwnerPublic: "false", updated_at: "old" },
+    new_data: { partyId: "party-uuid", hideOwnerPublic: false, updated_at: "new" },
+    owner_labels: { after: "Club Owner" }
+  });
+  assert.deepEqual(Array.from(result.fields, field => [field.key, field.before, field.after]),
+    [["partyId", null, "Club Owner"]]);
+});

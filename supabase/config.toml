@@ -72,3 +72,7 @@ verify_jwt = false
 [functions.publishing-media]
 # The handler verifies the live user and Publishing access before every operation.
 verify_jwt = false
+
+[functions.inbound-email]
+# Resend signs webhooks. The separate scheduled path checks a dedicated secret.
+verify_jwt = false

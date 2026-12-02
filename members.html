@@ -214,11 +214,18 @@
             <div id="member-role-profile-content" aria-live="polite"><p>Loading website roles…</p></div>
           </section>
 
-            <section class="account-privacy" aria-labelledby="account-privacy-title"><h3 id="account-privacy-title">Privacy</h3>
-            <p class="member-panel-helper">Storing the details above is separate from showing them to other members. The club doesn't have a member-facing profile view yet, so nothing in your profile is shared. Sharing controls will live in this section once that view exists.</p>
-
-            </section>
             <div class="account-save"><button type="submit">Save profile</button></div>
+          </form>
+
+          <form id="dues-payment-email-form" class="members-profile-form" hidden>
+            <fieldset class="club-form-section">
+              <legend>Help us match your dues</legend>
+              <label for="dues-payment-email">PayPal email for dues (optional)</label>
+              <input id="dues-payment-email" type="email" inputmode="email" maxlength="254" aria-describedby="dues-payment-email-help">
+              <p class="member-form-hint" id="dues-payment-email-help">Give us an assist! Enter the PayPal email used to pay your club dues, even if someone else pays for you. Only you and the membership team can see it.</p>
+              <button type="submit">Save dues email</button>
+              <p id="dues-payment-email-status" role="status"></p>
+            </fieldset>
           </form>
 
           <form id="password-form" class="members-profile-form">
@@ -307,56 +314,73 @@
 
         <div id="member-panel-executive" class="member-panel" role="region" aria-labelledby="member-nav-executive" tabindex="-1" aria-hidden="true">
           <h2>Executive</h2>
-          <h3>Board &amp; Staff</h3>
-          <p id="board-staff-status" class="members-page-status" role="status"></p>
-          <div id="board-staff-roster"></div>
-
-          <h3>Club Documents</h3>
-          <p class="member-panel-intro">We use Google Drive to manage document access, discuss changes in comments, and collaborate on files. If a document is restricted, you can request access in Drive.</p>
-          <p id="club-documents-status" class="members-page-status" role="status"></p>
-          <section id="club-documents-tools" aria-labelledby="club-documents-tools-heading" hidden>
-            <h4 id="club-documents-tools-heading">Board &amp; Staff tools</h4>
-            <p class="member-panel-helper">Only Board and Staff members see these tools.</p>
-            <a id="club-documents-folder" target="_blank" rel="noopener noreferrer">
-              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path fill="#00832d" d="M8 2h7L7 16l-4 6-3-6z"/>
-                <path fill="#ffba00" d="M8 2h7l9 14h-7z"/>
-                <path fill="#0066da" d="M7 16h17l-4 6H3z"/>
-              </svg>
-              Open shared board folder in Google Drive <span aria-hidden="true">↗</span>
-            </a>
-            <details id="club-documents-folder-settings" hidden>
-              <summary>Manage board folder shortcut</summary>
-              <form id="club-documents-folder-form" class="members-admin-editor-form">
-                <label for="club-documents-folder-url">Google Drive folder URL</label>
-                <input id="club-documents-folder-url" type="url" maxlength="2048">
-                <button type="submit" class="club-button">Save shortcut</button>
-                <p class="member-panel-helper">Leave blank to remove the shortcut. Drive controls who can open the folder.</p>
-              </form>
-            </details>
-          </section>
-          <h4>Documents for members</h4>
-          <div id="club-documents-actions" hidden>
-            <div class="members-admin-controls">
-              <button type="button" id="club-documents-add" class="club-button">Add document link</button>
-              <button type="button" id="club-documents-manage" class="club-button" aria-pressed="false" aria-controls="club-documents-list">Manage links</button>
+          <section id="club-documents-tools" class="executive-section" aria-labelledby="club-documents-tools-heading" hidden>
+            <h3 id="club-documents-tools-heading">Board &amp; Staff tools</h3>
+            <div class="executive-tools">
+              <section class="executive-tool" aria-labelledby="executive-drive-heading">
+                <h4 id="executive-drive-heading">Shared board folder</h4>
+                <a id="club-documents-folder" target="_blank" rel="noopener noreferrer">
+                  <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path fill="#00832d" d="M8 2h7L7 16l-4 6-3-6z"/>
+                    <path fill="#ffba00" d="M8 2h7l9 14h-7z"/>
+                    <path fill="#0066da" d="M7 16h17l-4 6H3z"/>
+                  </svg>
+                  Open in Google Drive <span aria-hidden="true">↗</span>
+                </a>
+                <details id="club-documents-folder-settings" hidden>
+                  <summary>Manage board folder shortcut</summary>
+                  <form id="club-documents-folder-form" class="members-admin-editor-form">
+                    <label for="club-documents-folder-url">Google Drive folder URL</label>
+                    <input id="club-documents-folder-url" type="url" maxlength="2048">
+                    <button type="submit" class="club-button">Save shortcut</button>
+                    <p class="member-panel-helper">Leave blank to remove the shortcut. Drive controls who can open the folder.</p>
+                  </form>
+                </details>
+              </section>
+              <section class="executive-tool" aria-labelledby="club-inboxes-heading">
+                <h4 id="club-inboxes-heading">Club Inboxes</h4>
+                <p>Sign in to Resend to read and reply.</p>
+                <ul class="executive-inboxes">
+                  <li><a href="https://resend.com/inboxes/info@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Info <span aria-hidden="true">↗</span></a><span>General inquiries, visits, and events</span></li>
+                  <li><a href="https://resend.com/inboxes/support@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Support <span aria-hidden="true">↗</span></a><span>Member questions, account access, and welcome email replies</span></li>
+                  <li><a href="https://resend.com/inboxes/webmaster@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Webmaster <span aria-hidden="true">↗</span></a><span>Website issues and technical correspondence</span></li>
+                </ul>
+              </section>
             </div>
-          </div>
-          <form id="club-documents-form" class="members-profile-form" hidden>
-            <fieldset class="club-form-section">
-              <legend id="club-documents-form-title">Add document link</legend>
-              <div class="club-field"><label for="club-document-title">Title</label><input id="club-document-title" required maxlength="160"></div>
-              <div class="club-field"><label for="club-document-url">Google Drive link</label><input id="club-document-url" type="url" required maxlength="2048"></div>
-              <div class="club-field"><label for="club-document-date">Meeting date (optional)</label><input id="club-document-date" type="date"></div>
-              <label><input type="checkbox" id="club-document-pinned"> Pin to the top</label>
-              <p class="member-panel-helper">Use the link to the copy intended for members. Check its sharing settings in Drive.</p>
+          </section>
+
+          <section class="executive-section" aria-labelledby="executive-documents-heading">
+            <h3 id="executive-documents-heading">Club Documents</h3>
+            <p class="member-panel-intro">Open club documents in Google Drive. If a file is restricted, you can request access there.</p>
+            <p id="club-documents-status" class="members-page-status" role="status"></p>
+            <div id="club-documents-actions" hidden>
               <div class="members-admin-controls">
-                <button type="submit" class="club-button">Save link</button>
-                <button type="button" id="club-documents-cancel" class="club-button">Cancel</button>
+                <button type="button" id="club-documents-add" class="club-button">Add document link</button>
+                <button type="button" id="club-documents-manage" class="club-button" aria-pressed="false" aria-controls="club-documents-list">Manage links</button>
               </div>
-            </fieldset>
-          </form>
-          <ul id="club-documents-list"></ul>
+            </div>
+            <form id="club-documents-form" class="members-profile-form" hidden>
+              <fieldset class="club-form-section">
+                <legend id="club-documents-form-title">Add document link</legend>
+                <div class="club-field"><label for="club-document-title">Title</label><input id="club-document-title" required maxlength="160"></div>
+                <div class="club-field"><label for="club-document-url">Google Drive link</label><input id="club-document-url" type="url" required maxlength="2048"></div>
+                <div class="club-field"><label for="club-document-date">Meeting date (optional)</label><input id="club-document-date" type="date"></div>
+                <label><input type="checkbox" id="club-document-pinned"> Pin to the top</label>
+                <p class="member-panel-helper">Use the link to the copy intended for members. Check its sharing settings in Drive.</p>
+                <div class="members-admin-controls">
+                  <button type="submit" class="club-button">Save link</button>
+                  <button type="button" id="club-documents-cancel" class="club-button">Cancel</button>
+                </div>
+              </fieldset>
+            </form>
+            <ul id="club-documents-list"></ul>
+          </section>
+
+          <section class="executive-section" aria-labelledby="executive-roster-heading">
+            <h3 id="executive-roster-heading">Board &amp; Staff</h3>
+            <p id="board-staff-status" class="members-page-status" role="status"></p>
+            <div id="board-staff-roster"></div>
+          </section>
         </div>
 
         <div id="member-panel-member-admin" class="member-panel" role="region" aria-labelledby="member-nav-member-admin" tabindex="-1" aria-hidden="true">
@@ -377,6 +401,7 @@
           <div class="member-admin-tabs" role="tablist" aria-label="Member management" hidden>
             <button type="button" role="tab" id="member-directory-tab" aria-controls="member-directory-panel" aria-selected="true">Directory &amp; roles</button>
             <button type="button" role="tab" id="member-dues-tab" aria-controls="member-dues-reconciliation" aria-selected="false" tabindex="-1">Reconcile dues</button>
+            <button type="button" role="tab" id="member-membership-review-tab" aria-controls="member-membership-review" aria-selected="false" tabindex="-1">Membership review</button>
           </div>
           <section id="member-dues-reconciliation" class="member-dues-panel" role="tabpanel" aria-labelledby="member-dues-tab" tabindex="0" hidden>
             <label for="member-dues-input">Paste PayPal spreadsheet rows, including headers</label>
@@ -388,6 +413,20 @@
             </div>
             <p data-dues-status role="status"></p>
             <div data-dues-results></div>
+          </section>
+
+          <section id="member-membership-review" role="tabpanel" aria-labelledby="member-membership-review-tab" tabindex="0" hidden>
+            <p>Compare recorded PayPal dues with website access as of the end of your report. Check PayPal before reducing access, since recent payments may still need to be imported or linked.</p>
+            <div class="membership-report-heading">
+              <h3 data-membership-cutoff>PayPal report cutoff</h3>
+              <form data-membership-report>
+                <label class="member-dues-field">PayPal report through <input type="date" name="through" aria-describedby="membership-report-help"></label>
+                <button type="submit" class="members-sidebar-link">Update comparison</button>
+              </form>
+            </div>
+            <p id="membership-report-help">Leave blank to check for possible upgrades using the latest recorded payment. Enter the confirmed report end date to also check for possible reductions.</p>
+            <p data-membership-review-status role="status"></p>
+            <div data-membership-review-results></div>
           </section>
 
           <section id="member-directory-panel">
@@ -1386,7 +1425,7 @@
     };
 
     function adminMemberName(row) {
-      return ((row.first_name || "") + " " + (row.last_name || "")).trim() || row.display_name || row.email || "Unnamed member";
+      return window.SNHMemberPortal.adminMemberName(row);
     }
 
     function adminMayManageRole(slug) {
@@ -1674,7 +1713,28 @@
       });
       adminRender();
       if (!quiet) memberAdminStatus.textContent = "";
+      return true;
     };
+
+    window.snhOpenMembershipEditor = async function (memberId) {
+      if (!adminConfirmDiscard()) return false;
+      if (!await onMemberAdminPanelShown(true)) throw new Error("Could not refresh the member directory.");
+      var row = adminRows.find(function (entry) { return entry.member_id === memberId; });
+      if (!row) throw new Error("This member is no longer in the directory.");
+      memberAdminDirectoryFilter.value = "all";
+      memberAdminDirectorySort.value = "default";
+      memberAdminSearch.value = adminMemberName(row);
+      memberAdminSearchClear.hidden = false;
+      var matching = adminRows.filter(function (entry) {
+        return memberMatchesDirectoryFilter(entry, "all", memberAdminSearch.value.toLowerCase());
+      });
+      adminPage = Math.floor(matching.indexOf(row) / adminPageSize) + 1;
+      adminExpandedId = memberId;
+      adminDraft = null;
+      adminRender();
+      return true;
+    };
+
     memberAdminRefresh.addEventListener("click", function () { if (adminConfirmDiscard()) { adminDraft = null; void onMemberAdminPanelShown(); } });
     [memberAdminDirectoryFilter, memberAdminDirectorySort].forEach(function (control) {
       var previous = control.value;
@@ -2691,6 +2751,35 @@
         setPageStatus("Signed in. Profile syncing will be enabled once profile table access is configured.");
       }
     }
+
+    var duesEmailForm = document.getElementById("dues-payment-email-form");
+    var duesEmailInput = document.getElementById("dues-payment-email");
+    var duesEmailStatus = document.getElementById("dues-payment-email-status");
+    if (!recoveryMode) {
+      window.snhSupabase.rpc("snh_my_dues_payment_email").then(function (result) {
+        if (result.error) return;
+        duesEmailInput.value = result.data || "";
+        duesEmailForm.hidden = false;
+      });
+    }
+    duesEmailForm.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      var fields = duesEmailForm.querySelector("fieldset");
+      fields.disabled = true;
+      duesEmailStatus.textContent = "Saving…";
+      try {
+        var result = await window.snhSupabase.rpc("snh_my_dues_payment_email", {
+          p_email: duesEmailInput.value.trim()
+        });
+        if (result.error) throw result.error;
+        duesEmailInput.value = result.data || "";
+        duesEmailStatus.textContent = result.data ? "Dues email saved." : "Dues email cleared.";
+      } catch (error) {
+        duesEmailStatus.textContent = "Could not save your dues email. Please try again.";
+      } finally {
+        fields.disabled = false;
+      }
+    });
 
     if (ifpaNumberInput) {
       ifpaNumberInput.addEventListener("input", syncIfpaProfileLink);

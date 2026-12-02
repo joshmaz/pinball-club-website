@@ -12,7 +12,7 @@ test('directory labels map Basic and Full Access to existing inactive and active
   assert.match(html, /<option value="inactive">Basic Members<\/option>/);
   const source = html.slice(html.indexOf('    function adminMemberName('), html.indexOf('    function adminHasUnsaved('));
   const filterSource = html.slice(html.indexOf('    function memberMatchesDirectoryFilter('), html.indexOf('    function adminRender()'));
-  const context = {};
+  const context = { window: { SNHMemberPortal: { adminMemberName: row => row.first_name } } };
   vm.runInNewContext(source + '\n' + filterSource, context);
   const basic = { first_name: 'Alice', membership_status: null, email_verified: true, role_slugs: [] };
   const full = { first_name: 'Bob', membership_status: 'active', role_slugs: [] };
