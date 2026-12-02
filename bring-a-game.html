@@ -80,12 +80,19 @@
           <summary>Register a cabinet</summary>
           <form id="cabinet-form" class="members-profile-form">
             <label class="club-field">Catalog game <select name="game_id" required><option value="">Choose a game</option></select></label>
+            <p class="member-form-hint">Catalog titles stay available so you can register multiple physical copies.</p>
             <label class="club-field">Cabinet label <input name="label" required maxlength="120" aria-describedby="cabinet-label-hint"></label>
             <p id="cabinet-label-hint" class="member-form-hint">Give each physical machine its own label. For a returning machine, select its existing cabinet when you create the plan.</p>
             <div><button type="submit">Register cabinet</button></div>
           </form>
         </details>
         <div id="current-lineup-list" class="offer-list"></div>
+        <details class="membership-card rotation-disclosure" id="registered-cabinets" hidden>
+          <summary id="registered-cabinets-title">Registered cabinets</summary>
+          <p class="member-panel-intro">Select a registered cabinet in <a href="#rotation-plans">Rotation plans</a>. It joins the current lineup after you confirm its arrival.</p>
+          <ul id="registered-cabinet-list"></ul>
+          <p id="registered-cabinets-empty" hidden>No cabinets have been registered.</p>
+        </details>
       </section>
       <section id="rotation-plans" aria-labelledby="rotation-plans-title" hidden>
         <h3 id="rotation-plans-title">Rotation plans</h3>

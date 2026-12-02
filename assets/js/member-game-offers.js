@@ -471,6 +471,15 @@
       const open = new Map((placements || []).filter(placement => !placement.departure_confirmed_at)
         .map(placement => [placement.cabinet_id, placement]));
       const labels = new Map(cabinets.map(cabinet => [cabinet.id, cabinet.title + " · " + cabinet.label]));
+      byId("registered-cabinets").hidden = false;
+      byId("registered-cabinets-title").textContent = "Registered cabinets (" + cabinets.length + ")";
+      byId("registered-cabinets-empty").hidden = cabinets.length > 0;
+      byId("registered-cabinet-list").replaceChildren(...cabinets.map(cabinet => {
+        const label = cabinet.title === cabinet.label ? cabinet.title : labels.get(cabinet.id);
+        const placementStatus = !placements ? ""
+          : open.has(cabinet.id) ? " · In current lineup" : " · No confirmed placement";
+        return node("li", label + placementStatus);
+      }));
       for (const field of [planForm.elements.incoming, planForm.elements.outgoing]) {
         const previous = field.value;
         field.replaceChildren(field.options[0], ...Array.from(labels, ([id, label]) => new Option(label, id)));
@@ -577,11 +586,12 @@
       }
       save(event.submitter || cabinetForm.querySelector('button[type="submit"]'),
         () => rpc("snh_register_game_cabinet", { p_game_id: cabinetForm.elements.game_id.value, p_label: label }),
-        "Cabinet registered.", () => {
+        "Cabinet registered. You can select it when creating a rotation plan.", () => {
           cabinetForm.reset();
           suggestCabinetLabel();
           cabinetEditor.open = false;
-          cabinetEditor.querySelector("summary").focus();
+          byId("registered-cabinets").open = true;
+          byId("registered-cabinets-title").focus();
         }, cabinetStatus);
     });
     cancelEdit.addEventListener("click", clearPlan);
