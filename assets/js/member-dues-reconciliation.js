@@ -422,11 +422,12 @@
         const monitored = payers.some(payer => payer.review_enabled);
         const payment = membershipPaymentStatus(receipts, monitored, pending, asOf);
         const newerRecorded = recorded.some(date => date > asOf && date <= today);
-        const suggestion = membershipAccessSuggestion(active, payment, Boolean(reportThrough), newerRecorded);
+        const suggestAccess = fullAccess => membershipAccessSuggestion(fullAccess, payment, Boolean(reportThrough), newerRecorded);
+        const suggestion = suggestAccess(active);
         const name = window.SNHMemberPortal.adminMemberName(member);
         const paymentLabel = !payers.length ? "No linked PayPal payer"
           : newerRecorded ? paymentLabels[payment] + " · Newer payment on file" : paymentLabels[payment];
-        (suggestion ? candidates : otherMembers).push({ memberId, name, active, last, paymentLabel, suggestion });
+        (suggestion ? candidates : otherMembers).push({ memberId, name, active, emailVerified: member.email_verified === true, last, paymentLabel, suggestAccess });
       }
 
       function showComparison(parent, entries, caption, showAction) {
@@ -436,18 +437,59 @@
         element(table, "caption", caption);
         const header = element(element(table, "thead"), "tr");
         const columns = ["Member", "Website access", "PayPal dues", "Last recorded payment"];
-        if (showAction) columns.push("Suggested review");
+        columns.push(showAction ? "Suggested review" : "Membership details");
         for (const column of columns) element(header, "th", column).scope = "col";
         const body = element(table, "tbody");
-        for (const { memberId, name, active, last, paymentLabel, suggestion } of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+        for (const { memberId, name, active, emailVerified, last, paymentLabel, suggestAccess } of entries.sort((a, b) => a.name.localeCompare(b.name))) {
           const row = element(body, "tr");
           element(row, "th", name).scope = "row";
-          element(row, "td", active ? "Full Access" : "Basic");
+          const accessCell = element(row, "td");
+          const form = element(accessCell, "form");
+          form.className = "members-admin-editor-form";
+          const choice = element(form, "select");
+          choice.setAttribute("aria-label", "Website access for " + name);
+          element(choice, "option", "Basic Access").value = "basic";
+          const fullOption = element(choice, "option", "Full Access");
+          fullOption.value = "full";
+          fullOption.disabled = !emailVerified && !active;
+          let savedAccess = active ? "full" : "basic";
+          choice.value = savedAccess;
+          const save = element(form, "button", "Save");
+          save.type = "submit";
+          save.hidden = true;
+          save.setAttribute("aria-label", "Save website access for " + name);
+          const feedback = element(form, "div");
+          feedback.setAttribute("role", "status");
+          if (!emailVerified && !active) feedback.textContent = "Email verification required for Full Access.";
           element(row, "td", paymentLabel);
           element(row, "td", last || "—");
-          if (!showAction) continue;
           const cell = element(row, "td");
-          element(cell, "div", suggestion);
+          const suggestion = element(cell, "div", suggestAccess(active) || "");
+          choice.addEventListener("change", () => {
+            save.hidden = choice.value === savedAccess;
+            feedback.textContent = "";
+          });
+          form.addEventListener("submit", async event => {
+            event.preventDefault();
+            const requestedAccess = choice.value;
+            const fullAccess = requestedAccess === "full";
+            if (choice.disabled || requestedAccess === savedAccess || (fullAccess && !emailVerified)) return;
+            choice.disabled = save.disabled = true;
+            feedback.textContent = "Saving…";
+            try {
+              await window.SNHMemberPortal.setMemberMembership(memberId, { fullAccess });
+              savedAccess = requestedAccess;
+              fullOption.disabled = !emailVerified && !fullAccess;
+              suggestion.textContent = suggestAccess(fullAccess) || "";
+              feedback.textContent = (fullAccess ? "Full Access" : "Basic Access") + " saved for " + name + ".";
+            } catch (error) {
+              feedback.textContent = window.SNHMemberPortal.getFriendlyAuthErrorMessage(error);
+            } finally {
+              choice.disabled = save.disabled = false;
+              if (choice.value === savedAccess && document.activeElement === save) choice.focus();
+              save.hidden = choice.value === savedAccess;
+            }
+          });
           const button = action(cell, "Open membership", async () => {
             if (await window.snhOpenMembershipEditor(memberId)) {
               selectTab(directoryTab);
