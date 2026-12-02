@@ -397,6 +397,10 @@
     const cabinetForm = byId("cabinet-form");
     const cabinetEditor = byId("cabinet-editor");
     const cabinetStatus = byId("cabinet-status");
+    const recordEditor = byId("record-existing-editor");
+    const recordForm = byId("record-existing-form");
+    const recordRegistration = byId("record-existing-registration");
+    const recordStints = byId("record-existing-stints");
     const planForm = byId("rotation-plan-form");
     const planEditor = byId("plan-editor");
     const planArrivalStints = byId("plan-arrival-stints");
@@ -474,6 +478,15 @@
       const open = new Map((placements || []).filter(placement => !placement.departure_confirmed_at)
         .map(placement => [placement.cabinet_id, placement]));
       const labels = new Map(cabinets.map(cabinet => [cabinet.id, cabinet.title + " · " + cabinet.label]));
+      const recordCabinet = recordForm.elements.cabinet;
+      const selectedCabinet = recordCabinet.value;
+      recordCabinet.replaceChildren(...Array.from(recordCabinet.options).slice(0, 2),
+        ...cabinets.filter(cabinet => !open.has(cabinet.id)).map(cabinet => new Option(
+          cabinet.title === cabinet.label ? cabinet.title : labels.get(cabinet.id), cabinet.id
+        )));
+      recordCabinet.value = Array.from(recordCabinet.options).some(option => option.value === selectedCabinet)
+        ? selectedCabinet : "";
+      if (recordCabinet.value !== selectedCabinet) updateRecordFields();
       byId("registered-cabinets").hidden = false;
       byId("registered-cabinets-title").textContent = "Registered cabinets (" + cabinets.length + ")";
       byId("registered-cabinets-empty").hidden = cabinets.length > 0;
@@ -562,43 +575,64 @@
       const { incoming, arrival } = planForm.elements;
       const available = Boolean(incoming.value) && !arrival.disabled;
       planArrivalStints.hidden = !available;
-      planArrivalStints.replaceChildren(...(available ? [arrivalStintShortcut(incoming.value, arrival)] : []));
+      planArrivalStints.replaceChildren(...(available ? [arrivalStintShortcut(
+        () => rpc("snh_rotation_arrival_stints", { p_cabinet: incoming.value }), arrival
+      )] : []));
     }
 
-    function arrivalStintShortcut(cabinet, date) {
+    function updateRecordFields() {
+      const { cabinet, game, arrival, location } = recordForm.elements;
+      const isNew = cabinet.value === "new";
+      recordRegistration.hidden = recordRegistration.disabled = !isNew;
+      recordStints.hidden = isNew ? !game.value : !cabinet.value;
+      const loadStints = isNew ? async () => {
+        const row = await result(client.from("games_catalog_v1")
+          .select("stints:game->locationStints").eq("game->>id", game.value).maybeSingle());
+        return (row?.stints || []).filter(stint => !stint.leftClubDate && stint.address).map((stint, index) => ({
+          id: String(index), address: stint.address,
+          joined_club_date: stint.dateUnknown ? null : stint.joinedClubDate
+        }));
+      } : () => rpc("snh_rotation_arrival_stints", { p_cabinet: cabinet.value });
+      recordStints.replaceChildren(...(recordStints.hidden ? [] : [arrivalStintShortcut(loadStints, arrival, location)]));
+    }
+
+    function arrivalStintShortcut(loadStints, date, location) {
       const panel = node("div");
       const status = node("p");
       status.setAttribute("role", "status");
       const load = button("Find open catalog stints", async () => {
         load.disabled = true;
-        status.textContent = "Looking up dated catalog stints…";
+        status.textContent = "Looking up catalog stints…";
         try {
-          const rows = await rpc("snh_rotation_arrival_stints", { p_cabinet: cabinet });
+          const rows = await loadStints();
           if (!panel.isConnected) return;
-          const stints = rows.filter(stint => stint.joined_club_date);
+          const stints = location ? rows : rows.filter(stint => stint.joined_club_date);
           if (!stints.length) {
-            status.textContent = "There are no open catalog stints with a start date for this game.";
+            status.textContent = location ? "There are no open catalog stints for this game."
+              : "There are no open catalog stints with a start date for this game.";
             return;
           }
           const picker = node("select");
           picker.add(new Option("Choose a stint", ""));
           for (const stint of stints) {
-            picker.add(new Option(stint.address + " · " + stint.joined_club_date, stint.id));
+            picker.add(new Option(stint.address + " · " + (stint.joined_club_date || "Date unknown"), stint.id));
           }
           picker.addEventListener("change", () => {
             const stint = stints.find(item => item.id === picker.value);
             if (!stint) return;
-            date.value = stint.joined_club_date;
-            status.textContent = "Stint start date copied to Tentative arrival.";
+            date.value = stint.joined_club_date || "";
+            if (location) location.value = stint.address.trim();
+            status.textContent = location ? "Review the location and date before recording this cabinet."
+              : "Stint start date copied to Tentative arrival.";
           });
-          const label = node("label", "Use start date from a catalog stint");
+          const label = node("label", location ? "Use location and date from a catalog stint" : "Use start date from a catalog stint");
           label.className = "club-field";
           label.append(picker);
           load.replaceWith(label);
           status.textContent = "";
           picker.focus();
         } catch {
-          status.textContent = "Catalog stints are unavailable. You can enter the tentative date directly.";
+          status.textContent = "Catalog stints are unavailable. You can fill in the form directly.";
         } finally {
           load.disabled = false;
         }
@@ -628,6 +662,24 @@
     }
 
     for (const game of games) cabinetGame.add(new Option(game.title, game.id));
+    for (const game of games) recordForm.elements.game.add(new Option(game.title, game.id));
+    recordForm.elements.cabinet.addEventListener("change", updateRecordFields);
+    recordForm.elements.game.addEventListener("change", updateRecordFields);
+    recordForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const { cabinet, game, label, location, arrival } = recordForm.elements;
+      const isNew = cabinet.value === "new";
+      save(event.submitter || recordForm.querySelector('button[type="submit"]'), () => rpc("snh_record_existing_cabinet", {
+        p_cabinet: isNew ? null : cabinet.value, p_game: isNew ? game.value : null,
+        p_label: isNew ? label.value.trim() : null, p_location: location.value.trim(),
+        p_arrived_on: arrival.value || null
+      }), "Cabinet recorded in the current lineup.", () => {
+        recordForm.reset();
+        updateRecordFields();
+        recordEditor.open = false;
+        recordEditor.querySelector("summary").focus();
+      }, cabinetStatus);
+    });
     cabinetGame.addEventListener("change", suggestCabinetLabel);
     cabinetForm.addEventListener("submit", event => {
       event.preventDefault();
@@ -667,6 +719,7 @@
     refreshPlans().then(() => {
       controls.hidden = !canReview;
       cabinetEditor.hidden = !canReview;
+      recordEditor.hidden = !canReview;
       if (canReview && !games.length) {
         feedback("The catalog is unavailable. Existing cabinets can still be used in plans.", "", cabinetStatus);
       }

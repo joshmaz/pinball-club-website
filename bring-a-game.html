@@ -76,6 +76,26 @@
         <h3 id="current-lineup-title">Current lineup</h3>
         <p class="member-panel-intro">Cabinets with a confirmed arrival and no confirmed departure.</p>
         <p id="cabinet-status" class="members-page-status" role="status"></p>
+        <details class="membership-card rotation-disclosure" id="record-existing-editor" hidden>
+          <summary>Record a cabinet already here</summary>
+          <form id="record-existing-form" class="members-profile-form">
+            <label class="club-field">Cabinet
+              <select name="cabinet" required>
+                <option value="">Choose a cabinet</option>
+                <option value="new">Register a new cabinet</option>
+              </select>
+            </label>
+            <fieldset id="record-existing-registration" hidden disabled>
+              <legend>New cabinet</legend>
+              <label class="club-field">Catalog game <select name="game" required><option value="">Choose a game</option></select></label>
+              <label class="club-field">Cabinet label <input name="label" required maxlength="120"></label>
+            </fieldset>
+            <div id="record-existing-stints" hidden></div>
+            <label class="club-field">Placement location <input name="location" required maxlength="160"></label>
+            <label class="club-field">Actual arrival date (optional) <input name="arrival" type="date"></label>
+            <div><button type="submit">Record in current lineup</button></div>
+          </form>
+        </details>
         <details class="membership-card rotation-disclosure" id="cabinet-editor" hidden>
           <summary>Register a cabinet</summary>
           <form id="cabinet-form" class="members-profile-form">

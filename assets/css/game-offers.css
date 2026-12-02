@@ -10,7 +10,7 @@
 #rotation-workspace > :is(section, details) { margin-block: 1.5rem; }
 .rotation-disclosure > summary { cursor: pointer; font-weight: 650; }
 .rotation-disclosure[open] > summary { margin-bottom: 1rem; }
-#rotation-controls, #cabinet-editor, #registered-cabinets { margin-block: 1rem; }
+#rotation-controls, #current-lineup > details { margin-block: 1rem; }
 .game-offers :is(textarea, select) {
   box-sizing: border-box;
   width: 100%;

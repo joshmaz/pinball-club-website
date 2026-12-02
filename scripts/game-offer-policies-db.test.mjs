@@ -73,7 +73,8 @@ try {
   '20261122233621_game_rotation_plans.sql',
   '20261122235352_game_rotation_confirm_moves.sql',
   '20261202030000_game_rotation_current_lineup.sql',
-  '20261202031000_game_rotation_arrival_stints.sql'
+  '20261202031000_game_rotation_arrival_stints.sql',
+  '20261202032000_game_rotation_record_existing_cabinet.sql'
 ]) await migration(name);
   for (let n = 1; n <= 14; n++) {
     await query('insert into auth.users (id,email_confirmed_at) values ($1,$2)', [uid(100+n), n === 14 ? null : new Date()]);
@@ -201,6 +202,17 @@ try {
   assert.deepEqual(await query("select action from public.audit_log where entity_type='game_cabinet_placement' and entity_id=$1 order by action", [placement]),
     [{action:'confirm_arrival'},{action:'confirm_departure'},{action:'correct'}]);
   assert.deepEqual(await query('select * from private.game_loans'), []);
+  const recordExisting = (cabinet, game, label, location) => query(
+    'select public.snh_record_existing_cabinet($1,$2,$3,$4,null) id', [cabinet, game, label, location]);
+  await actor(11);
+  await assert.rejects(recordExisting(outgoing, null, null, 'Club floor'), denied);
+  await actor(10);
+  const recorded = await recordExisting(outgoing, null, null, 'Club floor');
+  assert.deepEqual(await recordExisting(outgoing, null, null, 'Club floor'), recorded);
+  await assert.rejects(recordExisting(outgoing, null, null, 'Other room'), {code:'23505'});
+  const created = await recordExisting(null, uid(200), 'New cabinet', 'Club floor');
+  assert.ok((await lineup()).some(row => row.id === created[0].id && row.label === 'New cabinet'));
+  await db.exec('reset role');
   assert.deepEqual(await query("select action from public.audit_log where entity_type='game_rotation_plan' and entity_id=$1 and action='cancel'", [plan]), [{action:'cancel'}]);
 
   await actor(12);
