@@ -1,45 +1,93 @@
-.floor-page { margin: 0; background: var(--club-bg); color: var(--club-ink); font: 1rem/1.45 system-ui, sans-serif; }
-.floor-main { width: min(100% - 2rem, 62rem); margin: 0 auto; padding: 1.25rem 0 3rem; }
-.floor-brand, .floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .75rem 1rem; flex-wrap: wrap; }
-.floor-brand { border-bottom: 1px solid var(--club-line); padding-bottom: 1rem; }
-.floor-brand img { display: block; }
-.floor-brand a { color: var(--club-teal); font-size: .86rem; font-weight: 650; }
-.floor-main h1 { margin: 1.6rem 0 .15rem; font-size: clamp(2.65rem, 7vw, 5.3rem); line-height: 1; letter-spacing: -.065em; }
-.floor-lead { margin: .7rem 0 1.65rem; color: var(--club-muted); }
-.floor-panel { background: var(--club-surface); border: 1px solid var(--club-line); border-radius: .85rem; overflow: hidden; }
-.floor-heading { padding: .95rem 1rem; background: var(--club-soft); }
-.floor-heading h2 { margin: 0; font-size: 1.05rem; }
-.floor-heading p, .floor-note { margin: 0; color: var(--club-muted); font-size: .8rem; }
-.floor-note { margin-top: .8rem; }
-.floor-view { margin: .7rem 1rem 0; padding: .3rem .6rem .5rem; border: 1px solid var(--club-line); border-radius: .4rem; }
-.floor-view legend { padding: 0 .25rem; color: var(--club-muted); font-size: .75rem; }
-.floor-view label { display: inline-flex; align-items: center; gap: .25rem; margin-right: .7rem; font-size: .82rem; cursor: pointer; }
-.floor-view input { accent-color: var(--club-teal); }
-.floor-panel .floor-note { padding: 0 1rem 1rem; }
+.clubhouse .floor-page {
+  --floor-accent: light-dark(#a63b29, #ff9b80);
+  --floor-track: light-dark(#ede9df, #243843);
+  --floor-rule: light-dark(#e5dfd3, #304654);
+  background: light-dark(#f7f3e9, #0b151e);
+  color: var(--club-ink);
+  font: 1rem/1.45 system-ui, sans-serif;
+  margin: 0;
+}
+.clubhouse .floor-main { width: min(100% - 2rem, 61rem); margin-inline: auto; padding: 0 0 3rem; }
+.floor-brand, .floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1.25rem; flex-wrap: wrap; }
+.floor-brand { padding: .8rem 0; }
+.floor-brand img { display: block; max-width: 100%; }
+.floor-brand a { color: var(--club-teal); font-size: .85rem; font-weight: 700; text-underline-offset: .22em; }
+
+.floor-hero {
+  display: grid;
+  align-content: center;
+  gap: .75rem;
+  min-height: 14rem;
+  padding: clamp(1.25rem, 5vw, 3.5rem);
+  border-radius: 1rem;
+  border-bottom: .28rem solid #f38d55;
+  color: #fff6e5;
+  background: linear-gradient(90deg, #122531 24%, #122531eb 46%, #12253118 100%),
+    #122531 url("../images/home-club-pinball.webp") right 45% / cover no-repeat;
+}
+.floor-hero h1 {
+  margin: 0;
+  font-size: clamp(2.75rem, 8.1vw, 6.25rem);
+  font-weight: 900;
+  line-height: .98;
+  letter-spacing: -.075em;
+}
+.floor-hero em { display: inline-block; color: #ffaf77; transform: rotate(-5deg); }
+.floor-lead { max-width: 27rem; margin: 0; color: #f0e8dc; font-size: clamp(.9rem, 2vw, 1.05rem); }
+
+.floor-panel {
+  --chart-inset: clamp(.85rem, 3vw, 1.55rem);
+  margin-top: 1.15rem;
+  overflow: hidden;
+  background: var(--club-surface);
+  border: 1px solid var(--floor-rule);
+  border-radius: 1rem;
+}
+.floor-heading { padding: 1.15rem var(--chart-inset) .75rem; }
+.floor-heading h2 { margin: 0; font-size: clamp(1.25rem, 3vw, 1.65rem); letter-spacing: -.04em; }
+.floor-heading p, .floor-note { color: var(--club-muted); font-size: .8rem; }
+.floor-heading p { margin: .18rem 0 0; }
+.floor-note { margin: 0 var(--chart-inset) .8rem; max-width: 68ch; }
+.floor-note:empty { display: none; }
+.floor-view { display: flex; align-items: stretch; gap: .18rem; min-width: 0; margin: 0; padding: .2rem; border: 1px solid var(--floor-rule); border-radius: .55rem; background: var(--floor-track); }
+.floor-view[hidden] { display: none; }
+.floor-view legend, .floor-view input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.floor-view label { display: flex; cursor: pointer; }
+.floor-view span { display: grid; place-items: center; min-height: 2.25rem; padding: .15rem .65rem; border-radius: .35rem; color: var(--club-muted); text-align: center; font-size: .78rem; font-weight: 750; }
+.floor-view input:checked + span { background: var(--club-surface); color: var(--floor-accent); box-shadow: 0 1px 4px #0003; }
+.floor-view input:focus-visible + span { outline: 2px solid var(--floor-accent); outline-offset: 1px; }
 .floor-list { list-style: none; margin: 0; padding: 0; }
 .floor-row, .floor-axis {
   display: grid;
-  grid-template-columns: minmax(0, 16rem) minmax(7rem, 1fr) 6.1rem;
+  grid-template-columns: minmax(0, 15rem) minmax(7rem, 1fr) 6.3rem;
   align-items: center;
   gap: .85rem;
-  padding: .52rem 1rem;
+  padding: .48rem var(--chart-inset);
 }
 .floor-axis[hidden] { display: none; }
-.floor-axis { padding-top: .75rem; color: var(--club-muted); font-size: .7rem; }
+.floor-axis { background: var(--floor-track); color: var(--club-muted); font: 700 .72rem var(--club-display); }
 .floor-ticks { grid-column: 2; display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
-.floor-row { border-top: 1px solid var(--club-line); }
-.floor-game { display: flex; align-items: center; gap: .65rem; min-width: 0; font-size: .88rem; font-weight: 700; overflow-wrap: anywhere; }
-.floor-art { width: 3.35rem; height: 2.55rem; flex: none; border-radius: .32rem; overflow: hidden; background: var(--club-soft); }
-.floor-art:is(:hover, :focus-visible)[href] { outline: 2px solid var(--club-teal); outline-offset: 2px; }
+.floor-row + .floor-row { border-top: 1px solid var(--floor-rule); }
+.floor-row:hover, .floor-row:focus-within { background: light-dark(#faf6ed, #192e39); }
+.floor-game { display: flex; align-items: center; gap: .65rem; min-width: 0; font-size: .88rem; font-weight: 750; overflow-wrap: anywhere; }
+.floor-art { width: 3.35rem; height: 2.55rem; flex: none; border-radius: .32rem; overflow: hidden; background: var(--floor-track); }
+.floor-art:is(:hover, :focus-visible)[href] { outline: 2px solid var(--floor-accent); outline-offset: 2px; }
 .floor-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .floor-art img[hidden] { display: none; }
-.floor-track { background: var(--club-soft); height: .61rem; border-radius: .3rem; overflow: hidden; }
-.floor-bar { display: block; height: 100%; background: var(--club-teal); border-radius: inherit; }
-.floor-duration { color: var(--club-muted); font-size: .77rem; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.floor-track { background: var(--floor-track); height: .68rem; border-radius: .18rem; overflow: hidden; }
+.floor-bar { display: block; height: 100%; background: linear-gradient(90deg, var(--floor-accent), light-dark(#be592d, #ffc080)); border-radius: inherit; }
+.floor-duration { color: var(--club-ink); font: 700 .77rem var(--club-display); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .floor-axis-unit { text-align: right; }
+
 @media (max-width: 640px) {
-  .floor-row, .floor-axis { grid-template-columns: minmax(0, 1fr) auto; gap: .38rem .55rem; padding-inline: .75rem; }
-  .floor-row { padding-block: .62rem; }
+  .clubhouse .floor-main { width: calc(100% - 1.25rem); }
+  .floor-hero { min-height: 11rem; background-image: linear-gradient(90deg, #122531 5%, #122531de 56%, #12253178 100%), url("../images/home-club-pinball.webp"); }
+  .floor-heading { align-items: start; }
+  .floor-view { width: 100%; box-sizing: border-box; }
+  .floor-view label { flex: 1; }
+  .floor-view span { width: 100%; }
+  .floor-row, .floor-axis { grid-template-columns: minmax(0, 1fr) auto; gap: .38rem .55rem; }
+  .floor-row { padding-block: .6rem; }
   .floor-track { grid-column: 1 / -1; grid-row: 2; height: .45rem; }
   .floor-ticks { grid-column: 1 / -1; }
   .floor-axis-unit { display: none; }

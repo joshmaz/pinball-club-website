@@ -164,10 +164,10 @@
       }
       list.replaceChildren(...rows.map(row => renderRow(row, maximum)));
       note.textContent = mode === 'all'
-        ? 'Adds the recorded stints, excluding gaps and counting overlapping dates once. ≥ or Partial data means some stint dates are missing. Month counts are rounded down.'
-        : 'Uses the start of the latest recorded open stint. The April 2026 move created new location records. Month counts are rounded down.';
+        ? 'Total time across recorded stays at both club locations, with gaps left out. A ≥ or “Partial data” label means some dates are missing.'
+        : 'Months since each game’s latest recorded arrival. Games that moved with the club in April 2026 may show their Bridge Street arrival.';
       if (mode === 'all' && hasSnapshotHistory) {
-        note.textContent += ' This preview fills missing Haines Street history from the saved Games catalog.';
+        note.textContent += ' This preview uses the saved Games catalog for missing Haines Street records.';
       } else if (mode === 'all' && staging && !history) {
         note.textContent += ' The saved Haines Street history could not be loaded.';
       }
