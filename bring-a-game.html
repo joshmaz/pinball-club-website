@@ -60,50 +60,57 @@
         <div id="published-offer-list" class="offer-list"></div>
       </section>
     </div>
-    <section id="rotation-attention" aria-labelledby="rotation-attention-title" hidden>
-      <h2 id="rotation-attention-title">Needs Attention</h2>
-      <ul id="rotation-attention-list"></ul>
-      <p id="rotation-attention-empty" hidden>No offers or planned moves need follow-up.</p>
-    </section>
-    <section id="offer-review" aria-labelledby="offer-review-title" hidden>
-      <h2 id="offer-review-title">Game Rotation · Offer review</h2>
-      <p id="offer-review-mode" class="member-panel-intro"></p>
-      <div id="review-offer-list" class="offer-list"></div>
-    </section>
-    <section id="current-lineup" aria-labelledby="current-lineup-title" hidden>
-      <h2 id="current-lineup-title">Current lineup</h2>
-      <p class="member-panel-intro">Cabinets with a confirmed arrival and no confirmed departure.</p>
-      <div id="current-lineup-list" class="offer-list"></div>
-    </section>
-    <section id="rotation-plans" aria-labelledby="rotation-plans-title" hidden>
-      <h2 id="rotation-plans-title">Rotation plans</h2>
-      <p class="member-panel-intro">Confirm moves after they happen. Each confirmation records one cabinet’s arrival or departure in placement history.</p>
-      <p id="rotation-status" class="members-page-status" role="status"></p>
-      <div id="rotation-controls" class="offer-list" hidden>
-        <form id="cabinet-form" class="membership-card members-profile-form">
-          <h3>Register a cabinet</h3>
-          <label class="club-field">Catalog game <select name="game_id" required><option value="">Choose a game</option></select></label>
-          <label class="club-field">Cabinet label <input name="label" required maxlength="120" aria-describedby="cabinet-label-hint"></label>
-          <p id="cabinet-label-hint" class="member-form-hint">Use the same label for a returning cabinet. Give each physical copy its own label.</p>
-          <div><button type="submit">Register cabinet</button></div>
-        </form>
-        <form id="rotation-plan-form" class="membership-card members-profile-form">
-          <h3 id="rotation-form-title">New plan</h3>
-          <label class="club-field">Incoming cabinet <select name="incoming"><option value="">No incoming cabinet</option></select></label>
-          <label class="club-field">Tentative arrival <input name="arrival" type="date"></label>
-          <label class="club-field">Outgoing cabinet <select name="outgoing"><option value="">No outgoing cabinet</option></select></label>
-          <label class="club-field">Tentative departure <input name="departure" type="date"></label>
-          <label class="club-field">Private planning note <textarea name="note" maxlength="4000" rows="2"></textarea></label>
-          <div class="offer-actions"><button type="submit">Save plan</button><button type="button" id="cancel-plan-edit" hidden>Cancel edit</button></div>
-        </form>
-      </div>
-      <div id="rotation-plan-list" class="offer-list"></div>
-    </section>
-    <section id="placement-history" aria-labelledby="placement-history-title" hidden>
-      <h2 id="placement-history-title">Placement history</h2>
-      <p id="placement-status" class="members-page-status" role="status"></p>
-      <div id="placement-list" class="offer-list"></div>
-    </section>
+    <div id="rotation-workspace" aria-labelledby="rotation-workspace-title" role="region" hidden>
+      <h2 id="rotation-workspace-title">Game Rotation</h2>
+      <section id="rotation-attention" aria-labelledby="rotation-attention-title" hidden>
+        <h3 id="rotation-attention-title">Needs Attention</h3>
+        <ul id="rotation-attention-list"></ul>
+        <p id="rotation-attention-empty" hidden>No offers or planned moves need follow-up.</p>
+      </section>
+      <section id="offer-review" aria-labelledby="offer-review-title" hidden>
+        <h3 id="offer-review-title">Offer review</h3>
+        <p id="offer-review-mode" class="member-panel-intro"></p>
+        <div id="review-offer-list" class="offer-list"></div>
+      </section>
+      <section id="current-lineup" aria-labelledby="current-lineup-title" hidden>
+        <h3 id="current-lineup-title">Current lineup</h3>
+        <p class="member-panel-intro">Cabinets with a confirmed arrival and no confirmed departure.</p>
+        <div id="current-lineup-list" class="offer-list"></div>
+      </section>
+      <section id="rotation-plans" aria-labelledby="rotation-plans-title" hidden>
+        <h3 id="rotation-plans-title">Rotation plans</h3>
+        <p class="member-panel-intro">Confirm moves after they happen. Each confirmation records one cabinet’s arrival or departure in placement history.</p>
+        <p id="rotation-status" class="members-page-status" role="status"></p>
+        <div id="rotation-controls" class="offer-list" hidden>
+          <details class="membership-card rotation-disclosure" id="plan-editor">
+            <summary id="rotation-form-title">New plan</summary>
+            <form id="rotation-plan-form" class="members-profile-form">
+              <label class="club-field">Incoming cabinet <select name="incoming"><option value="">No incoming cabinet</option></select></label>
+              <label class="club-field">Tentative arrival <input name="arrival" type="date"></label>
+              <label class="club-field">Outgoing cabinet <select name="outgoing"><option value="">No outgoing cabinet</option></select></label>
+              <label class="club-field">Tentative departure <input name="departure" type="date"></label>
+              <label class="club-field">Private planning note <textarea name="note" maxlength="4000" rows="2"></textarea></label>
+              <div class="offer-actions"><button type="submit">Save plan</button><button type="button" id="cancel-plan-edit" hidden>Cancel edit</button></div>
+            </form>
+          </details>
+          <details class="membership-card rotation-disclosure" id="cabinet-editor">
+            <summary>Register a cabinet</summary>
+            <form id="cabinet-form" class="members-profile-form">
+              <label class="club-field">Catalog game <select name="game_id" required><option value="">Choose a game</option></select></label>
+              <label class="club-field">Cabinet label <input name="label" required maxlength="120" aria-describedby="cabinet-label-hint"></label>
+              <p id="cabinet-label-hint" class="member-form-hint">Give each physical machine its own label. For a returning machine, select its existing cabinet when you create the plan.</p>
+              <div><button type="submit">Register cabinet</button></div>
+            </form>
+          </details>
+        </div>
+        <div id="rotation-plan-list" class="offer-list"></div>
+      </section>
+      <details id="placement-history" class="membership-card rotation-disclosure" hidden>
+        <summary>Placement history</summary>
+        <p id="placement-status" class="members-page-status" role="status"></p>
+        <div id="placement-list" class="offer-list"></div>
+      </details>
+    </div>
   </div>
 </main>
 </body>

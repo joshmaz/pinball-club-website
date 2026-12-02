@@ -6,6 +6,11 @@
 .offer-list article { overflow-wrap: anywhere; }
 .offer-list dd { margin-inline-start: 0; white-space: pre-wrap; }
 .offer-list dt { margin-top: .65rem; font-weight: 650; }
+#rotation-workspace { border-top: 1px solid var(--club-control-line); padding-top: 1.5rem; }
+#rotation-workspace > :is(section, details) { margin-block: 1.5rem; }
+.rotation-disclosure > summary { cursor: pointer; font-weight: 650; }
+.rotation-disclosure[open] > summary { margin-bottom: 1rem; }
+#rotation-controls { margin-block: 1rem; }
 .game-offers :is(textarea, select) {
   box-sizing: border-box;
   width: 100%;

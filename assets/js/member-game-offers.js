@@ -91,6 +91,14 @@
     return anchor;
   }
 
+  function revealPlacementHistory() {
+    const hash = window.location.hash;
+    if (hash === "#placement-history" || hash.startsWith("#placement-")) {
+      byId("placement-history").open = true;
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+    }
+  }
+
   function renderAttention() {
     const offers = reviewOffers.filter(offer => !offer.close_reason && !offer.published_title);
     const moves = rotationPlans.filter(plan => !plan.canceled_at && (
@@ -381,12 +389,14 @@
         return article;
       }, "No cabinets are currently placed.");
     }
+    revealPlacementHistory();
     return placements;
   }
 
   function startRotationPlanner(games) {
     const cabinetForm = byId("cabinet-form");
     const planForm = byId("rotation-plan-form");
+    const planEditor = byId("plan-editor");
     const planStatus = byId("rotation-status");
     const controls = byId("rotation-controls");
     const cancelEdit = byId("cancel-plan-edit");
@@ -403,6 +413,10 @@
       for (const name of ["incoming", "arrival", "outgoing", "departure"]) planForm.elements[name].disabled = false;
       byId("rotation-form-title").textContent = "New plan";
       cancelEdit.hidden = true;
+      if (planEditor.open) {
+        planEditor.open = false;
+        byId("rotation-form-title").focus();
+      }
     }
 
     function editPlan(plan) {
@@ -416,6 +430,7 @@
       planForm.elements.outgoing.disabled = planForm.elements.departure.disabled = Boolean(plan.departure_placement_id);
       byId("rotation-form-title").textContent = "Edit plan";
       cancelEdit.hidden = false;
+      planEditor.open = true;
       (planForm.elements.incoming.disabled ? planForm.elements.outgoing : planForm.elements.incoming).focus();
     }
 
@@ -533,7 +548,12 @@
       }
       save(event.submitter || cabinetForm.querySelector('button[type="submit"]'),
         () => rpc("snh_register_game_cabinet", { p_game_id: cabinetForm.elements.game_id.value, p_label: label }),
-        "Cabinet registered.", () => cabinetForm.reset());
+        "Cabinet registered.", () => {
+          cabinetForm.reset();
+          const editor = byId("cabinet-editor");
+          editor.open = false;
+          editor.querySelector("summary").focus();
+        });
     });
     cancelEdit.addEventListener("click", clearPlan);
     planForm.addEventListener("submit", event => {
@@ -586,6 +606,7 @@
     byId("offer-nav").hidden = !eligible && !canReadReview && !canCorrect;
     byId("offer-review-link").hidden = !canReadReview;
     byId("offer-review").hidden = !canReadReview;
+    byId("rotation-workspace").hidden = !canReadReview && !canCorrect;
     byId("rotation-attention").hidden = !canReadReview;
     byId("rotation-attention-link").hidden = !canReadReview;
     showStatus(eligible ? "" : "An active, email-confirmed website account is required to submit or browse offers.");
@@ -608,5 +629,6 @@
     else if (canCorrect) await refreshPlacements();
   }
 
+  window.addEventListener("hashchange", revealPlacementHistory);
   init().catch(() => showStatus("Game offers could not load. Reload the page to try again.", "error"));
 })();
