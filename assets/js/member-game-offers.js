@@ -395,16 +395,37 @@
 
   function startRotationPlanner(games) {
     const cabinetForm = byId("cabinet-form");
+    const cabinetEditor = byId("cabinet-editor");
+    const cabinetStatus = byId("cabinet-status");
     const planForm = byId("rotation-plan-form");
     const planEditor = byId("plan-editor");
     const planStatus = byId("rotation-status");
     const controls = byId("rotation-controls");
     const cancelEdit = byId("cancel-plan-edit");
+    const cabinetGame = cabinetForm.elements.game_id;
+    const cabinetLabel = cabinetForm.elements.label;
+    const cabinetHint = byId("cabinet-label-hint");
+    const defaultCabinetHint = cabinetHint.textContent;
+    let usedCabinetLabels = new Set();
+    let suggestedLabel = "";
     let planId = null;
 
-    function feedback(message, tone = "") {
-      planStatus.textContent = message;
-      planStatus.dataset.tone = tone;
+    function suggestCabinetLabel() {
+      const title = cabinetGame.value ? cabinetGame.selectedOptions[0].textContent.trim() : "";
+      const alreadyUsed = title && usedCabinetLabels.has(title.toLowerCase());
+      const next = !alreadyUsed && title.length <= cabinetLabel.maxLength ? title : "";
+      if (!cabinetLabel.value.trim() || cabinetLabel.value === suggestedLabel) {
+        cabinetLabel.value = next;
+      }
+      suggestedLabel = next;
+      cabinetHint.textContent = alreadyUsed
+        ? "That title is already used as a cabinet label. Enter a distinct label for a different machine."
+        : defaultCabinetHint;
+    }
+
+    function feedback(message, tone = "", status = planStatus) {
+      status.textContent = message;
+      status.dataset.tone = tone;
     }
 
     function clearPlan() {
@@ -438,8 +459,15 @@
       const [{ cabinets, plans }, placements] = await Promise.all([
         rpc("snh_rotation_workspace"), refreshPlacements()
       ]);
+      if (!placements && canReview) {
+        byId("current-lineup").hidden = false;
+        byId("current-lineup-link").hidden = false;
+        byId("current-lineup-list").textContent = "Confirmed placements are unavailable until the placement migration is applied.";
+      }
       rotationPlans = plans;
       renderAttention();
+      usedCabinetLabels = new Set(cabinets.map(cabinet => cabinet.label.trim().toLowerCase()));
+      suggestCabinetLabel();
       const open = new Map((placements || []).filter(placement => !placement.departure_confirmed_at)
         .map(placement => [placement.cabinet_id, placement]));
       const labels = new Map(cabinets.map(cabinet => [cabinet.id, cabinet.title + " · " + cabinet.label]));
@@ -518,42 +546,43 @@
       return disclosure;
     }
 
-    async function save(control, action, message, after) {
+    async function save(control, action, message, after, status = planStatus) {
       control.disabled = true;
       try {
         await action();
         after?.();
-        feedback(message, "success");
+        feedback(message, "success", status);
         try {
           await refreshPlans();
         } catch {
-          feedback(message + " Reload the page to refresh the plans.", "error");
+          feedback(message + " Reload the page to refresh Game Rotation.", "error", status);
         }
       } catch (error) {
         feedback(error.code === "23505"
           ? "That cabinet already has an active plan or placement that conflicts with this change."
-          : "The change could not be saved. Check your access and try again.", "error");
+          : "The change could not be saved. Check your access and try again.", "error", status);
       } finally {
         control.disabled = false;
       }
     }
 
-    for (const game of games) cabinetForm.elements.game_id.add(new Option(game.title, game.id));
+    for (const game of games) cabinetGame.add(new Option(game.title, game.id));
+    cabinetGame.addEventListener("change", suggestCabinetLabel);
     cabinetForm.addEventListener("submit", event => {
       event.preventDefault();
       const label = cabinetForm.elements.label.value.trim();
       if (!label) {
-        feedback("Enter a cabinet label.", "error");
+        feedback("Enter a cabinet label.", "error", cabinetStatus);
         return;
       }
       save(event.submitter || cabinetForm.querySelector('button[type="submit"]'),
         () => rpc("snh_register_game_cabinet", { p_game_id: cabinetForm.elements.game_id.value, p_label: label }),
         "Cabinet registered.", () => {
           cabinetForm.reset();
-          const editor = byId("cabinet-editor");
-          editor.open = false;
-          editor.querySelector("summary").focus();
-        });
+          suggestCabinetLabel();
+          cabinetEditor.open = false;
+          cabinetEditor.querySelector("summary").focus();
+        }, cabinetStatus);
     });
     cancelEdit.addEventListener("click", clearPlan);
     planForm.addEventListener("submit", event => {
@@ -574,7 +603,10 @@
     byId("rotation-plans-link").hidden = false;
     refreshPlans().then(() => {
       controls.hidden = !canReview;
-      if (canReview && !games.length) feedback("The catalog is unavailable. Existing cabinets can still be used in plans.");
+      cabinetEditor.hidden = !canReview;
+      if (canReview && !games.length) {
+        feedback("The catalog is unavailable. Existing cabinets can still be used in plans.", "", cabinetStatus);
+      }
     }).catch(error => feedback(error.code === "PGRST202"
       ? "Rotation planning is unavailable until the planning migration is applied."
       : "Rotation plans could not load. Reload the page to try again.", "error"));

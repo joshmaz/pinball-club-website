@@ -75,6 +75,16 @@
       <section id="current-lineup" aria-labelledby="current-lineup-title" hidden>
         <h3 id="current-lineup-title">Current lineup</h3>
         <p class="member-panel-intro">Cabinets with a confirmed arrival and no confirmed departure.</p>
+        <p id="cabinet-status" class="members-page-status" role="status"></p>
+        <details class="membership-card rotation-disclosure" id="cabinet-editor" hidden>
+          <summary>Register a cabinet</summary>
+          <form id="cabinet-form" class="members-profile-form">
+            <label class="club-field">Catalog game <select name="game_id" required><option value="">Choose a game</option></select></label>
+            <label class="club-field">Cabinet label <input name="label" required maxlength="120" aria-describedby="cabinet-label-hint"></label>
+            <p id="cabinet-label-hint" class="member-form-hint">Give each physical machine its own label. For a returning machine, select its existing cabinet when you create the plan.</p>
+            <div><button type="submit">Register cabinet</button></div>
+          </form>
+        </details>
         <div id="current-lineup-list" class="offer-list"></div>
       </section>
       <section id="rotation-plans" aria-labelledby="rotation-plans-title" hidden>
@@ -91,15 +101,6 @@
               <label class="club-field">Tentative departure <input name="departure" type="date"></label>
               <label class="club-field">Private planning note <textarea name="note" maxlength="4000" rows="2"></textarea></label>
               <div class="offer-actions"><button type="submit">Save plan</button><button type="button" id="cancel-plan-edit" hidden>Cancel edit</button></div>
-            </form>
-          </details>
-          <details class="membership-card rotation-disclosure" id="cabinet-editor">
-            <summary>Register a cabinet</summary>
-            <form id="cabinet-form" class="members-profile-form">
-              <label class="club-field">Catalog game <select name="game_id" required><option value="">Choose a game</option></select></label>
-              <label class="club-field">Cabinet label <input name="label" required maxlength="120" aria-describedby="cabinet-label-hint"></label>
-              <p id="cabinet-label-hint" class="member-form-hint">Give each physical machine its own label. For a returning machine, select its existing cabinet when you create the plan.</p>
-              <div><button type="submit">Register cabinet</button></div>
             </form>
           </details>
         </div>
