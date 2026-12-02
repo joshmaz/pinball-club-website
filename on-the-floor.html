@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" class="clubhouse">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="See how long each pinball machine has been on the floor at Southern New Hampshire Pinball Club.">
+  <title>On the floor | Southern New Hampshire Pinball Club</title>
+  <script src="assets/js/theme.js"></script>
+  <link rel="stylesheet" href="assets/css/clubhouse.css">
+  <link rel="stylesheet" href="assets/css/floor-tenure.css">
+</head>
+<body class="floor-page">
+  <main class="floor-main">
+    <div class="floor-brand">
+      <a href="index.html"><img src="assets/images/SNHPC_logo_color.png" alt="Southern New Hampshire Pinball Club" width="104"></a>
+      <a href="games.html">View game catalog &rarr;</a>
+    </div>
+    <h1>On the floor</h1>
+    <p class="floor-lead">How long each pinball machine has been in the current lineup.</p>
+    <section class="floor-panel" aria-labelledby="floor-heading">
+      <div class="floor-heading">
+        <h2 id="floor-heading">Months on the floor</h2>
+        <p id="floor-status" role="status">Loading lineup…</p>
+      </div>
+      <noscript><p class="floor-note">Enable JavaScript to view the lineup.</p></noscript>
+      <div id="floor-axis" class="floor-axis" aria-hidden="true" hidden></div>
+      <ol id="floor-list" class="floor-list"></ol>
+    </section>
+    <p class="floor-note">Based on recorded floor dates. The ~ symbol marks an estimate that treats the April 2026 move from Haines Street to Bridge Street as one continuous stay.</p>
+  </main>
+  <script defer src="assets/js/config.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script defer src="assets/js/supabase-init.js"></script>
+  <script defer src="assets/js/public-data.js"></script>
+  <script defer src="assets/js/game-image-delivery.js"></script>
+  <script defer src="assets/js/floor-tenure.js"></script>
+</body>
+</html>
