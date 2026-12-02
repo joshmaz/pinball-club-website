@@ -11,6 +11,10 @@
 .floor-heading h2 { margin: 0; font-size: 1.05rem; }
 .floor-heading p, .floor-note { margin: 0; color: var(--club-muted); font-size: .8rem; }
 .floor-note { margin-top: .8rem; }
+.floor-view { margin: .7rem 1rem 0; padding: .3rem .6rem .5rem; border: 1px solid var(--club-line); border-radius: .4rem; }
+.floor-view legend { padding: 0 .25rem; color: var(--club-muted); font-size: .75rem; }
+.floor-view label { display: inline-flex; align-items: center; gap: .25rem; margin-right: .7rem; font-size: .82rem; cursor: pointer; }
+.floor-view input { accent-color: var(--club-teal); }
 .floor-panel .floor-note { padding: 0 1rem 1rem; }
 .floor-list { list-style: none; margin: 0; padding: 0; }
 .floor-row, .floor-axis {
@@ -26,6 +30,7 @@
 .floor-row { border-top: 1px solid var(--club-line); }
 .floor-game { display: flex; align-items: center; gap: .65rem; min-width: 0; font-size: .88rem; font-weight: 700; overflow-wrap: anywhere; }
 .floor-art { width: 3.35rem; height: 2.55rem; flex: none; border-radius: .32rem; overflow: hidden; background: var(--club-soft); }
+.floor-art:is(:hover, :focus-visible)[href] { outline: 2px solid var(--club-teal); outline-offset: 2px; }
 .floor-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .floor-art img[hidden] { display: none; }
 .floor-track { background: var(--club-soft); height: .61rem; border-radius: .3rem; overflow: hidden; }

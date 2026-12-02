@@ -2,6 +2,9 @@
   const status = document.getElementById('floor-status');
   const axis = document.getElementById('floor-axis');
   const list = document.getElementById('floor-list');
+  const view = document.getElementById('floor-view');
+  const note = document.getElementById('floor-note');
+  const monthMs = 86400000 * 365.2425 / 12;
   const clubDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York', dateStyle: 'short' });
   const labelDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 
@@ -12,25 +15,35 @@
     return element;
   };
 
-  function currentStay(game, today) {
+  function tenure(game, today) {
     const stints = Array.isArray(game.locationStints) ? game.locationStints : [];
-    const open = stints.filter(stint => stint && !stint.leftClubDate && (!stint.joinedClubDate || stint.joinedClubDate <= today));
-    const stint = open.sort((a, b) => (b.joinedClubDate || '').localeCompare(a.joinedClubDate || ''))[0];
-    if (!stint || stint.dateUnknown || !validDate(stint.joinedClubDate)) return { start: null };
-
-    // The cutover migration closed the old location records on April 23.
-    // Matching an opening-week arrival to that closure suggests a transfer.
-    const joined = stint.joinedClubDate;
-    const movedFrom = /\bbridge\b/i.test(stint.address || '') && joined >= '2026-04-24' && joined <= '2026-04-30'
-      ? stints.filter(previous => previous?.leftClubDate === '2026-04-23' &&
-        /\bhaines\b/i.test(previous.address || ''))
-      : [];
-    const previous = movedFrom.length === 1 ? movedFrom[0] : null;
-    if (previous && !previous.dateUnknown && validDate(previous.joinedClubDate) &&
-        previous.joinedClubDate <= previous.leftClubDate) {
-      return { start: previous.joinedClubDate, estimated: true };
+    const recorded = stints.filter(stint => stint && !(validDate(stint.joinedClubDate) && stint.joinedClubDate > today));
+    const open = recorded.filter(stint => !stint.leftClubDate);
+    const current = open.sort((a, b) => String(b.joinedClubDate || '').localeCompare(String(a.joinedClubDate || '')))[0];
+    const start = current && !current.dateUnknown && validDate(current.joinedClubDate) ? current.joinedClubDate : null;
+    const ranges = [];
+    let partial = !start;
+    for (const stint of recorded) {
+      const from = stint.joinedClubDate;
+      const to = stint === current ? today : stint.leftClubDate;
+      if (stint.dateUnknown || !validDate(from) || !validDate(to) || to < from) {
+        partial = true;
+        continue;
+      }
+      ranges.push([Date.parse(from), Date.parse(to > today ? today : to)]);
     }
-    return { start: joined };
+    ranges.sort((a, b) => a[0] - b[0]);
+    // Count calendar days covered by any dated stint once, leaving gaps out.
+    let total = 0;
+    let coveredThrough = -Infinity;
+    for (const [from, to] of ranges) {
+      total += Math.max(0, to - Math.max(from, coveredThrough));
+      coveredThrough = Math.max(coveredThrough, to);
+    }
+    return {
+      current: { elapsed: start ? Date.parse(today) - Date.parse(start) : null, start },
+      all: { elapsed: ranges.length ? total : null, partial }
+    };
   }
 
   function validDate(value) {
@@ -39,35 +52,38 @@
     return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
   }
 
-  function fullMonths(start, end) {
-    const [year, month, day] = start.split('-').map(Number);
-    const [endYear, endMonth, endDay] = end.split('-').map(Number);
-    const daysInEndMonth = new Date(Date.UTC(endYear, endMonth, 0)).getUTCDate();
-    return (endYear - year) * 12 + endMonth - month - Number(endDay < Math.min(day, daysInEndMonth));
-  }
-
-  function renderRow({ game, start, months, estimated }, maximum, live) {
+  function renderRow({ game, art, start, elapsed, partial }, maximum) {
     const row = node('li', 'floor-row');
     const identity = node('div', 'floor-game');
-    const art = node('span', 'floor-art');
-    art.setAttribute('aria-hidden', 'true');
-    void loadArt(art, game, live);
     identity.append(art, node('span', '', game.title));
+    const months = elapsed === null ? null : Math.floor(elapsed / monthMs);
     const duration = node('span', 'floor-duration', months === null ? 'Date unknown' :
-      months === 0 ? '<1 month' : `${estimated ? '~' : ''}${months} ${months === 1 ? 'month' : 'months'}`);
+      months === 0 ? '<1 month' : `${partial ? '≥' : ''}${months} ${months === 1 ? 'month' : 'months'}`);
+    if (partial && months === 0) duration.textContent = 'Partial data';
     const track = node('span', 'floor-track');
     track.setAttribute('aria-hidden', 'true');
     if (months !== null) {
       const bar = node('span', 'floor-bar');
-      bar.style.width = months ? `${months / maximum * 100}%` : '0';
+      bar.style.width = `${elapsed / monthMs / maximum * 100}%`;
       if (!months) bar.style.minWidth = '3px';
       track.append(bar);
-      duration.title = `${estimated ? 'Estimated continuous stay from' : 'Recorded arrival'} ${labelDate.format(new Date(start))}`;
+      if (start) duration.title = `Recorded arrival ${labelDate.format(new Date(start))}`;
+      if (partial) duration.title = 'Some stint dates are missing';
     } else {
       track.style.visibility = 'hidden';
     }
     row.append(identity, track, duration);
     return row;
+  }
+
+  function gameArt(game, live) {
+    const art = node(game.id ? 'a' : 'span', 'floor-art');
+    if (game.id) {
+      art.href = `games.html?game=${encodeURIComponent(game.id)}`;
+      art.setAttribute('aria-label', `View details for ${game.title}`);
+    }
+    void loadArt(art, game, live);
+    return art;
   }
 
   async function loadArt(art, game, live) {
@@ -98,35 +114,41 @@
     art.append(img);
   }
 
-  async function render() {
+  async function init() {
     const result = await window.SNHPublicData.loadGames();
     const snapshotDate = result.metadata?.generatedAt?.slice(0, 10);
     const today = snapshotDate || clubDate.format(new Date());
-    const rows = result.data.filter(game => !String(game.deletedAt ?? game.deleted_at ?? '').trim() &&
+    const games = result.data.filter(game => !String(game.deletedAt ?? game.deleted_at ?? '').trim() &&
       (game.manualAtClubOverride ?? game.mapAtClub ?? game.atClub) === true)
-      .map(game => {
-        const stay = currentStay(game, today);
-        return { game, ...stay, months: stay.start ? fullMonths(stay.start, today) : null };
-      })
-      .sort((a, b) => (b.months ?? -1) - (a.months ?? -1) ||
-        (a.start || '').localeCompare(b.start || '') || a.game.title.localeCompare(b.game.title));
+      .map(game => ({ game, art: gameArt(game, result.source === 'supabase'), tenure: tenure(game, today) }));
 
-    const longest = rows[0]?.months;
-    const interval = longest > 48 ? 12 * Math.ceil(longest / 48) : longest > 12 ? 12 : 3;
-    const maximum = Math.max(interval, Math.ceil(longest / interval) * interval);
-    if (longest != null) {
-      const ticks = node('div', 'floor-ticks');
-      for (let tick = 0; tick <= maximum; tick += interval) ticks.append(node('span', '', String(tick)));
-      axis.append(ticks, node('span', 'floor-axis-unit', 'Months'));
-      axis.hidden = false;
+    function render(mode) {
+      const rows = games.map(({ game, art, tenure }) => ({ game, art, ...tenure[mode] }))
+        .sort((a, b) => (b.elapsed ?? -1) - (a.elapsed ?? -1) || a.game.title.localeCompare(b.game.title));
+      const longest = (rows[0]?.elapsed ?? 0) / monthMs;
+      const interval = longest > 48 ? 12 * Math.ceil(longest / 48) : longest > 12 ? 12 : 3;
+      const maximum = Math.max(interval, Math.ceil(longest / interval) * interval);
+      axis.replaceChildren();
+      axis.hidden = rows[0]?.elapsed == null;
+      if (!axis.hidden) {
+        const ticks = node('div', 'floor-ticks');
+        for (let tick = 0; tick <= maximum; tick += interval) ticks.append(node('span', '', String(tick)));
+        axis.append(ticks, node('span', 'floor-axis-unit', 'Months'));
+      }
+      list.replaceChildren(...rows.map(row => renderRow(row, maximum)));
+      note.textContent = mode === 'all'
+        ? 'Adds the recorded stints, excluding gaps and counting overlapping dates once. ≥ or Partial data means some stint dates are missing. Month counts are rounded down.'
+        : 'Uses the start of the latest recorded open stint. The April 2026 move created new location records. Month counts are rounded down.';
     }
-    list.replaceChildren(...rows.map(row => renderRow(row, maximum, result.source === 'supabase')));
-    const count = rows.length === 1 ? '1 game' : `${rows.length} games`;
+    view.addEventListener('change', event => render(event.target.value));
+    render(view.querySelector('input:checked').value);
+    view.hidden = games.length === 0;
+    const count = games.length === 1 ? '1 game' : `${games.length} games`;
     const date = snapshotDate ? ` · Snapshot from ${labelDate.format(new Date(snapshotDate))}` : '';
-    status.textContent = (rows.length ? count : 'No games listed on the floor') + date;
+    status.textContent = (games.length ? count : 'No games listed on the floor') + date;
   }
 
-  render().catch(error => {
+  init().catch(error => {
     console.error(error);
     status.textContent = 'The lineup is temporarily unavailable.';
   });
