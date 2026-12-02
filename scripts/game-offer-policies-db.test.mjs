@@ -42,7 +42,7 @@ try {
     create table public.club_issues(created_by uuid references auth.users(id));
     create table public.notification_outbox(kind text, event_key text, body text, status text,
       lease_id uuid, locked_until timestamptz);
-    create table public.owner_parties(id uuid primary key);
+    create table public.owner_parties(id uuid primary key, display_name text not null default '');
     grant usage on schema auth to authenticated;
     grant select on public.members to authenticated;
     alter table public.members enable row level security;
@@ -67,7 +67,8 @@ try {
   '20261122225245_game_rotation_cabinets_and_loans.sql',
   '20261122225737_game_offer_policies.sql',
   '20261122233621_game_rotation_plans.sql',
-  '20261122235352_game_rotation_confirm_moves.sql'
+  '20261122235352_game_rotation_confirm_moves.sql',
+  '20261202030000_game_rotation_current_lineup.sql'
 ]) await migration(name);
   for (let n = 1; n <= 14; n++) {
     await query('insert into auth.users (id,email_confirmed_at) values ($1,$2)', [uid(100+n), n === 14 ? null : new Date()]);
@@ -137,6 +138,7 @@ try {
     "select public.snh_confirm_rotation_move($1,$2,null,$3,$4,$5) id",
     [planId,direction,direction === 'arrival' ? 'Club floor' : null,cabinet,placement]);
   const history = () => query('select * from public.snh_cabinet_placement_history()');
+  const lineup = () => query('select * from public.snh_rotation_current_lineup()');
   const correct = (placement, reason) => query(
     'select public.snh_correct_cabinet_placement($1,$2,$3,null,$4)',
     [placement,'Back room','2026-11-01',reason]);
@@ -150,6 +152,11 @@ try {
   await assert.rejects(cancel(replacement), {code:'22023'});
   await assert.rejects(correct(placement,'Correction'), denied);
   assert.equal((await history())[0].arrived_on,null);
+  assert.equal((await lineup())[0].id, placement);
+  assert.equal((await lineup())[0].return_follow_up, false);
+  await actor(11);
+  assert.equal((await lineup())[0].location, 'Club floor');
+  await actor(10);
 
   const [{id: swap}] = await savePlan(null,outgoing,incoming,'Swap');
   await assert.rejects(confirm(swap,'departure',incoming,uid(999)), {code:'22023'});
@@ -161,9 +168,11 @@ try {
   await actor(11);
   assert.ok((await history())[0].departure_confirmed_at);
   assert.equal((await history())[0].departed_on,null);
+  assert.deepEqual(await lineup(), []);
   await assert.rejects(correct(placement,'Correction'), denied);
   await actor(8);
   await assert.rejects(history(), denied);
+  await assert.rejects(lineup(), denied);
   await assert.rejects(correct(placement,'Correction'), denied);
   await actor(9);
   await assert.rejects(workspace(), denied);

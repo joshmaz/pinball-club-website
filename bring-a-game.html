@@ -32,7 +32,9 @@
       <a href="#new-offer">Offer a game</a>
       <a href="#my-offers">My offers</a>
       <a href="#published-offers">Published candidates</a>
+      <a href="#rotation-attention" id="rotation-attention-link" hidden>Needs Attention</a>
       <a href="#offer-review" id="offer-review-link" hidden>Review offers</a>
+      <a href="#current-lineup" id="current-lineup-link" hidden>Current lineup</a>
       <a href="#rotation-plans" id="rotation-plans-link" hidden>Rotation plans</a>
       <a href="#placement-history" id="placement-history-link" hidden>Placement history</a>
     </nav>
@@ -58,14 +60,24 @@
         <div id="published-offer-list" class="offer-list"></div>
       </section>
     </div>
+    <section id="rotation-attention" aria-labelledby="rotation-attention-title" hidden>
+      <h2 id="rotation-attention-title">Needs Attention</h2>
+      <ul id="rotation-attention-list"></ul>
+      <p id="rotation-attention-empty" hidden>No offers or planned moves need follow-up.</p>
+    </section>
     <section id="offer-review" aria-labelledby="offer-review-title" hidden>
       <h2 id="offer-review-title">Game Rotation · Offer review</h2>
       <p id="offer-review-mode" class="member-panel-intro"></p>
       <div id="review-offer-list" class="offer-list"></div>
     </section>
+    <section id="current-lineup" aria-labelledby="current-lineup-title" hidden>
+      <h2 id="current-lineup-title">Current lineup</h2>
+      <p class="member-panel-intro">Cabinets with a confirmed arrival and no confirmed departure.</p>
+      <div id="current-lineup-list" class="offer-list"></div>
+    </section>
     <section id="rotation-plans" aria-labelledby="rotation-plans-title" hidden>
       <h2 id="rotation-plans-title">Rotation plans</h2>
-      <p class="member-panel-intro">Confirm moves after they happen. Confirmations update cabinet placement history and leave public lineup and loan records unchanged.</p>
+      <p class="member-panel-intro">Confirm moves after they happen. Each confirmation records one cabinet’s arrival or departure in placement history.</p>
       <p id="rotation-status" class="members-page-status" role="status"></p>
       <div id="rotation-controls" class="offer-list" hidden>
         <form id="cabinet-form" class="membership-card members-profile-form">

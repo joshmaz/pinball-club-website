@@ -16,6 +16,9 @@
   let canReview = false;
   let canCorrect = false;
   let canReadReview = false;
+  let reviewOffers = [];
+  let rotationPlans = [];
+  let currentLineup = [];
 
   function showStatus(message, tone = "") {
     status.textContent = message;
@@ -80,6 +83,34 @@
 
   function fillList(id, offers, render, empty) {
     byId(id).replaceChildren(...(offers.length ? offers.map(render) : [node("p", empty)]));
+  }
+
+  function link(label, href) {
+    const anchor = node("a", label);
+    anchor.href = href;
+    return anchor;
+  }
+
+  function renderAttention() {
+    const offers = reviewOffers.filter(offer => !offer.close_reason && !offer.published_title);
+    const moves = rotationPlans.filter(plan => !plan.canceled_at && (
+      (plan.incoming_cabinet_id && !plan.arrival_placement_id) ||
+      (plan.outgoing_cabinet_id && !plan.departure_placement_id)
+    ));
+    const items = [];
+    for (const [count, singular, plural, href] of [
+      [offers.length, "offer awaiting review", "offers awaiting review", "#offer-review"],
+      [moves.length, "plan awaiting confirmation", "plans awaiting confirmation", "#rotation-plans"],
+      [currentLineup.filter(placement => placement.return_follow_up).length,
+        "loan flagged for return follow-up", "loans flagged for return follow-up", "#current-lineup"]
+    ]) {
+      if (!count) continue;
+      const item = node("li");
+      item.append(link(count + " " + (count === 1 ? singular : plural), href));
+      items.push(item);
+    }
+    byId("rotation-attention-list").replaceChildren(...items);
+    byId("rotation-attention-empty").hidden = items.length > 0;
   }
 
   function resetForm() {
@@ -223,7 +254,11 @@
     await Promise.all([
       eligible && rpc("snh_my_game_offers").then(offers => fillList("own-offer-list", offers, ownOffer, "You have no offers yet.")),
       eligible && rpc("snh_published_game_offers").then(offers => fillList("published-offer-list", offers, publishedOffer, "No candidates are published yet.")),
-      canReadReview && rpc("snh_rotation_game_offers").then(offers => fillList("review-offer-list", offers, reviewOffer, "There are no offers to review."))
+      canReadReview && rpc("snh_rotation_game_offers").then(offers => {
+        reviewOffers = offers;
+        fillList("review-offer-list", offers, reviewOffer, "There are no offers to review.");
+        renderAttention();
+      })
     ]);
   }
 
@@ -259,6 +294,7 @@
     byId("placement-history-link").hidden = false;
     fillList("placement-list", placements, placement => {
       const article = card(placement.title + " · " + placement.label);
+      article.id = "placement-" + placement.id;
       article.append(node("p", placement.departure_confirmed_at ? "Departed" : "Currently placed"),
         details(placement, [["location", "Location"], ["arrived_on", "Arrival date"], ["departed_on", "Departure date"]]));
       if (!canCorrect) return article;
@@ -304,6 +340,47 @@
       article.append(disclosure);
       return article;
     }, "No cabinet placements have been confirmed.");
+    if (canReadReview) {
+      let lineup;
+      try {
+        lineup = await rpc("snh_rotation_current_lineup");
+      } catch (error) {
+        if (error.code !== "PGRST202") throw error;
+        lineup = placements.filter(placement => !placement.departure_confirmed_at);
+      }
+      byId("current-lineup").hidden = false;
+      byId("current-lineup-link").hidden = false;
+      currentLineup = lineup;
+      renderAttention();
+      fillList("current-lineup-list", currentLineup, placement => {
+        const article = card(placement.title + " · " + placement.label);
+        article.append(details(placement, [
+          ["location", "Location"], ["arrived_on", "Arrival date"],
+          ["owner_name", "Owner"], ["lender_name", "Lender"], ["loan_terms", "Loan terms"]
+        ]));
+        if (placement.return_follow_up) article.append(node("p", "Return follow-up needed."));
+        if (placement.loan_history?.length) {
+          const history = node("details");
+          history.append(node("summary", "Loan history"));
+          const loans = node("ul");
+          for (const loan of placement.loan_history) {
+            const entry = node("li", loan.closed ? "Closed loan" : "Open loan");
+            entry.append(details(loan, [
+              ["lender_name", "Lender"], ["started_on", "Start date"], ["returned_on", "Return date"]
+            ]));
+            loans.append(entry);
+          }
+          history.append(loans);
+          article.append(history);
+        }
+        const actions = node("div");
+        actions.className = "offer-actions";
+        if (placement.game_id) actions.append(link("Game record", "games.html?game=" + encodeURIComponent(placement.game_id)));
+        actions.append(link("Placement record", "#placement-" + placement.id));
+        article.append(actions);
+        return article;
+      }, "No cabinets are currently placed.");
+    }
     return placements;
   }
 
@@ -346,6 +423,8 @@
       const [{ cabinets, plans }, placements] = await Promise.all([
         rpc("snh_rotation_workspace"), refreshPlacements()
       ]);
+      rotationPlans = plans;
+      renderAttention();
       const open = new Map((placements || []).filter(placement => !placement.departure_confirmed_at)
         .map(placement => [placement.cabinet_id, placement]));
       const labels = new Map(cabinets.map(cabinet => [cabinet.id, cabinet.title + " · " + cabinet.label]));
@@ -369,7 +448,7 @@
           article.append(node("p", title + " · " + labels.get(id)
             + (confirmed ? " · Confirmed" : date ? " · " + date : " · Date open")));
           if (canReview && placements && !plan.canceled_at && !confirmed) {
-            article.append(confirmationForm(plan, direction, id, open.get(id)));
+            article.append(confirmationForm(plan, direction, id, labels.get(id), open.get(id)));
           }
         }
         if (plan.note) article.append(details(plan, [["note", "Private note"]]));
@@ -389,13 +468,17 @@
       }, "There are no rotation plans yet.");
     }
 
-    function confirmationForm(plan, direction, cabinet, placement) {
+    function confirmationForm(plan, direction, cabinet, cabinetLabel, placement) {
       if (direction === "departure" && !placement) {
         return node("p", "Confirm an arrival for this cabinet before recording its departure.");
       }
       const disclosure = node("details");
       const editor = node("form");
       editor.className = "members-profile-form";
+      editor.append(node("p", direction === "arrival"
+        ? "Record a confirmed placement for " + cabinetLabel + " at the location below."
+        : "Close the placement for " + cabinetLabel + " at " + placement.location + "."));
+      editor.append(node("p", "Loan terms and public lineup updates are handled separately."));
       const date = node("input");
       date.type = "date";
       editor.append(reviewField("Observed date (optional)", date, "", 10));
@@ -403,8 +486,6 @@
       if (direction === "arrival") {
         location.required = true;
         editor.append(reviewField("Placement location", location, "", 160));
-      } else {
-        editor.append(node("p", "Departing from " + placement.location));
       }
       const submit = node("button", direction === "arrival" ? "Record arrival" : "Record departure");
       editor.append(submit);
@@ -505,6 +586,8 @@
     byId("offer-nav").hidden = !eligible && !canReadReview && !canCorrect;
     byId("offer-review-link").hidden = !canReadReview;
     byId("offer-review").hidden = !canReadReview;
+    byId("rotation-attention").hidden = !canReadReview;
+    byId("rotation-attention-link").hidden = !canReadReview;
     showStatus(eligible ? "" : "An active, email-confirmed website account is required to submit or browse offers.");
 
     let games = [];
