@@ -533,12 +533,13 @@
       editor.append(node("p", "Loan terms and public lineup updates are handled separately."));
       const date = node("input");
       date.type = "date";
-      editor.append(reviewField("Observed date (optional)", date, "", 10));
       const location = node("input");
       if (direction === "arrival") {
         location.required = true;
-        editor.append(reviewField("Placement location", location, "", 160));
+        editor.append(arrivalStintShortcut(cabinet, date, location));
       }
+      editor.append(reviewField("Observed date (optional)", date, "", 10));
+      if (direction === "arrival") editor.append(reviewField("Placement location", location, "", 160));
       const submit = node("button", direction === "arrival" ? "Record arrival" : "Record departure");
       editor.append(submit);
       editor.addEventListener("submit", event => {
@@ -553,6 +554,47 @@
       });
       disclosure.append(node("summary", direction === "arrival" ? "Confirm arrival" : "Confirm departure"), editor);
       return disclosure;
+    }
+
+    function arrivalStintShortcut(cabinet, date, location) {
+      const panel = node("div");
+      const status = node("p");
+      status.setAttribute("role", "status");
+      const load = button("Find open catalog stints", async () => {
+        load.disabled = true;
+        status.textContent = "Looking up catalog stints…";
+        try {
+          const stints = await rpc("snh_rotation_arrival_stints", { p_cabinet: cabinet });
+          if (!stints.length) {
+            status.textContent = "There are no open catalog stints for this game.";
+            return;
+          }
+          const picker = node("select");
+          picker.add(new Option("Choose a stint", ""));
+          for (const stint of stints) {
+            picker.add(new Option(stint.address + " · " + (stint.joined_club_date || "Date unknown"), stint.id));
+          }
+          picker.addEventListener("change", () => {
+            const stint = stints.find(item => item.id === picker.value);
+            if (!stint) return;
+            location.value = stint.address.trim();
+            date.value = stint.joined_club_date || "";
+            status.textContent = "Review the location and date for this physical cabinet before recording its arrival.";
+          });
+          const label = node("label", "Use location and date from a catalog stint");
+          label.className = "club-field";
+          label.append(picker);
+          load.replaceWith(label);
+          status.textContent = "";
+          picker.focus();
+        } catch {
+          status.textContent = "Catalog stints are unavailable. You can enter the location and date below.";
+        } finally {
+          load.disabled = false;
+        }
+      });
+      panel.append(load, status);
+      return panel;
     }
 
     async function save(control, action, message, after, status = planStatus) {

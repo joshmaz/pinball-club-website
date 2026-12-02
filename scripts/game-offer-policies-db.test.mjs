@@ -37,6 +37,10 @@ try {
       insert into cron.jobs values ($3) returning 1::bigint $$;
     alter table public.audit_log add foreign key(actor_user_id) references auth.users(id);
     create table public.games(id uuid primary key, deleted_at timestamptz, deleted_by uuid references auth.users(id));
+    create table public.game_location_stints(
+      id uuid primary key, game_id uuid references public.games(id), address text not null,
+      joined_club_date date, left_club_date date, date_unknown boolean not null default false
+    );
     create table public.game_high_scores(created_by uuid references auth.users(id));
     create table public.game_custom_mods(created_by uuid references auth.users(id));
     create table public.club_issues(created_by uuid references auth.users(id));
@@ -68,7 +72,8 @@ try {
   '20261122225737_game_offer_policies.sql',
   '20261122233621_game_rotation_plans.sql',
   '20261122235352_game_rotation_confirm_moves.sql',
-  '20261202030000_game_rotation_current_lineup.sql'
+  '20261202030000_game_rotation_current_lineup.sql',
+  '20261202031000_game_rotation_arrival_stints.sql'
 ]) await migration(name);
   for (let n = 1; n <= 14; n++) {
     await query('insert into auth.users (id,email_confirmed_at) values ($1,$2)', [uid(100+n), n === 14 ? null : new Date()]);
@@ -104,6 +109,12 @@ try {
   await db.exec('reset role');
   await query('alter table public.games add column title text');
   await query("insert into public.games (id,title) values ($1,'Example')", [uid(200)]);
+  await query(`insert into public.game_location_stints values
+    ($1,$4,'Club floor','2026-11-01',null,false),
+    ($2,$4,'Old location','2026-10-01','2026-11-01',false),
+    ($3,$4,'Other room','2026-10-02',null,true)`, [uid(301), uid(302), uid(303), uid(200)]);
+  const arrivalStints = cabinet => query(
+    'select id, address, joined_club_date::text from public.snh_rotation_arrival_stints($1)', [cabinet]);
   const register = label => query('select public.snh_register_game_cabinet($1,$2) id', [uid(200), label]);
   const savePlan = (id, incoming, outgoing, note) => query(
     'select public.snh_save_rotation_plan($1,$2,$3,null,null,$4) id', [id,incoming,outgoing,note]);
@@ -114,6 +125,10 @@ try {
   await actor(10);
   const [{id: incoming}] = await register('First cabinet');
   const [{id: outgoing}] = await register('Second cabinet');
+  assert.deepEqual(await arrivalStints(incoming), [
+    {id:uid(301), address:'Club floor', joined_club_date:'2026-11-01'},
+    {id:uid(303), address:'Other room', joined_club_date:null}
+  ]);
   assert.notEqual(incoming, outgoing);
   assert.deepEqual(await register(' first cabinet '), [{id:incoming}]);
   await assert.rejects(savePlan(null,incoming,incoming,null), {code:'23514'});
@@ -122,6 +137,7 @@ try {
   await savePlan(plan,incoming,outgoing,'Edited private note');
   await actor(11);
   assert.equal((await workspace())[0].workspace.plans[0].note,'Edited private note');
+  await assert.rejects(arrivalStints(incoming), denied);
   await assert.rejects(register('Unauthorized'), denied);
   await assert.rejects(savePlan(plan,incoming,outgoing,null), denied);
   await assert.rejects(cancel(plan), denied);
