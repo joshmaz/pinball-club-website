@@ -399,6 +399,7 @@
     const cabinetStatus = byId("cabinet-status");
     const planForm = byId("rotation-plan-form");
     const planEditor = byId("plan-editor");
+    const planArrivalStints = byId("plan-arrival-stints");
     const planStatus = byId("rotation-status");
     const controls = byId("rotation-controls");
     const cancelEdit = byId("cancel-plan-edit");
@@ -432,6 +433,7 @@
       planId = null;
       planForm.reset();
       for (const name of ["incoming", "arrival", "outgoing", "departure"]) planForm.elements[name].disabled = false;
+      updatePlanArrivalStints();
       byId("rotation-form-title").textContent = "New plan";
       cancelEdit.hidden = true;
       if (planEditor.open) {
@@ -449,6 +451,7 @@
       planForm.elements.note.value = plan.note || "";
       planForm.elements.incoming.disabled = planForm.elements.arrival.disabled = Boolean(plan.arrival_placement_id);
       planForm.elements.outgoing.disabled = planForm.elements.departure.disabled = Boolean(plan.departure_placement_id);
+      updatePlanArrivalStints();
       byId("rotation-form-title").textContent = "Edit plan";
       cancelEdit.hidden = false;
       planEditor.open = true;
@@ -536,7 +539,6 @@
       const location = node("input");
       if (direction === "arrival") {
         location.required = true;
-        editor.append(arrivalStintShortcut(cabinet, date, location));
       }
       editor.append(reviewField("Observed date (optional)", date, "", 10));
       if (direction === "arrival") editor.append(reviewField("Placement location", location, "", 160));
@@ -556,39 +558,47 @@
       return disclosure;
     }
 
-    function arrivalStintShortcut(cabinet, date, location) {
+    function updatePlanArrivalStints() {
+      const { incoming, arrival } = planForm.elements;
+      const available = Boolean(incoming.value) && !arrival.disabled;
+      planArrivalStints.hidden = !available;
+      planArrivalStints.replaceChildren(...(available ? [arrivalStintShortcut(incoming.value, arrival)] : []));
+    }
+
+    function arrivalStintShortcut(cabinet, date) {
       const panel = node("div");
       const status = node("p");
       status.setAttribute("role", "status");
       const load = button("Find open catalog stints", async () => {
         load.disabled = true;
-        status.textContent = "Looking up catalog stints…";
+        status.textContent = "Looking up dated catalog stints…";
         try {
-          const stints = await rpc("snh_rotation_arrival_stints", { p_cabinet: cabinet });
+          const rows = await rpc("snh_rotation_arrival_stints", { p_cabinet: cabinet });
+          if (!panel.isConnected) return;
+          const stints = rows.filter(stint => stint.joined_club_date);
           if (!stints.length) {
-            status.textContent = "There are no open catalog stints for this game.";
+            status.textContent = "There are no open catalog stints with a start date for this game.";
             return;
           }
           const picker = node("select");
           picker.add(new Option("Choose a stint", ""));
           for (const stint of stints) {
-            picker.add(new Option(stint.address + " · " + (stint.joined_club_date || "Date unknown"), stint.id));
+            picker.add(new Option(stint.address + " · " + stint.joined_club_date, stint.id));
           }
           picker.addEventListener("change", () => {
             const stint = stints.find(item => item.id === picker.value);
             if (!stint) return;
-            location.value = stint.address.trim();
-            date.value = stint.joined_club_date || "";
-            status.textContent = "Review the location and date for this physical cabinet before recording its arrival.";
+            date.value = stint.joined_club_date;
+            status.textContent = "Stint start date copied to Tentative arrival.";
           });
-          const label = node("label", "Use location and date from a catalog stint");
+          const label = node("label", "Use start date from a catalog stint");
           label.className = "club-field";
           label.append(picker);
           load.replaceWith(label);
           status.textContent = "";
           picker.focus();
         } catch {
-          status.textContent = "Catalog stints are unavailable. You can enter the location and date below.";
+          status.textContent = "Catalog stints are unavailable. You can enter the tentative date directly.";
         } finally {
           load.disabled = false;
         }
@@ -637,6 +647,7 @@
         }, cabinetStatus);
     });
     cancelEdit.addEventListener("click", clearPlan);
+    planForm.elements.incoming.addEventListener("change", updatePlanArrivalStints);
     planForm.addEventListener("submit", event => {
       event.preventDefault();
       const { incoming, outgoing, arrival, departure, note } = planForm.elements;
