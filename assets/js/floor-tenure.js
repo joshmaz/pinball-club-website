@@ -17,7 +17,7 @@
     return element;
   };
 
-  function tenure(game, today, previousStints) {
+  function tenure(game, today) {
     const stints = Array.isArray(game.locationStints) ? game.locationStints : [];
     const recorded = stints.filter(stint => stint && !(validDate(stint.joinedClubDate) && stint.joinedClubDate > today));
     const open = recorded.filter(stint => !stint.leftClubDate);
@@ -25,7 +25,7 @@
     const start = current && !current.dateUnknown && validDate(current.joinedClubDate) ? current.joinedClubDate : null;
     const ranges = [];
     let partial = !start;
-    for (const stint of [...recorded, ...previousStints]) {
+    for (const stint of recorded) {
       const from = stint.joinedClubDate;
       const to = stint === current ? today : stint.leftClubDate;
       if (stint.dateUnknown || !validDate(from) || !validDate(to) || to < from) {
@@ -46,21 +46,6 @@
       current: { elapsed: start ? Date.parse(today) - Date.parse(start) : null, start },
       all: { elapsed: ranges.length ? total : null, partial }
     };
-  }
-
-  function stagingHainesStints(game, snapshotGame) {
-    const live = game.locationStints || [];
-    // Prefer live Haines history whenever staging already has it.
-    if (live.some(stint => /\bhaines\b/i.test(stint?.address || ''))) return [];
-    const bridge = live.find(stint => /\bbridge\b/i.test(stint?.address || '') &&
-      !stint.leftClubDate && stint.pinballMapMachineId);
-    if (!bridge) return [];
-    return (snapshotGame?.locationStints || []).filter(stint =>
-      /\bhaines\b/i.test(stint?.address || '') && !stint.dateUnknown &&
-      stint.pinballMapMachineId === bridge.pinballMapMachineId &&
-      stint.pinballMapLocationId === bridge.pinballMapLocationId &&
-      validDate(stint.joinedClubDate) && validDate(stint.leftClubDate) &&
-      stint.leftClubDate <= bridge.joinedClubDate);
   }
 
   function validDate(value) {
@@ -109,19 +94,9 @@
     const result = await publicData.loadGames();
     const snapshotDate = result.metadata?.generatedAt?.slice(0, 10);
     const today = snapshotDate || clubDate.format(new Date());
-    const staging = result.source === 'supabase' && document.querySelector('.site-environment-banner');
-    let history;
-    if (staging) {
-      // Live staging has its own catalog IDs and may lack the old location records.
-      history = await publicData.load('games', { preferLive: false }).catch(() => null);
-    }
-    const savedBySlug = new Map((history?.data || []).map(game => [game.slug, game]));
     const games = result.data.filter(game => !String(game.deletedAt ?? game.deleted_at ?? '').trim() &&
       (game.manualAtClubOverride ?? game.mapAtClub ?? game.atClub) === true)
-      .map(game => {
-        const previous = stagingHainesStints(game, savedBySlug.get(game.slug));
-        return { game, art: window.SNHGameImages.createBackglassThumbnail(game, result.source === 'supabase'), tenure: tenure(game, today, previous) };
-      });
+      .map(game => ({ game, art: window.SNHGameImages.createBackglassThumbnail(game, result.source === 'supabase'), tenure: tenure(game, today) }));
 
     function render() {
       const mode = view.querySelector('input:checked').value;
