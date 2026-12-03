@@ -43,6 +43,36 @@
       "sortOrder": 10
     },
     {
+      "id": "capital-pinball-club",
+      "categoryId": "places-to-play",
+      "title": "Capital Pinball & Game Room",
+      "summary": "Pinball club in Concord, New Hampshire, with public play, leagues, and tournaments.",
+      "links": [
+        { "label": "Capital Pinball & Game Room", "url": "https://capitalpinballclub.com/" }
+      ],
+      "sortOrder": 20
+    },
+    {
+      "id": "pastime-pinball",
+      "categoryId": "places-to-play",
+      "title": "Pastime Pinball",
+      "summary": "Playable pinball museum in Manchester Center, Vermont, with machines spanning several decades.",
+      "links": [
+        { "label": "Pastime Pinball", "url": "https://pastimepinball.com/" }
+      ],
+      "sortOrder": 30
+    },
+    {
+      "id": "tycoon-arcade",
+      "categoryId": "places-to-play",
+      "title": "Tycoon Arcade",
+      "summary": "Arcade in Manchester, New Hampshire, with classic and modern pinball and video games.",
+      "links": [
+        { "label": "Tycoon Arcade", "url": "https://www.pinballtycoon.com/arcade" }
+      ],
+      "sortOrder": 50
+    },
+    {
       "id": "stern-dealer-directory",
       "categoryId": "websites",
       "title": "Stern Pinball dealer directory",
@@ -160,14 +190,15 @@
     },
     {
       "id": "pixels-and-pinball",
-      "categoryId": "websites",
+      "categoryId": "places-to-play",
       "title": "Pixels & Pinball",
       "summary": "New England retailer offering pinball machines, accessories, and arcade gear.",
-      "description": "Browse available games, preorders, and accessories.",
+      "description": "Play at the Acton Bowladrome in Acton, Massachusetts, or contact the Amherst, New Hampshire, showroom before visiting.",
       "links": [
-        { "label": "Pixels & Pinball", "url": "https://pixelsandpinball.com/" }
+        { "label": "Pixels & Pinball", "url": "https://pixelsandpinball.com/" },
+        { "label": "Showrooms and public play", "url": "https://pixelsandpinball.com/pages/showrooms" }
       ],
-      "sortOrder": 27
+      "sortOrder": 40
     },
     {
       "id": "match-play-events",
