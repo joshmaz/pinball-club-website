@@ -104,44 +104,6 @@
     return row;
   }
 
-  function gameArt(game, live) {
-    const art = node(game.id ? 'a' : 'span', 'floor-art');
-    if (game.id) {
-      art.href = `games.html?game=${encodeURIComponent(game.id)}`;
-      art.setAttribute('aria-label', `View details for ${game.title}`);
-    }
-    void loadArt(art, game, live);
-    return art;
-  }
-
-  async function loadArt(art, game, live) {
-    const primary = game.primaryImage;
-    let backglass;
-    if (live && game.id && primary?.imageType !== 'backglass') {
-      try {
-        const { data } = await window.snhSupabase.rpc('snh_public_game_images', { p_game_id: game.id });
-        if (Array.isArray(data)) backglass = data.find(image => image?.imageType === 'backglass' && image.url);
-      } catch {
-        // Keep the catalog photo when the gallery is unavailable.
-      }
-    }
-    const image = backglass || primary;
-    if (!image?.url && !image?.displayUrl && !image?.locationValue) return;
-    const img = document.createElement('img');
-    img.alt = '';
-    img.loading = 'lazy';
-    img.addEventListener('error', () => {
-      if (backglass && primary && img.dataset.fallback !== 'true') {
-        img.dataset.fallback = 'true';
-        window.SNHGameImages.applyForWidth(img, primary, 61);
-      } else {
-        img.hidden = true;
-      }
-    });
-    window.SNHGameImages.applyForWidth(img, image, 61);
-    art.append(img);
-  }
-
   async function init() {
     const publicData = window.SNHPublicData;
     const result = await publicData.loadGames();
@@ -158,7 +120,7 @@
       (game.manualAtClubOverride ?? game.mapAtClub ?? game.atClub) === true)
       .map(game => {
         const previous = stagingHainesStints(game, savedBySlug.get(game.slug));
-        return { game, art: gameArt(game, result.source === 'supabase'), tenure: tenure(game, today, previous) };
+        return { game, art: window.SNHGameImages.createBackglassThumbnail(game, result.source === 'supabase'), tenure: tenure(game, today, previous) };
       });
 
     function render() {
