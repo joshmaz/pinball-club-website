@@ -8,10 +8,7 @@
   margin: 0;
 }
 .clubhouse .floor-main { width: min(100% - 2rem, 61rem); margin-inline: auto; padding: 0 0 3rem; }
-.floor-brand, .floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1.25rem; flex-wrap: wrap; }
-.floor-brand { padding: .8rem 0; }
-.floor-brand img { display: block; max-width: 100%; }
-.floor-brand a { color: var(--club-teal); font-size: .85rem; font-weight: 700; text-underline-offset: .22em; }
+.floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1.25rem; flex-wrap: wrap; }
 
 .floor-hero {
   display: grid;
@@ -71,10 +68,8 @@
 .floor-row + .floor-row { border-top: 1px solid var(--floor-rule); }
 .floor-row:hover, .floor-row:focus-within { background: light-dark(#faf6ed, #192e39); }
 .floor-game { display: flex; align-items: center; gap: .65rem; min-width: 0; font-size: .88rem; font-weight: 750; overflow-wrap: anywhere; }
-.floor-art { width: 3.35rem; height: 2.55rem; flex: none; border-radius: .32rem; overflow: hidden; background: var(--floor-track); }
-.floor-art:is(:hover, :focus-visible)[href] { outline: 2px solid var(--floor-accent); outline-offset: 2px; }
-.floor-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.floor-art img[hidden] { display: none; }
+.floor-game .game-backglass-thumbnail { background: var(--floor-track); }
+.floor-game .game-backglass-thumbnail:is(:hover, :focus-visible)[href] { outline-color: var(--floor-accent); }
 .floor-track { background: var(--floor-track); height: .68rem; border-radius: .18rem; overflow: hidden; }
 .floor-bar { display: block; height: 100%; background: linear-gradient(90deg, var(--floor-accent), light-dark(#be592d, #ffc080)); border-radius: inherit; }
 .floor-duration { color: var(--club-ink); font: 700 .77rem var(--club-display); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -91,5 +86,4 @@
   .floor-row { padding-block: .6rem; }
   .floor-track { grid-column: 1 / -1; grid-row: 2; height: .45rem; }
   .floor-ticks { grid-column: 1 / -1; }
-  .floor-art { width: 2.9rem; height: 2.15rem; }
 }

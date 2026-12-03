@@ -28,6 +28,45 @@
     const slot = detail ? Math.min(600, viewport - 64) : viewport <= 650 ? viewport - 64 : viewport <= 1000 ? viewport * .45 : 360;
     applyForWidth(img, image, slot, detail ? '(max-width: 700px) calc(100vw - 64px), 600px' : '(max-width: 650px) calc(100vw - 64px), (max-width: 1000px) 45vw, 360px');
   }
+  function createBackglassThumbnail(game, live) {
+    const art = root.document.createElement(game.id ? 'a' : 'span');
+    art.className = 'game-backglass-thumbnail';
+    if (game.id) {
+      art.href = `games.html?game=${encodeURIComponent(game.id)}`;
+      art.setAttribute('aria-label', `View details for ${game.title}`);
+    }
+    void loadArt(art, game, live);
+    return art;
+  }
+
+  async function loadArt(art, game, live) {
+    const primary = game.primaryImage;
+    let backglass;
+    if (live && game.id && primary?.imageType !== 'backglass') {
+      try {
+        const { data } = await root.snhSupabase.rpc('snh_public_game_images', { p_game_id: game.id });
+        if (Array.isArray(data)) backglass = data.find(image => image?.imageType === 'backglass' && image.url);
+      } catch {
+        // Keep the catalog photo when the gallery is unavailable.
+      }
+    }
+    const image = backglass || primary;
+    if (!image?.url && !image?.displayUrl && !image?.locationValue) return;
+    const img = root.document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      if (backglass && primary && img.dataset.fallback !== 'true') {
+        img.dataset.fallback = 'true';
+        root.SNHGameImages.applyForWidth(img, primary, 61);
+      } else {
+        img.hidden = true;
+      }
+    });
+    root.SNHGameImages.applyForWidth(img, image, 61);
+    art.append(img);
+  }
+
   async function animated(file) {
     if (file.type === 'image/gif') return true;
     if (!['image/png', 'image/webp'].includes(file.type)) return false;
@@ -63,5 +102,5 @@
       return output;
     } finally { bitmap.close(); }
   }
-  root.SNHGameImages = { variants, apply, applyForWidth, generate, widths };
+  root.SNHGameImages = { variants, apply, applyForWidth, createBackglassThumbnail, generate, widths };
 })(typeof window === 'undefined' ? globalThis : window);
