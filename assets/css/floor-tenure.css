@@ -8,10 +8,7 @@
   margin: 0;
 }
 .clubhouse .floor-main { width: min(100% - 2rem, 61rem); margin-inline: auto; padding: 0 0 3rem; }
-.floor-brand, .floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1.25rem; flex-wrap: wrap; }
-.floor-brand { padding: .8rem 0; }
-.floor-brand img { display: block; max-width: 100%; }
-.floor-brand a { color: var(--club-teal); font-size: .85rem; font-weight: 700; text-underline-offset: .22em; }
+.floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1.25rem; flex-wrap: wrap; }
 
 .floor-hero {
   display: grid;
