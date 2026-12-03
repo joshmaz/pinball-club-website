@@ -81,6 +81,7 @@ function createResourceCard(resource) {
   const article = document.createElement('article');
   article.className = 'resource-card';
   article.id = resource.id;
+  article.tabIndex = -1;
 
   const imageUrl = resource.imageUrl;
   if (imageUrl != null && safeText(imageUrl).trim() !== '') {
@@ -243,7 +244,20 @@ function render(container, data) {
     toolbar.appendChild(btn);
   }
 
+  const searchLabel = document.createElement('label');
+  searchLabel.className = 'club-field resources-search';
+  searchLabel.textContent = 'Search resources';
+  const search = document.createElement('input');
+  search.type = 'search';
+  searchLabel.appendChild(search);
+  container.appendChild(searchLabel);
+
   container.appendChild(toolbar);
+
+  const status = document.createElement('p');
+  status.className = 'resources-status';
+  status.setAttribute('role', 'status');
+  container.appendChild(status);
 
   const sectionsWrap = document.createElement('div');
   sectionsWrap.className = 'resources-sections';
@@ -253,6 +267,7 @@ function render(container, data) {
     const details = document.createElement('details');
     details.className = 'resources-category';
     details.dataset.categoryId = cat.id;
+    details.id = 'resource-category-' + cat.id;
     details.open = true;
 
     const summary = document.createElement('summary');
@@ -319,34 +334,58 @@ function render(container, data) {
 
   const allButtons = [btnAll, ...categoryButtons];
 
-  function setActiveFilter(filterId) {
-    for (const b of allButtons) {
-      const active = b.dataset.filter === filterId;
-      b.classList.toggle('resources-filter-btn--active', active);
-      b.setAttribute('aria-pressed', active ? 'true' : 'false');
-    }
+  let activeFilter = 'all';
+  const sections = detailsElements.map((details) => ({
+    details,
+    title: details.querySelector('.resources-category-title').textContent.toLowerCase(),
+    count: details.querySelector('.resources-category-count'),
+    cards: [...details.querySelectorAll('.resource-card')].map((card) => ({
+      card,
+      text: card.textContent.toLowerCase(),
+    })),
+  }));
 
-    for (const d of detailsElements) {
-      const catId = d.dataset.categoryId;
-      if (filterId === 'all') {
-        d.hidden = false;
-      } else {
-        d.hidden = catId !== filterId;
+  function updateResults() {
+    const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let total = 0;
+
+    for (const { details, title, count, cards } of sections) {
+      const categoryMatches = activeFilter === 'all' || activeFilter === details.dataset.categoryId;
+      let matches = 0;
+      for (const { card, text } of cards) {
+        card.hidden = !terms.every((term) => text.includes(term) || title.includes(term));
+        if (!card.hidden) matches += 1;
+      }
+
+      details.hidden = !categoryMatches || (terms.length > 0 && matches === 0);
+      if (count) count.textContent = String(matches);
+      if (!details.hidden) {
+        total += matches;
+        if (terms.length > 0) details.open = true;
       }
     }
+
+    status.textContent = total === 0
+      ? 'No resources found. Try another search or category.'
+      : total === 1 ? '1 resource found.' : String(total) + ' resources found.';
   }
 
-  btnAll.addEventListener('click', () => setActiveFilter('all'));
-  for (const btn of categoryButtons) {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.filter;
-      if (id) setActiveFilter(id);
-    });
+  function setActiveFilter(filterId) {
+    activeFilter = filterId;
+    for (const button of allButtons) {
+      const active = button.dataset.filter === filterId;
+      button.classList.toggle('resources-filter-btn--active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    updateResults();
   }
 
-  /**
-   * Expand parent <details>, optionally reset filter so the card is visible, then scroll.
-   */
+  for (const button of allButtons) {
+    button.addEventListener('click', () => setActiveFilter(button.dataset.filter));
+  }
+  search.addEventListener('input', updateResults);
+  updateResults();
+
   function applyHash() {
     const raw = window.location.hash.replace(/^#/, '');
     if (!raw) {
@@ -360,27 +399,34 @@ function render(container, data) {
     }
 
     const el = document.getElementById(id);
-    if (!el || !el.classList.contains('resource-card')) {
+    if (!el || !container.contains(el) || !el.matches('.resource-card, .resources-category')) {
       return;
     }
 
+    search.value = '';
     setActiveFilter('all');
 
-    let node = el.parentElement;
-    while (node && node !== container) {
-      if (node instanceof HTMLDetailsElement) {
-        node.open = true;
-      }
-      node = node.parentElement;
+    el.closest('details').open = true;
+    if (el.matches('.resource-card')) {
+      el.classList.remove('resource-card--highlight');
+      void el.offsetWidth;
+      el.classList.add('resource-card--highlight');
     }
 
-    el.classList.remove('resource-card--highlight');
-    void el.offsetWidth;
-    el.classList.add('resource-card--highlight');
-
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const target = el.matches('details') ? el.querySelector('summary') : el;
+    target.focus({ preventScroll: true });
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' });
   }
 
+  // Selecting the current fragment again does not fire hashchange.
+  document.querySelector('.resources-guide').addEventListener('click', (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (link && link.hash === window.location.hash) {
+      event.preventDefault();
+      applyHash();
+    }
+  });
   window.addEventListener('hashchange', applyHash);
   requestAnimationFrame(() => applyHash());
 }

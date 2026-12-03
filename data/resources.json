@@ -1,6 +1,12 @@
 {
   "categories": [
     {
+      "id": "places-to-play",
+      "title": "Places to play",
+      "description": "Pinball clubs and places to visit around New England.",
+      "sortOrder": 50
+    },
+    {
       "id": "leagues",
       "title": "Leagues & local competition",
       "description": "Organized league play and recurring tournaments in the region.",
@@ -26,6 +32,36 @@
     }
   ],
   "resources": [
+    {
+      "id": "western-mass-pinball-club",
+      "categoryId": "places-to-play",
+      "title": "Western Mass Pinball Club",
+      "summary": "Pinball club in Three Rivers, Massachusetts. Check its posted events for public access.",
+      "links": [
+        { "label": "Western Mass Pinball Club", "url": "https://westernmasspinball.com/about.html" }
+      ],
+      "sortOrder": 10
+    },
+    {
+      "id": "stern-dealer-directory",
+      "categoryId": "websites",
+      "title": "Stern Pinball dealer directory",
+      "summary": "Look up Stern dealers by location, including dealers in New England.",
+      "links": [
+        { "label": "Find a Stern dealer", "url": "https://www.sternpinball.com/find-a-dealer/" }
+      ],
+      "sortOrder": 50
+    },
+    {
+      "id": "pinwiki",
+      "categoryId": "parts",
+      "title": "PinWiki",
+      "summary": "Technical information and repair guides for electromechanical and solid-state pinball machines.",
+      "links": [
+        { "label": "PinWiki repair guides", "url": "https://pinwiki.com/wiki/index.php/Main_Page" }
+      ],
+      "sortOrder": 5
+    },
     {
       "id": "nepl",
       "categoryId": "leagues",
