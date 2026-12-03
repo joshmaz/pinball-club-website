@@ -78,7 +78,6 @@
 .floor-track { background: var(--floor-track); height: .68rem; border-radius: .18rem; overflow: hidden; }
 .floor-bar { display: block; height: 100%; background: linear-gradient(90deg, var(--floor-accent), light-dark(#be592d, #ffc080)); border-radius: inherit; }
 .floor-duration { color: var(--club-ink); font: 700 .77rem var(--club-display); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.floor-axis-unit { text-align: right; }
 
 @media (max-width: 640px) {
   .clubhouse .floor-main { width: calc(100% - 1.25rem); }
@@ -92,6 +91,5 @@
   .floor-row { padding-block: .6rem; }
   .floor-track { grid-column: 1 / -1; grid-row: 2; height: .45rem; }
   .floor-ticks { grid-column: 1 / -1; }
-  .floor-axis-unit { display: none; }
   .floor-art { width: 2.9rem; height: 2.15rem; }
 }

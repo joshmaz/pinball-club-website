@@ -69,14 +69,25 @@
     return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
   }
 
+  function formatDuration(months) {
+    if (months === 0) return '<1 month';
+    if (months < 12) return `${months} ${months === 1 ? 'month' : 'months'}`;
+    const years = Math.floor(months / 12);
+    const remainder = months % 12;
+    if (!remainder) return `${years} ${years === 1 ? 'year' : 'years'}`;
+    return `${years} yr ${remainder} mo`;
+  }
+
   function renderRow({ game, art, start, elapsed, partial }, maximum) {
     const row = node('li', 'floor-row');
     const identity = node('div', 'floor-game');
     identity.append(art, node('span', '', game.title));
     const months = elapsed === null ? null : Math.floor(elapsed / monthMs);
-    const duration = node('span', 'floor-duration', months === null ? 'Date unknown' :
-      months === 0 ? '<1 month' : `${partial ? '≥' : ''}${months} ${months === 1 ? 'month' : 'months'}`);
-    if (partial && months === 0) duration.textContent = 'Partial data';
+    let durationLabel = 'Date unknown';
+    if (months !== null) {
+      durationLabel = partial && months === 0 ? 'Partial data' : `${partial ? '≥' : ''}${formatDuration(months)}`;
+    }
+    const duration = node('span', 'floor-duration', durationLabel);
     const track = node('span', 'floor-track');
     track.setAttribute('aria-hidden', 'true');
     if (months !== null) {
@@ -147,9 +158,8 @@
       (game.manualAtClubOverride ?? game.mapAtClub ?? game.atClub) === true)
       .map(game => {
         const previous = stagingHainesStints(game, savedBySlug.get(game.slug));
-        return { game, art: gameArt(game, result.source === 'supabase'), tenure: tenure(game, today, previous), hasSnapshotHistory: previous.length > 0 };
+        return { game, art: gameArt(game, result.source === 'supabase'), tenure: tenure(game, today, previous) };
       });
-    const hasSnapshotHistory = games.some(game => game.hasSnapshotHistory);
 
     function render() {
       const mode = view.querySelector('input:checked').value;
@@ -160,23 +170,24 @@
         return unknownOrder || direction * (a.elapsed - b.elapsed) || a.game.title.localeCompare(b.game.title);
       });
       const longest = rows.reduce((max, row) => Math.max(max, row.elapsed ?? 0), 0) / monthMs;
-      const interval = longest > 48 ? 12 * Math.ceil(longest / 48) : longest > 12 ? 12 : 3;
+      const useYears = longest > 24;
+      const interval = useYears ? 12 * Math.ceil(longest / 48) : longest > 12 ? 6 : 3;
       const maximum = Math.max(interval, Math.ceil(longest / interval) * interval);
       axis.replaceChildren();
       axis.hidden = rows[0]?.elapsed == null;
       if (!axis.hidden) {
         const ticks = node('div', 'floor-ticks');
-        for (let tick = 0; tick <= maximum; tick += interval) ticks.append(node('span', '', String(tick)));
-        axis.append(ticks, node('span', 'floor-axis-unit', 'Months'));
+        for (let tick = 0; tick <= maximum; tick += interval) {
+          ticks.append(node('span', '', useYears ? `${tick / 12} yr` : `${tick} mo`));
+        }
+        axis.append(ticks);
       }
       list.replaceChildren(...rows.map(row => renderRow(row, maximum)));
       note.textContent = mode === 'all'
-        ? 'Total time across recorded stays at both club locations, with gaps left out. A ≥ or “Partial data” label means some dates are missing.'
-        : 'Months since each game’s latest recorded arrival. Games that moved with the club in April 2026 may show their Bridge Street arrival.';
-      if (mode === 'all' && hasSnapshotHistory) {
-        note.textContent += ' This preview uses the saved Games catalog for missing Haines Street records.';
-      } else if (mode === 'all' && staging && !history) {
-        note.textContent += ' The saved Haines Street history could not be loaded.';
+        ? 'Some games keep coming back for another ball. We add up their recorded stays at both club locations and skip the time away. A ≥ or “Partial data” label means some dates are missing.'
+        : 'Fresh arrivals and familiar favorites. See how long each game has been on the floor this time around. Games that moved with us may show their April 2026 Bridge Street arrival.';
+      if (mode === 'all' && staging && !history) {
+        note.textContent += ' Some older stays may be missing from this view.';
       }
     }
     controls.addEventListener('change', render);
