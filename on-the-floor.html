@@ -51,11 +51,18 @@
           <h2 id="floor-heading">Today’s lineup</h2>
           <p id="floor-status" role="status">Loading lineup…</p>
         </div>
-        <fieldset id="floor-view" class="floor-view" hidden>
-          <legend>Compare time at the club</legend>
-          <label><input type="radio" name="floor-view" value="current" checked><span>Current stint</span></label>
-          <label><input type="radio" name="floor-view" value="all"><span>All time at the club</span></label>
-        </fieldset>
+        <div id="floor-controls" class="floor-controls" hidden>
+          <fieldset id="floor-view" class="floor-view">
+            <legend>Compare time at the club</legend>
+            <label><input type="radio" name="floor-view" value="current" checked><span>Current stint</span></label>
+            <label><input type="radio" name="floor-view" value="all"><span>All time</span></label>
+          </fieldset>
+          <fieldset id="floor-sort" class="floor-view">
+            <legend>Sort by time at the club</legend>
+            <label><input type="radio" name="floor-sort" value="newest" checked><span>Newest first</span></label>
+            <label><input type="radio" name="floor-sort" value="oldest"><span>Oldest first</span></label>
+          </fieldset>
+        </div>
       </div>
       <noscript><p class="floor-note">Enable JavaScript to view the lineup.</p></noscript>
       <p id="floor-note" class="floor-note" aria-live="polite"></p>
