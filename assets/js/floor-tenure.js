@@ -3,6 +3,8 @@
   const axis = document.getElementById('floor-axis');
   const list = document.getElementById('floor-list');
   const view = document.getElementById('floor-view');
+  const sort = document.getElementById('floor-sort');
+  const controls = document.getElementById('floor-controls');
   const note = document.getElementById('floor-note');
   const monthMs = 86400000 * 365.2425 / 12;
   const clubDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York', dateStyle: 'short' });
@@ -149,10 +151,15 @@
       });
     const hasSnapshotHistory = games.some(game => game.hasSnapshotHistory);
 
-    function render(mode) {
-      const rows = games.map(({ game, art, tenure }) => ({ game, art, ...tenure[mode] }))
-        .sort((a, b) => (b.elapsed ?? -1) - (a.elapsed ?? -1) || a.game.title.localeCompare(b.game.title));
-      const longest = (rows[0]?.elapsed ?? 0) / monthMs;
+    function render() {
+      const mode = view.querySelector('input:checked').value;
+      const direction = sort.querySelector('input:checked').value === 'oldest' ? -1 : 1;
+      const rows = games.map(({ game, art, tenure }) => ({ game, art, ...tenure[mode] }));
+      rows.sort((a, b) => {
+        const unknownOrder = Number(a.elapsed === null) - Number(b.elapsed === null);
+        return unknownOrder || direction * (a.elapsed - b.elapsed) || a.game.title.localeCompare(b.game.title);
+      });
+      const longest = rows.reduce((max, row) => Math.max(max, row.elapsed ?? 0), 0) / monthMs;
       const interval = longest > 48 ? 12 * Math.ceil(longest / 48) : longest > 12 ? 12 : 3;
       const maximum = Math.max(interval, Math.ceil(longest / interval) * interval);
       axis.replaceChildren();
@@ -172,9 +179,9 @@
         note.textContent += ' The saved Haines Street history could not be loaded.';
       }
     }
-    view.addEventListener('change', event => render(event.target.value));
-    render(view.querySelector('input:checked').value);
-    view.hidden = games.length === 0;
+    controls.addEventListener('change', render);
+    render();
+    controls.hidden = games.length === 0;
     const count = games.length === 1 ? '1 game' : `${games.length} games`;
     const date = snapshotDate ? ` · Snapshot from ${labelDate.format(new Date(snapshotDate))}` : '';
     status.textContent = (games.length ? count : 'No games listed on the floor') + date;

@@ -50,7 +50,8 @@
 .floor-note { margin: 0 var(--chart-inset) .8rem; max-width: 68ch; }
 .floor-note:empty { display: none; }
 .floor-view { display: flex; align-items: stretch; gap: .18rem; min-width: 0; margin: 0; padding: .2rem; border: 1px solid var(--floor-rule); border-radius: .55rem; background: var(--floor-track); }
-.floor-view[hidden] { display: none; }
+.floor-controls { display: flex; flex-wrap: wrap; gap: .45rem; }
+.floor-controls[hidden] { display: none; }
 .floor-view legend, .floor-view input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .floor-view label { display: flex; cursor: pointer; }
 .floor-view span { display: grid; place-items: center; min-height: 2.25rem; padding: .15rem .65rem; border-radius: .35rem; color: var(--club-muted); text-align: center; font-size: .78rem; font-weight: 750; }
@@ -83,6 +84,7 @@
   .clubhouse .floor-main { width: calc(100% - 1.25rem); }
   .floor-hero { min-height: 11rem; background-image: linear-gradient(90deg, #122531 5%, #122531de 56%, #12253178 100%), url("../images/home-club-pinball.webp"); }
   .floor-heading { align-items: start; }
+  .floor-controls { width: 100%; }
   .floor-view { width: 100%; box-sizing: border-box; }
   .floor-view label { flex: 1; }
   .floor-view span { width: 100%; }
