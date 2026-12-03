@@ -31,6 +31,12 @@
   margin: 0;
   font-size: 1.1rem;
 }
+.pingolf-game {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  overflow-wrap: anywhere;
+}
 .pingolf-target {
   display: flex;
   flex-wrap: wrap;
@@ -103,6 +109,7 @@
   display: none;
 }
 @media print {
+  .pingolf-card-table .game-backglass-thumbnail { display: none; }
   body:has(#pingolf-course:not([hidden]) #pingolf-card:not([hidden])) {
     background: white;
     color: black;

@@ -201,9 +201,11 @@
     }
   }
 
-  function addRow(game, index) {
+  function addRow(game, index, live) {
     const item = profileText('li', '', 'pingolf-row');
-    const name = profileText('h2', game.title);
+    const name = profileText('h2', game.title, 'pingolf-game');
+    const thumbnail = window.SNHGameImages?.createBackglassThumbnail(game, live);
+    if (thumbnail) name.prepend(thumbnail);
     const body = document.createElement('div');
     const display = document.createElement('div');
     const editor = profileText('div', '', 'pingolf-editor');
@@ -211,7 +213,7 @@
     editor.hidden = true;
     const feedback = profileText('small', '');
     feedback.setAttribute('role', 'status');
-    const row = { game, item, display, editor, feedback, targets: [], state: 'loading' };
+    const row = { game, live, item, display, editor, feedback, targets: [], state: 'loading' };
     row.edit = button('Add target', () => { if (canEdit) void openEditor(row); });
     row.edit.hidden = !canEdit || !gameHasCatalogUuid(game);
     row.edit.setAttribute('aria-controls', editor.id);
@@ -296,8 +298,12 @@
       const targets = orderedTargets(row);
       const target = targets.find(entry => entry.id === selectedId) || targets[0];
       const tr = document.createElement('tr');
-      const machine = profileText('th', row.game.title);
+      const machine = document.createElement('th');
       machine.scope = 'row';
+      const identity = profileText('span', row.game.title, 'pingolf-game');
+      const thumbnail = window.SNHGameImages?.createBackglassThumbnail(row.game, row.live);
+      if (thumbnail) identity.prepend(thumbnail);
+      machine.append(identity);
       const targetCell = document.createElement('td');
       const targetLabel = target ? profileText('span', targetText(target)) : profileText('span', '________________');
       targetCell.append(targetLabel);
@@ -385,7 +391,7 @@
       const today = todayIsoDate();
       const lineup = data.games.filter(game => !isSoftDeletedGame(game) && isGameActiveOnDate(game, today));
       lineup.sort((a, b) => a.title.localeCompare(b.title));
-      rows.push(...lineup.map(addRow));
+      rows.push(...lineup.map((game, index) => addRow(game, index, data.source === 'supabase')));
       updateFilters();
       let next = 0;
       await Promise.all(Array.from({ length: 5 }, async () => {
