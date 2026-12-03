@@ -20,6 +20,44 @@ test('compact stints preserve dates, current first, unknowns and returning machi
  assert.equal(ctx.formatLocationStints(null),'');
  assert.equal(ctx.shortClubLocation('Other venue'),'Other venue');
 });
+
+test('Flight 2000 shows saved Haines history alongside the live Bridge stint on staging', async () => {
+ const snapshot = JSON.parse(readFileSync(new URL('../data/games.json', import.meta.url), 'utf8'));
+ const saved = snapshot.games.find(game => game.slug === 'flight-2000');
+ const bridge = saved.locationStints.find(stint => !stint.leftClubDate);
+ const live = { ...saved, id: '6c76d069-3d02-443f-8c33-3f0da3946609', locationStints: [bridge] };
+ let liveGame = live;
+ let staging = true;
+ let snapshotAvailable = true;
+ const query = {
+  select: () => query,
+  order: () => query,
+  range: async () => ({ data: [{ game: liveGame }], count: 1 }),
+ };
+ const window = {
+  SNH_CONFIG: { gamesCatalogSource: 'db' },
+  snhSupabase: { from: () => query },
+  document: { querySelector: () => staging },
+  fetch: async () => ({ ok: snapshotAvailable, json: async () => snapshot }),
+ };
+ vm.runInNewContext(readFileSync(new URL('../assets/js/public-data.js', import.meta.url), 'utf8'), { window });
+
+ const result = await window.SNHPublicData.loadGames();
+ assert.equal(result.source, 'supabase');
+ assert.equal(result.data[0].id, live.id);
+ assert.equal(ctx.formatLocationStints(result.data[0].locationStints, true),
+  'Bridge St · Apr 2026 – Present\nHaines St · Jan 2023 – Feb 2025');
+ assert.equal(live.locationStints.length, 1);
+
+ liveGame = { ...live, locationStints: saved.locationStints };
+ assert.equal((await window.SNHPublicData.loadGames()).data[0], liveGame);
+ liveGame = live;
+ snapshotAvailable = false;
+ assert.equal((await window.SNHPublicData.loadGames()).data[0], live);
+ snapshotAvailable = true;
+ staging = false;
+ assert.equal((await window.SNHPublicData.loadGames()).data[0], live);
+});
 test('era uses one OPDB display field; snapshot covers matched collection',()=>{
  for(const [display,label] of [['reels','EM'],['lights','EM'],['alphanumeric','Solid State'],['dmd','Modern'],['lcd','Modern'],['LCD','Modern'],['unknown',''],[null,'']])
   assert.equal(ctx.gameEraLabel({display,type:'anything',releaseDate:'2025-01-01'}),label);
