@@ -108,13 +108,43 @@
     }
   }
 
-  function loadGames() {
+  function validStintDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(value);
+    return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+  }
+
+  function withStagingHainesHistory(game, savedGame) {
+    const live = Array.isArray(game.locationStints) ? game.locationStints : [];
+    // Keep staging's Haines history when it already has a record for this game.
+    if (live.some(stint => /\bhaines\b/i.test(stint?.address || ''))) return game;
+    const bridge = live.find(stint => /\bbridge\b/i.test(stint?.address || '') &&
+      !stint.leftClubDate && stint.pinballMapMachineId);
+    if (!bridge || !validStintDate(bridge.joinedClubDate) || !Array.isArray(savedGame?.locationStints)) return game;
+    const previous = savedGame.locationStints.filter(stint =>
+      /\bhaines\b/i.test(stint?.address || '') && !stint.dateUnknown &&
+      stint.pinballMapMachineId === bridge.pinballMapMachineId &&
+      stint.pinballMapLocationId === bridge.pinballMapLocationId &&
+      validStintDate(stint.joinedClubDate) && validStintDate(stint.leftClubDate) &&
+      stint.joinedClubDate <= stint.leftClubDate && stint.leftClubDate <= bridge.joinedClubDate);
+    return previous.length ? { ...game, locationStints: [...live, ...previous] } : game;
+  }
+
+  async function loadGames() {
     const client = root.snhSupabase;
-    return load('games', {
+    const result = await load('games', {
       preferLive: !!(root.SNH_CONFIG && root.SNH_CONFIG.gamesCatalogSource === 'db'),
       live: client && (() => readPages(() => client.from('games_catalog_v1').select('game', { count: 'exact' }).order('slug'))
         .then((rows) => rows.map((row) => row.game))),
     });
+    if (result.source !== 'supabase' || !result.data.length ||
+        !root.document?.querySelector('.site-environment-banner')) return result;
+
+    // Staging has separate catalog IDs and can lack the old location records.
+    const history = await load('games', { preferLive: false }).catch(() => null);
+    if (!history) return result;
+    const savedBySlug = new Map(history.data.filter(game => game.slug).map(game => [game.slug, game]));
+    return { ...result, data: result.data.map(game => withStagingHainesHistory(game, savedBySlug.get(game.slug))) };
   }
 
   function loadEvents() {
