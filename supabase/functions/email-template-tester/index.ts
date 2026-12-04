@@ -323,9 +323,11 @@ Deno.serve(async (req: Request) => {
     if (roles.error || !roles.data?.length) return json({ error: "Club administrator access required" }, 403);
     const body = await req.json();
     const action = body && typeof body.action === "string" ? body.action : "";
+    const testEmail = (Deno.env.get("NOTIFICATION_TEST_EMAIL") || "").trim();
     if (action === "configuration") {
       return json({
-        configured: Boolean(Deno.env.get("NOTIFICATION_TEST_EMAIL") && Deno.env.get("RESEND_API_KEY") && Deno.env.get("NOTIFICATION_FROM")),
+        configured: Boolean(testEmail && Deno.env.get("RESEND_API_KEY") && Deno.env.get("NOTIFICATION_FROM")?.trim()),
+        test_email: testEmail || null,
         ai_sample_configured: Boolean(Deno.env.get("OPENAI_PLATFORM_KEY")),
         templates: Object.values(TEMPLATE_TESTS).map((item) => ({
           alias: item.alias, name: item.name, description: item.description,
@@ -344,7 +346,6 @@ Deno.serve(async (req: Request) => {
       const alias = typeof body.alias === "string" ? body.alias : "";
       const definition = TEMPLATE_TESTS[alias];
       if (!definition) return json({ error: "Choose a supported email template." }, 400);
-      const testEmail = (Deno.env.get("NOTIFICATION_TEST_EMAIL") || "").trim();
       const resendKey = Deno.env.get("RESEND_API_KEY") || "";
       const from = (Deno.env.get("NOTIFICATION_FROM") || "").trim();
       if (!testEmail || !resendKey || !from) return json({ error: "Template testing is unavailable until the test inbox, sender, and Resend key are configured." }, 409);

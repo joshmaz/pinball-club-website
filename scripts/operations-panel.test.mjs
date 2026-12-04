@@ -38,7 +38,7 @@ test('Messaging defaults to Outbound and loads each peer view independently',asy
   {alias:'welcome',name:'Welcome',description:'A welcome email.',trigger:'First sign-in.',audience:'New accounts.',
    fields:[{key:'NAME',label:'Name',sample:'Mina'}]},
  ];
- const f=fixture(null,[],null,'preview',[],{search:'?section=messaging',config:{configured:true,ai_sample_configured:true,templates}});
+ const f=fixture(null,[],null,'preview',[],{search:'?section=messaging',config:{configured:true,test_email:'test@example.com',ai_sample_configured:true,templates}});
  f.panel.init(['club_admin']);await f.panel.load();
  const content=f.nodes.get('operations-content');
  const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
@@ -62,6 +62,7 @@ test('Messaging defaults to Outbound and loads each peer view independently',asy
  assert.equal(queueCalls(),1);
  assert.deepEqual(headings(),['Email templates','Email template tester']);
  assert.match(text(content),/Welcome.*First sign-in.*New accounts/);
+ assert.match(text(content),/Check test@example\.com for the test email/);
  const select=content.querySelectorAll('select')[0];
  assert.deepEqual(select.children.map(option=>option.value),templates.map(template=>template.alias));
  const samples=content.querySelectorAll('fieldset')[0];

@@ -62,6 +62,7 @@ test('Template inventory documents the dispatcher templates and requires adminis
  assert.equal(response.status,200);
  const body=await response.json();
  assert.equal(body.configured,false);
+ assert.equal(body.test_email,null);
  const dispatcherAliases=new Set(sources['notification-dispatch'].match(/snhpc-[a-z-]+-v\d+/g));
  assert.deepEqual(new Set(body.templates.map(template=>template.alias)),dispatcherAliases);
  for(const template of body.templates) {
@@ -70,9 +71,12 @@ test('Template inventory documents the dispatcher templates and requires adminis
 });
 test('Template tests validate sample data and send only to the staging test inbox',async t=>{
  const f=setup(t,'email-template-tester',{env:{
-  SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co',NOTIFICATION_TEST_EMAIL:'test@example.com',
+  SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co',NOTIFICATION_TEST_EMAIL:' test@example.com ',
   RESEND_API_KEY:'private-key',NOTIFICATION_FROM:'Club <sender@example.com>',
  }});
+ const config=await (await f.request({action:'configuration'})).json();
+ assert.equal(config.configured,true);
+ assert.equal(config.test_email,'test@example.com');
  const alias='snhpc-member-signup-alert-v1';
  const variables={NEW_USER_NAME:'Mina',NEW_USER_EMAIL:'mina@invalid.test'};
  assert.equal((await f.request({action:'send_test',alias,variables})).status,400);
@@ -81,7 +85,7 @@ test('Template tests validate sample data and send only to the staging test inbo
  assert.equal((await f.request({action:'send_test',alias,variables})).status,200);
  const send=f.calls.find(c=>c.url.hostname==='api.resend.com');
  const email=JSON.parse(send.init.body);
- assert.deepEqual(email.to,['test@example.com']);
+ assert.deepEqual(email.to,[config.test_email]);
  assert.equal(email.template.id,alias);
  assert.match(email.template.variables.SUBJECT_PREFIX,/STAGING TEMPLATE TEST/);
  const audit=f.calls.find(c=>c.url.pathname.endsWith('/snh_operations_template_test_request'));
