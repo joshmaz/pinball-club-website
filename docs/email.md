@@ -249,7 +249,11 @@ Auth email templates are edited in Supabase Dashboard → Authentication → Ema
 
 Resend receives mail for the club's custom domain. The former Cloudflare Email Routing forward from support to the operator inbox was temporary and has been removed.
 
-Club Administrators can use **Operations → Messaging → Inbound** to review mail for Info, Support, Webmaster and other addresses handled by Resend. The webhook stores metadata, the scheduled worker classifies messages, and Preview fetches the plain-text body from Resend on demand. Provider retention limits preview availability. Marking mail reviewed records the reviewer and time in Supabase. The view displays the Needs attention count.
+Members with the **Inbox** role and Club Administrators can use **Club Inbox** in the signed-in navigation to review mail for Info, Support, Webmaster and other addresses handled by Resend. Club Administrators grant the Inbox role through Member Management and manage recipient assignments under **Club Inbox → Alert settings**. Each of Info, Support and Webmaster starts with **None**. Assign an eligible verified Inbox member or Club Administrator to receive alerts for that address. Inbox members can see the current assignments.
+
+For new human messages and replies, classification queues an alert that uses the Resend template `snhpc-club-inbox-alert-v1`. It names the assigned mailbox or mailboxes and links to Club Inbox. Older queued alerts retain their plain-text message. Club Inbox links to Info, Support and Webmaster in Resend, where authorized staff can respond. The alert omits the incoming subject, sender and message body. A person covering more than one address gets one alert for the same message. Before sending, the dispatcher checks that the message still needs review and the same recipient remains eligible and assigned. Alerts use the existing dispatcher delivery mode. The staging synthetic sample targets Support so you can exercise this flow using staging `queue_test`. Outbound queue details stay in Club Administrator Operations.
+
+The original **Operations → Messaging → Inbound** view also links to Club Inbox. The webhook stores metadata, the scheduled worker classifies messages, and Preview fetches the plain-text body from Resend on demand. Provider retention limits preview availability. Marking mail reviewed records the reviewer and time in Supabase. The view displays the Needs attention count.
 
 ### Provisioning and verification
 

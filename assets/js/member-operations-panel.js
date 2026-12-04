@@ -1,4 +1,11 @@
 (function () {
+  var systemLog = null, systemLogSource = '', systemLogExpanded = false;
+  var systemSourceNames = {
+    cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
+    membership_snapshot: 'Membership snapshots', notification_dispatch: 'Notification dispatch',
+    opdb_reference_sync: 'OPDB reference archive', pinballmap_ingest: 'Pinball Map ingest',
+    pintips_import: 'PinTips import', publishing_discord: 'Discord publishing'
+  };
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
@@ -34,7 +41,7 @@
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); }
     else if (current === 'messaging' && messagingView === 'inbound') await loadInbound(false);
     else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await loadMessages(false); }
-    else if (!snapshot) await load();
+    else if (!snapshot || (current === 'overview' && !systemLog)) await load();
     else render();
   }
   async function cleanup() {
@@ -283,11 +290,18 @@
         var fieldWrap = el('div', null, fieldsWrap);
         fieldWrap.className = 'operations-email-template-field';
         var label = el('label', field.label, fieldWrap);
-        var input = el('input', null, fieldWrap);
+        var mailboxField = template.alias === 'snhpc-club-inbox-alert-v1' && field.key === 'MAILBOX_NAMES';
+        var input = el(mailboxField ? 'select' : 'input', null, fieldWrap);
         input.id = 'operations-email-template-field-' + index;
         label.htmlFor = input.id;
-        input.type = 'text'; input.maxLength = 100; input.value = values[field.key] || field.sample || '';
-        input.setAttribute('maxlength', '100');
+        if (mailboxField) {
+          var mailboxes = ['Info', 'Support', 'Webmaster'];
+          mailboxes.forEach(function (mailbox) { el('option', mailbox, input).value = mailbox; });
+          input.value = mailboxes.includes(values[field.key]) ? values[field.key] : 'Support';
+        } else {
+          input.type = 'text'; input.maxLength = 100; input.value = values[field.key] || field.sample || '';
+          input.setAttribute('maxlength', '100');
+        }
         input.setAttribute('aria-label', field.label);
         fieldInputs[field.key] = input;
       });
@@ -298,6 +312,7 @@
     templateSelect.addEventListener('change', function () {
       selected = templates.find(function (template) { return template.alias === templateSelect.value; }) || templates[0];
       showValues(selected, {});
+      generateButton.disabled = busy || generateButton.unavailable();
     });
     el('p', config.ai_sample_configured
       ? 'AI-generated samples are fictional and charged to the club’s monthly AI budget. Email examples are restricted to example.com.'
@@ -314,8 +329,10 @@
       } catch (error) { status.textContent = error.message; }
       finally { busy = false; setBusy(); }
     });
-    if (!config.ai_sample_configured) generateButton.unavailable = function () { return true; };
-    generateButton.disabled = busy || Boolean(generateButton.unavailable());
+    generateButton.unavailable = function () {
+      return !config.ai_sample_configured || selected.alias === 'snhpc-club-inbox-alert-v1';
+    };
+    generateButton.disabled = busy || generateButton.unavailable();
     button('Send template test', card, function () {
       var variables = {};
       Object.keys(fieldInputs).forEach(function (key) { variables[key] = fieldInputs[key].value; });
@@ -323,6 +340,71 @@
       mutate(function () {
         return templateEdge('send_test', { alias: alias, variables: variables, aiSampleUsed: usedAi });
       }, 'Send this rendered template only to the configured test inbox? It will be labeled as a template test and no member will be contacted.');
+    });
+  }
+
+  function systemSourceName(job) {
+    return Object.hasOwn(systemSourceNames, job) ? systemSourceNames[job] : job.replace(/_/g, ' ');
+  }
+
+  async function loadSystemLog(source) {
+    try {
+      var rows = await rpc('snh_operations_system_log', source ? { p_source: source } : {});
+      return Array.isArray(rows) ? rows : null;
+    } catch { return null; }
+  }
+
+  function renderSystemActivity(parent) {
+    var recent = el('details', null, parent);
+    recent.open = systemLogExpanded;
+    recent.addEventListener('toggle', function () { systemLogExpanded = recent.open; });
+    el('summary', 'Recent system activity', recent);
+
+    var label = el('label', 'Source ', recent);
+    var source = el('select', null, label);
+    el('option', 'All sources', source).value = '';
+    var jobs = [...new Set(snapshot.jobs.map(function (run) { return run.job; }))];
+    if (systemLogSource && !jobs.includes(systemLogSource)) jobs.push(systemLogSource);
+    jobs.sort(function (a, b) { return systemSourceName(a).localeCompare(systemSourceName(b)); });
+    jobs.forEach(function (job) { el('option', systemSourceName(job), source).value = job; });
+    source.value = systemLogSource;
+
+    var results = el('div', null, recent);
+    results.setAttribute('aria-live', 'polite');
+    function show(runs) {
+      results.replaceChildren();
+      if (!runs) {
+        el('p', 'System activity unavailable.', results);
+      } else if (!runs.length) {
+        el('p', 'No runs recorded in the last 30 days.', results);
+      } else {
+        var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], results);
+        runs.forEach(function (run) {
+          var row = el('tr', null, activity);
+          el('td', date(run.started_at), row);
+          var job = el('td', systemSourceName(run.job), row);
+          el('small', run.id, el('div', null, job));
+          el('td', run.severity, row);
+          var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
+          if (run.change_count === 0) result += ' · No changes';
+          else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
+          el('td', result, row);
+        });
+      }
+    }
+    show(systemLog);
+    var request = 0;
+    source.addEventListener('change', async function () {
+      var selected = source.value, requested = ++request;
+      systemLogSource = selected;
+      systemLog = null;
+      results.replaceChildren();
+      el('p', 'Loading system activity…', results);
+      var runs = await loadSystemLog(selected);
+      if (requested === request && systemLogSource === selected) {
+        systemLog = runs;
+        show(runs);
+      }
     });
   }
 
@@ -448,6 +530,10 @@
       el('p', snapshot.cache.total + ' resources | ' + snapshot.cache.expired + ' expired | ' + snapshot.cache.cleanup_eligible + ' eligible for cleanup', cacheCard);
       el('p', snapshot.integrations.filter(function (r) { return r.resource_type !== 'connection_test' && r.last_error_at && (!r.last_success_at || r.last_error_at >= r.last_success_at); }).length + ' resources with an unresolved request error', cacheCard);
       button('View cache', cacheCard, function () { selectSection('cache'); });
+      var activityCard = el('section', null, cards);
+      activityCard.className = 'operations-system-activity';
+      renderSystemActivity(activityCard);
+
       el('p', 'Health reflects the latest recorded requests, not continuous monitoring.', content);
     }
     if (current === 'ai-usage') {
@@ -660,9 +746,12 @@
   }
   function renderInbound() {
     el('h4', 'Inbound email', content);
+    var inboxLink = el('a', 'Open Club Inbox', el('p', null, content));
+    inboxLink.href = '?panel=inbox';
     if (canSendInboundSample) {
       var controls = el('div', null, content);
-      var label = el('label', 'Sample email ', controls);
+      controls.className = 'operations-inbound-sample';
+      var label = el('label', 'Sample email', controls);
       var sample = el('select', null, label);
       Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
         .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });
@@ -757,6 +846,11 @@
   async function refresh() {
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); return; }
     snapshot = await rpc('snh_operations_snapshot');
+    if (current === 'overview') {
+      var source = systemLogSource;
+      var runs = await loadSystemLog(source);
+      if (source === systemLogSource) systemLog = runs;
+    }
     try { aiUsage = await rpc('snh_ai_usage_snapshot'); } catch { aiUsage = null; }
     try {var deliveries=await rpc('snh_publishing_discord_status');publishingDeliveries=Array.isArray(deliveries)?deliveries:null;} catch {publishingDeliveries=null;}
     try { pinballmap = await rpc('snh_operations_pinballmap'); pinballmapError=''; }

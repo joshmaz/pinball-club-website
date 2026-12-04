@@ -14,6 +14,7 @@
 .member-role-badge--admin { background: var(--role-gold-bg); border-color: var(--role-gold-line); }
 .member-role-badge--website { background: var(--club-surface); border: 2px solid var(--role-gold-line); font-weight: 400; }
 .member-role-badge svg { width: 1rem; height: 1rem; flex: 0 0 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.member-role-badge .member-role-envelope { color: var(--club-teal); }
 .member-role-access { padding-left: 1.2rem; margin: .5rem 0; font-size: .88rem; line-height: 1.6; }
 .member-role-derived { color: var(--club-muted); font-size: .83rem; line-height: 1.6; }
 .member-role-load-error { color: var(--club-danger); }
@@ -124,6 +125,7 @@
 #operations-sections [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
 .operations-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 .operations-cards section, .operations-provider { border: 1px solid var(--club-line); border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
+.operations-system-activity { grid-column: 1 / -1; min-width: 0; }
 .operations-table-wrap { overflow-x: auto; margin: 1rem 0; }
 .operations-table-wrap table { width: 100%; border-collapse: collapse; }
 .operations-table-wrap th, .operations-table-wrap td { text-align: left; vertical-align: top; padding: .75rem; border-bottom: 1px solid var(--club-line); }
@@ -134,8 +136,16 @@
 .operations-provider dd { margin: 0; overflow-wrap: anywhere; }
 #operations-content button:disabled { opacity: .6; cursor: wait; }
 
-#member-panel-operations :is(button, .btn) { min-height: 44px; padding: .6rem .8rem; border: 1px solid var(--club-control-line); border-radius: var(--club-radius); background: var(--club-surface); color: var(--club-ink); font: inherit; font-size: .85rem; cursor: pointer; }
-#member-panel-operations :is(button, a):focus-visible { outline: 3px solid var(--club-teal); outline-offset: 3px; }
+#member-panel-operations :is(button, .btn, .operations-inbound-sample select, .operations-email-template-field select) { min-height: 44px; padding: .6rem .8rem; border: 1px solid var(--club-control-line); border-radius: var(--club-radius); background: var(--club-surface); color: var(--club-ink); font: inherit; font-size: .85rem; cursor: pointer; }
+#member-panel-operations :is(button, a, .operations-inbound-sample select, .operations-email-template-field select):focus-visible { outline: 3px solid var(--club-teal); outline-offset: 3px; }
+.operations-inbound-sample, .operations-inbound-sample label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  font-size: .85rem;
+}
+.operations-inbound-sample select { box-sizing: border-box; max-width: 100%; }
 #operations-sections [aria-pressed="true"] { background: var(--club-soft); color: var(--club-teal); }
 
 /* Shared assigned-role icons; management rows retain their full labels. */
@@ -631,21 +641,165 @@
   cursor: pointer;
 }
 .club-account #club-documents-folder-form { margin-block: .35rem 0; }
-.club-account :is(.executive-inboxes, #club-documents-list, #board-staff-roster ul) {
+.club-account :is(#club-documents-list, #board-staff-roster ul) {
   margin: .5rem 0 0;
   padding: 0;
   list-style: none;
-}
-.club-account .executive-inboxes li { padding-block: .5rem; }
-.club-account .executive-inboxes li + li { border-top: 1px solid var(--club-line); }
-.club-account .executive-inboxes a { font-weight: 650; }
-.club-account .executive-inboxes li > span {
-  display: block;
-  color: var(--club-muted);
-  font-size: .9rem;
 }
 .club-account :is(#club-documents-list, #board-staff-roster ul) li {
   padding-block: .35rem;
   overflow-wrap: anywhere;
 }
 .club-account #board-staff-roster h4 { margin: .85rem 0 .2rem; }
+
+.club-inbox-heading {
+  border-bottom: 1px solid var(--club-line);
+  margin-bottom: 1.25rem;
+  padding-bottom: .85rem;
+}
+.club-inbox-heading h2 { margin: 0 0 .25rem; }
+.club-inbox-heading p { margin: 0; color: var(--club-muted); }
+.club-inbox-mailboxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .85rem;
+  margin-top: .55rem;
+  font-size: .875rem;
+}
+.club-inbox-mailboxes p { margin: 0; color: var(--club-muted); }
+.club-inbox-mailboxes ul, .club-inbox-preview .club-inbox-mailbox-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.club-inbox-mailboxes a, .club-inbox-preview .club-inbox-mailbox-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .25rem;
+  font-weight: 700;
+}
+.club-inbox-toolbar, .club-inbox-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.club-inbox-toolbar { justify-content: space-between; gap: .75rem; }
+#member-panel-inbox button.btn, .club-inbox-preview button.btn {
+  min-height: 44px;
+  padding: .55rem .75rem;
+  border: 1px solid var(--club-control-line);
+  border-radius: var(--club-radius);
+  background: var(--club-surface);
+  color: var(--club-ink);
+  font: inherit;
+  font-size: .875rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+#member-panel-inbox button.btn:hover, .club-inbox-preview button.btn:hover {
+  border-color: var(--club-teal);
+}
+#member-panel-inbox :is(button, select, summary):focus-visible,
+.club-inbox-preview button:focus-visible {
+  outline: 2px solid var(--club-teal);
+  outline-offset: 2px;
+}
+#member-panel-inbox button:disabled { opacity: .6; cursor: wait; }
+
+.club-inbox-count {
+  padding: .45rem .75rem;
+  border-radius: var(--club-radius);
+  background: var(--club-soft);
+  color: var(--club-teal);
+}
+#member-panel-inbox .club-inbox-controls [aria-pressed="true"] {
+  border-color: var(--club-teal);
+  color: var(--club-teal);
+  background: var(--club-soft);
+}
+.club-inbox-status { margin: .5rem 0; color: var(--club-muted); }
+.club-inbox-status:empty { margin: 0; }
+.club-inbox-list {
+  list-style: none;
+  padding: 0;
+  border: 1px solid var(--club-line);
+  border-radius: var(--club-radius);
+  background: var(--club-surface);
+  margin: .85rem 0;
+}
+.club-inbox-list:empty { display: none; }
+.club-inbox-mail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .6rem 1rem;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+.club-inbox-mail + .club-inbox-mail { border-top: 1px solid var(--club-line); }
+.club-inbox-mail p { margin: .25rem 0 0; }
+.club-inbox-mail .club-inbox-subject { margin-top: 0; font-weight: 700; }
+.club-inbox-recipient, .club-inbox-mail-details { color: var(--club-muted); font-size: .875rem; }
+.club-inbox-mail-details { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; }
+.club-inbox-label { font-size: .8rem; }
+.club-inbox-empty { padding: 2rem 1rem; text-align: center; color: var(--club-muted); }
+.club-inbox-settings {
+  margin-top: 1.35rem;
+  border-top: 1px solid var(--club-line);
+  padding-top: 1rem;
+}
+.club-inbox-settings summary { cursor: pointer; font-weight: 700; }
+.club-inbox-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: .5rem 1rem;
+  align-items: center;
+  max-width: 48rem;
+  padding: .7rem 0;
+  border-bottom: 1px solid var(--club-line);
+}
+.club-inbox-route p { margin: 0; }
+.club-inbox-route small { display: block; color: var(--club-muted); overflow-wrap: anywhere; }
+.club-inbox-route select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .5rem;
+  border: 1px solid var(--club-control-line);
+  border-radius: var(--club-radius);
+  color: var(--club-ink);
+  background: var(--club-surface);
+  font: inherit;
+}
+.club-inbox-preview {
+  box-sizing: border-box;
+  width: min(42rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 1.75rem);
+  border: 1px solid var(--club-line);
+  border-radius: var(--club-radius);
+  color: var(--club-ink);
+  background: var(--club-surface);
+  overflow-wrap: anywhere;
+}
+.club-inbox-preview::backdrop { background: rgba(15, 29, 38, .55); }
+.club-inbox-preview pre {
+  max-height: 45dvh;
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--club-line);
+  border-radius: var(--club-radius);
+  white-space: pre-wrap;
+  font: inherit;
+}
+@media (max-width: 650px) {
+  .club-inbox-controls { width: 100%; }
+  .club-inbox-mail, .club-inbox-route { grid-template-columns: minmax(0, 1fr); }
+  .club-inbox-mail-details { justify-content: flex-start; }
+}

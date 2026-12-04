@@ -24,11 +24,36 @@ Deno.serve(async req => {
     const db = createClient(url, serviceKey(), { auth: { persistSession: false } });
     const { data: auth, error } = await db.auth.getUser(bearer.slice(7));
     if (error || !auth.user) return json({ error: "Invalid session" }, 401);
-    const roles = await db.from("members").select("id,member_roles!inner(role_slug)")
-      .eq("user_id", auth.user.id).eq("member_roles.role_slug", "club_admin").limit(1);
-    if (roles.error || !roles.data?.length) return json({ error: "Club administrator access required" }, 403);
     const body = await req.json();
     const { action } = body;
+    const roles = await db.from("members").select("member_roles!inner(role_slug)")
+      .eq("user_id", auth.user.id).in("member_roles.role_slug", ["club_admin", "inbox_member"])
+      .maybeSingle();
+    const assigned = roles.data?.member_roles ?? [];
+    const clubAdmin = assigned.some(role => role.role_slug === "club_admin");
+    const inboxAction = ["inbound_list", "inbound_preview", "inbound_review", "inbound_alert_settings"].includes(action);
+    const inboxMember = assigned.some(role => role.role_slug === "inbox_member");
+    if (roles.error || (!clubAdmin && !(inboxAction && inboxMember))) {
+      return json({ error: "Access denied" }, 403);
+    }
+    if (action === "inbound_alert_settings") {
+      const settings = await db.rpc("snh_inbox_alert_settings", { p_editable: clubAdmin });
+      if (settings.error) return json({ error: "Alert settings could not load." }, 503);
+      return json(settings.data);
+    }
+    if (action === "inbound_set_alert_recipient") {
+      const memberId = body.member_id;
+      if (typeof body.address !== "string" || (memberId !== null &&
+        (typeof memberId !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(memberId)))) {
+        return json({ error: "Choose a mailbox and an eligible member." }, 400);
+      }
+      const result = await db.rpc("snh_set_inbox_alert_recipient", {
+        p_address: body.address, p_member_id: memberId,
+      });
+      if (result.error) return json({ error: "Alert settings could not be saved." }, 503);
+      if (!result.data) return json({ error: "That mailbox or member is no longer eligible." }, 409);
+      return json({ ok: true });
+    }
     const token = (Deno.env.get("MATCHPLAY_API_TOKEN") || "").trim();
     const staging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
     if (action === "inbound_send_sample") {
@@ -53,7 +78,7 @@ Deno.serve(async req => {
           .is("reviewed_at", null).in("classification", attention),
       ]);
       if (page.error || count.error) return json({ error: "Inbound mail could not load." }, 503);
-      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canSendSample: staging });
+      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canSendSample: staging && clubAdmin });
     }
     if (action === "inbound_preview" || action === "inbound_review") {
       if (!Number.isSafeInteger(body.id) || body.id < 1) return json({ error: "Invalid message ID." }, 400);

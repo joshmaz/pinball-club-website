@@ -1,6 +1,6 @@
 (function () {
   var PANEL_IDS = Object.freeze([
-    "profile", "membership", "club-issues", "executive", "member-admin", "operations", "audit-log", "publishing", "events", "photos", "games"
+    "profile", "membership", "club-issues", "executive", "member-admin", "inbox", "operations", "audit-log", "publishing", "events", "photos", "games"
   ]);
   var OPERATIONS_SECTIONS = ["overview", "integrations", "cache", "messaging", "jobs", "audit"];
   function operationsSection(value) { return OPERATIONS_SECTIONS.indexOf(value) !== -1 ? value : "overview"; }
@@ -48,7 +48,7 @@
     var legacyAudit = panel === "audit-log" || (panel === "operations" && (params.get("panel") === "audit-log" || loc.hash === "#audit-log"));
     if (panel === "audit-log") panel = "operations";
     if (panel === "operations") params.set("section", legacyAudit ? "audit" : operationsSection(options.section || params.get("section")));
-    else { params.delete("section"); params.delete("messageStatus"); }
+    else { params.delete("section"); params.delete("messageStatus"); params.delete("mail"); }
     if (panel === "membership") params.delete("panel");
     else params.set("panel", panel);
 

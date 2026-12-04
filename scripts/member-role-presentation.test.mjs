@@ -43,6 +43,7 @@ test('assignment badges retain actual assignments, never expand inheritance or d
     [['photos_admin'], ['Photos Admin'], ['admin']],
     [['publishing_editor'], ['Publishing Editor'], ['editor']],
     [['publishing_admin'], ['Publishing Admin'], ['admin']],
+    [['inbox_member'], ['Inbox'], ['volunteer']],
     [['club_admin'], ['Website Administrator'], ['website']],
     [['events_editor', 'games_admin'], ['Events Editor', 'Games Admin'], ['editor', 'admin']],
     [['games_admin', 'games_editor'], ['Games Admin', 'Games Editor'], ['admin', 'editor']],

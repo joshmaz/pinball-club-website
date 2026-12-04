@@ -263,20 +263,6 @@ Deno.serve(async (req) => {
       } catch (syncError) {
         imageSyncWarning = "OPDB image refresh failed. Catalog changes were retained.";
         warning = [warning, imageSyncWarning].filter(Boolean).join(" ");
-        try {
-          const warningAudit = await supabase.from("audit_log").insert({
-            module: "games",
-            action: "error",
-            actor_user_id: manualActorUserId,
-            entity_type: "pinballmap_image_sync",
-            entity_id: String(locationId),
-            new_data: { warning: imageSyncWarning, opdb_ids: opdbIds },
-            metadata: { trigger: manualActorUserId ? "manual" : "scheduled" },
-          });
-          if (warningAudit.error) imageSyncWarning += ` (audit unavailable: ${warningAudit.error.message})`;
-        } catch (auditError) {
-          imageSyncWarning += ` (audit unavailable: ${auditError instanceof Error ? auditError.message : String(auditError)})`;
-        }
       }
     }
 
