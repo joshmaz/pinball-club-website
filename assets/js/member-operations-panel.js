@@ -368,10 +368,12 @@
       return sampleData.hidden || !config.ai_sample_configured || selected.alias === 'snhpc-club-inbox-alert-v1';
     };
     updateSelection();
+    var sendControls = el('div', null, card);
+    sendControls.className = 'operations-email-template-send';
     if (config.test_email) {
-      el('p', 'Check ' + config.test_email + ' for the test email.', card);
+      el('p', 'Check ' + config.test_email + ' for the test email.', sendControls);
     }
-    button('Send template test', card, function () {
+    button('Send template test', sendControls, function () {
       var variables = {};
       Object.keys(fieldInputs).forEach(function (key) { variables[key] = fieldInputs[key].value; });
       var alias = selected.alias, usedAi = generated;

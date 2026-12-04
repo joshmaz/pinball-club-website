@@ -130,7 +130,7 @@
 .operations-template-inventory h5 { margin-top: 0; }
 .operations-email-template-samples { min-width: 0; margin: 1rem 0; padding: 0 1rem 1rem; border: 1px solid var(--club-line); border-radius: .5rem; }
 .operations-email-template-samples[hidden], #member-panel-operations .operations-email-template-samples button[hidden] { display: none; }
-.operations-email-template-samples + button { margin-top: .5rem; }
+.operations-email-template-send { margin-top: 1rem; overflow-wrap: anywhere; }
 .operations-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 .operations-cards section, .operations-provider { border: 1px solid var(--club-line); border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
 .operations-system-activity { grid-column: 1 / -1; min-width: 0; }

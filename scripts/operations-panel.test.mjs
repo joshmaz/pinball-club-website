@@ -68,7 +68,9 @@ test('Messaging defaults to Outbound and loads each peer view independently',asy
  const samples=content.querySelectorAll('fieldset')[0];
  assert.equal(samples.hidden,true);
  assert.deepEqual(samples.querySelectorAll('button').map(button=>button.textContent),['Use example data','Generate fake data with AI']);
- assert.ok(content.querySelectorAll('section')[0].children.some(node=>node.textContent==='Send template test'));
+ const sendControls=content.querySelectorAll('section')[0].children.find(node=>node.className==='operations-email-template-send');
+ assert.ok(sendControls.children.some(node=>node.textContent==='Send template test'));
+ assert.match(text(sendControls),/Check test@example\.com/);
  f.buttons().find(b=>b.attrs['aria-label']==='Use Welcome in tester').listeners.click();
  assert.equal(select.value,'welcome');
  assert.equal(select.focused,true);
