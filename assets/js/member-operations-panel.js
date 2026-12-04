@@ -309,7 +309,10 @@
       option.value = template.alias;
     });
     var selected = templates[0];
-    var fieldsWrap = el('div', null, card);
+    var sampleData = el('fieldset', null, card);
+    sampleData.className = 'operations-email-template-samples';
+    el('legend', 'Sample data', sampleData);
+    var fieldsWrap = el('div', null, sampleData);
     fieldsWrap.className = 'operations-email-template-fields';
     var fieldInputs = {};
     var generated = false;
@@ -338,19 +341,19 @@
       });
       generated = false;
     }
-    showValues(selected, {});
     templateSelect.value = selected.alias;
     function updateSelection() {
       selected = templates.find(function (template) { return template.alias === templateSelect.value; }) || templates[0];
       showValues(selected, {});
-      generateButton.disabled = busy || generateButton.unavailable();
+      sampleData.hidden = !(selected.fields || []).length;
+      generateButton.hidden = generateButton.unavailable();
+      aiHelp.hidden = generateButton.hidden;
+      generateButton.disabled = busy || generateButton.hidden;
     }
     templateSelect.addEventListener('change', updateSelection);
-    el('p', config.ai_sample_configured
-      ? 'AI-generated samples are fictional and charged to the club’s monthly AI budget. Email examples are restricted to example.com.'
-      : 'AI sample generation is not configured. Example data is still available.', card);
-    button('Use example data', card, function () { showValues(selected, {}); });
-    var generateButton = button('Generate fake data with AI', card, async function () {
+    var aiHelp = el('p', 'AI-generated samples are fictional and charged to the club’s monthly AI budget. Email examples are restricted to example.com.', sampleData);
+    button('Use example data', sampleData, function () { showValues(selected, {}); });
+    var generateButton = button('Generate fake data with AI', sampleData, async function () {
       if (busy) return;
       busy = true; setBusy(); status.textContent = 'Generating fictional sample data...';
       try {
@@ -362,9 +365,9 @@
       finally { busy = false; setBusy(); }
     });
     generateButton.unavailable = function () {
-      return !config.ai_sample_configured || selected.alias === 'snhpc-club-inbox-alert-v1';
+      return sampleData.hidden || !config.ai_sample_configured || selected.alias === 'snhpc-club-inbox-alert-v1';
     };
-    generateButton.disabled = busy || generateButton.unavailable();
+    updateSelection();
     button('Send template test', card, function () {
       var variables = {};
       Object.keys(fieldInputs).forEach(function (key) { variables[key] = fieldInputs[key].value; });

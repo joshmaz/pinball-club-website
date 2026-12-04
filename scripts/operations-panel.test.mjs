@@ -38,7 +38,7 @@ test('Messaging defaults to Outbound and loads each peer view independently',asy
   {alias:'welcome',name:'Welcome',description:'A welcome email.',trigger:'First sign-in.',audience:'New accounts.',
    fields:[{key:'NAME',label:'Name',sample:'Mina'}]},
  ];
- const f=fixture(null,[],null,'preview',[],{search:'?section=messaging',config:{configured:true,templates}});
+ const f=fixture(null,[],null,'preview',[],{search:'?section=messaging',config:{configured:true,ai_sample_configured:true,templates}});
  f.panel.init(['club_admin']);await f.panel.load();
  const content=f.nodes.get('operations-content');
  const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
@@ -64,10 +64,20 @@ test('Messaging defaults to Outbound and loads each peer view independently',asy
  assert.match(text(content),/Welcome.*First sign-in.*New accounts/);
  const select=content.querySelectorAll('select')[0];
  assert.deepEqual(select.children.map(option=>option.value),templates.map(template=>template.alias));
+ const samples=content.querySelectorAll('fieldset')[0];
+ assert.equal(samples.hidden,true);
+ assert.deepEqual(samples.querySelectorAll('button').map(button=>button.textContent),['Use example data','Generate fake data with AI']);
+ assert.ok(content.querySelectorAll('section')[0].children.some(node=>node.textContent==='Send template test'));
  f.buttons().find(b=>b.attrs['aria-label']==='Use Welcome in tester').listeners.click();
  assert.equal(select.value,'welcome');
  assert.equal(select.focused,true);
+ assert.equal(samples.hidden,false);
+ assert.equal(samples.querySelectorAll('button')[1].hidden,false);
  assert.equal(content.querySelectorAll('input')[0].value,'Mina');
+ select.value='inbox-alert';select.listeners.change();
+ assert.equal(samples.hidden,true);
+ select.value='welcome';select.listeners.change();
+ assert.equal(samples.hidden,false);
  f.confirm(false);
  await f.click('Send template test');
  assert.equal(templateCalls().length,1);
