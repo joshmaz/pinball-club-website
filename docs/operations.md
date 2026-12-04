@@ -40,7 +40,7 @@ management remains in Member Tools; self-delete remains in My Account.
   IFPA, standings and Pinball Map policies are reserved until those adapters exist.
 - Cleanup removes only search rows expired more than seven days ago, retaining
   recent stale fallback data and all event/results rows. The confirmation names
-  that scope. Both Cache and Jobs call the same audited RPC.
+  that scope. Both Cache and Jobs call the same logged RPC.
 - Overview → Messaging shows pending count and oldest pending age, confirmed
   sends against the rolling 24-hour limit, and the last successful dispatcher run
   with its mode. A dispatcher is stale after 30 minutes without a successful
@@ -69,9 +69,9 @@ management remains in Member Tools; self-delete remains in My Account.
 - Jobs uses a generic `operations_job_runs` ledger. The dispatcher records start,
   completion, counts and a fixed safe failure summary in every delivery mode.
   Cleanup records both successful and failed runs. A nested transaction rolls back
-  deletions on failure, retaining a safe error and an audit entry. Its existing bigint
+  deletions on failure, retaining a safe error in the run. Its existing bigint
   API returns a nonnegative removal count on success and -1 on failure; scheduler
-  callers must treat -1 as failure. Failures that prevent recording the run or audit
+  callers must treat -1 as failure. Failures that prevent recording the run
   itself still fail the whole transaction. Unfinished worker runs remain
   explicitly “running”, with a warning that completion is unknown.
 - Manual dispatch audits the administrator before invoking the worker with the
@@ -87,7 +87,7 @@ management remains in Member Tools; self-delete remains in My Account.
 
 All browser RPCs check `club_admin` server-side with a fixed empty search path.
 The Operations Edge Function independently validates the session and club-admin
-membership before configuration or provider access. All exposed mutations write
+membership before configuration or provider access. Administrative mutations write
 `module = operations` audit entries; database changes and their audit records are
 atomic. Connection tests record integration status without creating audit noise.
 Raw cache data, credentials and dispatch secrets are not exposed. Queued message text and recipient are available only through the Club Admin messaging preview.
@@ -100,7 +100,7 @@ The current staging implementation includes migration-backed AI usage tracking, 
 
 Tournament standings, IFPA adapters, arbitrary
 cache purges/refreshes, scheduler editing/next-run reporting, provider delivery
-webhooks, job-run history pagination/retention, and richer cache hit/miss metrics. The generic job ledger accepts future server-side job names;
+webhooks, job-run history pagination, and richer cache hit/miss metrics. The generic job ledger accepts future server-side job names;
 unknown jobs appear without a manual action.
 
 ## Verification
@@ -134,4 +134,43 @@ The cleanup-failure migration and updated Operations function have been deployed
 
 The compact Membership snapshots entry under Jobs shows the intended daily 04:00 Eastern cadence, last recorded outcome/time, and registered account, Full Access and volunteer counts. There is no manual run control. It uses the Operations job ledger and snapshot RPC. The current staging project has the reporting migration but no registered `snh-membership-snapshot-daily` cron job, so a daily capture must not be assumed to be running. Before relying on new points, verify or register the scheduler through a reviewed database change. Before the first capture it says Awaiting first run. Failures report no new captured counts. Snapshot retries preserve the first saved daily count.
 
-Each attempt writes an audit entry tagged `metadata.automated=true`, which the existing Show automated activity checkbox reveals. The filter preserves its existing empty Pinball Map import behavior and filters before pagination. No personal member information is logged.
+A new saved snapshot writes a correlated audit entry. Duplicate captures and
+failures appear only in the run ledger.
+
+## System activity and audit history
+
+Operations → Overview → Jobs → Recent system activity shows the newest 20 runs
+across the past 30 days. It reads operations_job_runs, the same ledger used by
+Jobs and existing health checks. A run has an ID, timestamps, status, severity,
+and safe aggregate results where available. A successful run may have no changes.
+The feed is limited to Club Administrators and omits raw errors, payloads,
+credentials, and personal information.
+
+- Pinball Map records executions and warnings in the run ledger. Committed games,
+  floor history, notes, and image changes are audited per record with the run ID
+  and the initiating administrator when available. A later stage failure retains
+  audit records for earlier committed stages. Games editors see only the last
+  successful sync time, location and change count.
+- PinTips records each run and audits changes to the imported tips snapshot.
+  Standalone OPDB image imports audit actual changes only.
+- Membership snapshot retries and failures, cache maintenance, and Discord delivery
+  attempts and failures use the run ledger. Discord's publishing view still shows
+  delivery state. Confirmed publication and administrator actions such as Discord
+  reconciliation and dispatch requests remain audited.
+- Notification dispatch, OPDB/IPDB reference checks, inbound mail, and connection
+  tests already use job, integration, delivery, or provider records. Existing
+  administrative and security audit records remain in place.
+
+The existing daily snh-audit-retention-daily job at 03:15 UTC removes job runs
+older than 30 days and up to 5,000 audit entries older than 12 months. This window
+also applies to the job history shown under Jobs. Audit rows can retain run IDs
+after the corresponding runs expire. The migration itself leaves history intact.
+Verify the named cron job in each environment after applying the migration.
+
+Supabase Logs remains available for Edge Function invocations, console output,
+and database errors. Its retention depends on the project plan. The run ledger
+provides the site's 30-day job history independently of platform log retention.
+
+Apply the reviewed logging migration before deploying the updated pinballmap-ingest
+Edge Function. Netlify Deploy Previews use the configured staging backend and
+deploy the frontend only.

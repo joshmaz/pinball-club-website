@@ -1,4 +1,5 @@
 (function () {
+  var systemLog = null;
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
@@ -347,6 +348,27 @@
         el('p', key.replace(/_/g, ' ') + ': ' + (run ? run.status + ' | ' + date(run.started_at) : 'No recorded run'), jobsCard);
       });
       button('View jobs', jobsCard, function () { selectSection('jobs'); });
+
+      var recent = el('details', null, jobsCard);
+      el('summary', 'Recent system activity', recent);
+      if (!systemLog) {
+        el('p', 'System activity unavailable.', recent);
+      } else if (!systemLog.length) {
+        el('p', 'No runs recorded in the last 30 days.', recent);
+      } else {
+        var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], recent);
+        systemLog.forEach(function (run) {
+          var row = el('tr', null, activity);
+          el('td', date(run.started_at), row);
+          var job = el('td', run.job.replace(/_/g, ' '), row);
+          el('small', run.id, el('div', null, job));
+          el('td', run.severity, row);
+          var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
+          if (run.change_count === 0) result += ' · No changes';
+          else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
+          el('td', result, row);
+        });
+      }
 
       var messagingCard = el('section', null, cards); el('h4', 'Messaging', messagingCard);
       el('p', (snapshot.messages.pending || 0) + ' queued | ' + (snapshot.messages.sending || 0) + ' sending | ' + (snapshot.messages.failed || 0) + ' failed', messagingCard);
@@ -757,6 +779,12 @@
   async function refresh() {
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); return; }
     snapshot = await rpc('snh_operations_snapshot');
+    if (current === 'overview') {
+      try {
+        var recentRuns = await rpc('snh_operations_system_log');
+        systemLog = Array.isArray(recentRuns) ? recentRuns : null;
+      } catch { systemLog = null; }
+    }
     try { aiUsage = await rpc('snh_ai_usage_snapshot'); } catch { aiUsage = null; }
     try {var deliveries=await rpc('snh_publishing_discord_status');publishingDeliveries=Array.isArray(deliveries)?deliveries:null;} catch {publishingDeliveries=null;}
     try { pinballmap = await rpc('snh_operations_pinballmap'); pinballmapError=''; }

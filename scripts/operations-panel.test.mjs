@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const source=await readFile(new URL('../assets/js/member-operations-panel.js',import.meta.url),'utf8');
-function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='preview') {
+function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='preview', systemLog=[]) {
  function el(tag='div') {return {tag,children:[],dataset:{},attrs:{},listeners:{},textContent:'',
  appendChild(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;},
  addEventListener(k,v){this.listeners[k]=v;},reportValidity(){return true;},checkValidity(){return true;},
@@ -14,7 +14,7 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  const data={integrations:[],messages:{pending:4,failed:2},notification_health:notificationHealth,cache:{total:3,expired:1,cleanup_eligible:0},jobs:jobs,policies:[
  {provider:'matchplay',policy:'event',default_seconds:7200,seconds:7200,overridden:true}]};
  const window={SNHMemberAuditPanel:{load:async()=>{calls.push({name:'audit'});}},confirm:()=>confirmation,snhSupabase:{rpc:async(name,args)=>{
- calls.push({name,args}); return {data:name==='snh_publishing_discord_status'?[{status:'pending'},{status:'uncertain'},{status:'failed'}]:name==='snh_operations_snapshot'?data:name==='snh_operations_pinballmap'?pinballmap:name==='snh_operations_messages'?[
+ calls.push({name,args}); return {data:name==='snh_publishing_discord_status'?[{status:'pending'},{status:'uncertain'},{status:'failed'}]:name==='snh_operations_snapshot'?data:name==='snh_operations_system_log'?systemLog:name==='snh_operations_pinballmap'?pinballmap:name==='snh_operations_messages'?[
  {id:'id',kind:'signup',recipient_email:'<img src=x onerror=evil()>',subject:'Subject',status:'failed',attempts:3,can_retry:true}]:null};
  },functions:{invoke:async(name)=>{calls.push({name});return {data:name==='pinballmap-ingest'?{ok:true}:{providers:[],dispatcher:{configured:true,mode}}};}}}};
  vm.runInNewContext(source,{window,document:{createElement:el,getElementById:id=>nodes.get(id)}});
@@ -112,4 +112,17 @@ test('queue test shows its staging destination and offers the queue test action'
  await f.click('Jobs');
  assert.ok(f.buttons().some(b => b.textContent === 'Run queue test'));
  assert.ok(!f.buttons().some(b => b.textContent === 'Run live dispatch'));
+});
+
+test('Overview shows severity, no-change results and run IDs', async () => {
+ const run={id:'run-id',job:'pinballmap_ingest',status:'succeeded',started_at:'2026-12-01T08:00:00Z',
+   severity:'info',trigger:'scheduled',change_count:0};
+ const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null}]);
+ f.panel.init(['club_admin']);
+ await f.panel.load();
+ const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
+ const overview=text(f.nodes.get('operations-content'));
+ assert.match(overview,/Recent system activity/);
+ assert.match(overview,/run-id info succeeded \(scheduled\) · No changes/);
+ assert.match(overview,/failed-id error failed/);
 });
