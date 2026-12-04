@@ -14,11 +14,20 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
    create function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('role',current_setting('request.jwt.claim.role',true))$$;
    create table members(id uuid primary key,user_id uuid,email text,display_name text,first_name text,last_name text);
    create table member_roles(member_id uuid,role_slug text);
-   create table audit_log(module text,action text,actor_user_id uuid,entity_type text,entity_id text,old_data jsonb,new_data jsonb,metadata jsonb);
+   create table audit_log(id uuid primary key default gen_random_uuid(),created_at timestamptz default now(),module text,action text,actor_user_id uuid,entity_type text,entity_id text,old_data jsonb,new_data jsonb,metadata jsonb);
    insert into members values('${uid(1)}','${uid(1)}','admin@example.com','Josh',null,null),('${uid(2)}','${uid(2)}','other@example.com',null,null,null);
    insert into member_roles values('${uid(1)}','club_admin'),('${uid(2)}','games_admin');
    create schema cron; create table cron.job(jobid integer,jobname text,active boolean,schedule text);
    insert into cron.job values(1,'pinballmap-ingest-every-6h',true,'0 */6 * * *');
+   create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;
+   create function public.snh_member_has_games_access() returns boolean language sql as $$select auth.uid() is not null$$;
+   create table public.publishing_discord(entry_id uuid primary key,snapshot jsonb,
+     status text,updated_at timestamptz default now(),leased_at timestamptz,lease_id uuid,
+     message_id text,channel_id text,last_error text,revision integer default 1,attempts integer default 0);
+   create table private.membership_daily_snapshots(snapshot_date date primary key,account_count integer);
+   create function private.snh_capture_membership_snapshot_core() returns void language sql as $$
+     insert into private.membership_daily_snapshots values ((now() at time zone 'America/New_York')::date,1)
+     on conflict do nothing $$;
    create schema vault; create table vault.decrypted_secrets(name text,decrypted_secret text);
    create schema net; create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer) returns bigint language sql as $$select 1::bigint$$;`);
   await db.exec(await source('20260924130000_notification_foundation.sql'));
@@ -43,9 +52,11 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec(await source('20261023050000_pinballmap_new_game_opdb_images.sql'));
   await db.exec(await source('20261026153013_opdb_primary_image_preference.sql'));
   await db.exec('create unique index one_primary on game_images(game_id) where is_primary');
+  await db.exec(await source('20261007130000_pintips.sql'));
+  await db.exec(await source('20261204013940_separate_audit_and_system_logging.sql'));
   for(const role of ['anon','authenticated']) {
    await db.exec(`set role ${role}; set request.jwt.claim.sub='${uid(2)}'`);
-   for(const sql of ['select snh_operations_pinballmap()','select snh_pinballmap_begin()',`select snh_pinballmap_finish('${uid(9)}')`,
+   for(const sql of ['select snh_operations_pinballmap()','select snh_operations_system_log()','select private.snh_enforce_log_retention()','select snh_pinballmap_begin()',`select snh_pinballmap_finish('${uid(9)}')`,
     `select snh_pinballmap_upsert_from_activity('{}')`,`select snh_pinballmap_import_conditions('{}')`,
     `select snh_pinballmap_import_images('${uid(9)}','Gtest','[]')`,'select * from operations_job_runs'])
     await assert.rejects(q(sql),/permission denied|not authorized/);
@@ -73,18 +84,38 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   assert.ok(r.changes.every(c=>c.title==='Rush'));assert.ok(r.changes.some(c=>c.fields.includes('map_at_club')));
   let s=await snapshot();assert.equal(s.last_success.id,id);assert.equal(s.last_manual.actor,'Josh');assert.equal(s.schedule.enabled,true);
   const changed=id;
+  const log=async()=> (await q('select snh_operations_system_log() as entries'))[0].entries;
+  assert.equal((await log()).find(row=>row.id===changed).severity,'warning');
+  assert.equal((await log()).find(row=>row.id===changed).change_count,4);
+  assert.equal((await q('select snh_pinballmap_ingest_status() s'))[0].s.ingest_summary.change_count,4);
+  await db.exec('reset role');
+  const audit=async run=>q("select * from audit_log where metadata->>'run_id'=$1",[run]);
+  let entries=await audit(changed);
+  assert.deepEqual(entries.map(row=>row.entity_type).sort(),['club_issue','game','game_image','game_location_stint']);
+  assert.ok(entries.every(row=>row.actor_user_id===uid(1)&&row.metadata.trigger==='manual'));
+  assert.ok(entries.every(row=>!JSON.stringify(row).includes('Needs repair')));
   id=await begin();
   const repeat={...payload,run_id:id,creates:[],updates:[{slug:'rush',title:'Rush',opdbId:'Gtest',mapAtClub:true,stint:{pinballMapLocationId:8908,address:'Club',joinedClubDate:'2026-01-01',leftClubDate:null}}]};
   await q('select snh_pinballmap_upsert_from_activity($1)',[repeat]);
   await q('select snh_pinballmap_import_conditions($1)',[{...condition,run_id:id}]);
   await q('select snh_pinballmap_import_images($1,$2,$3)',[id,'Gtest',image]);
   await finish(id);assert.equal((await result(id)).change_count,0,'repeated import counts zero actual changes');
-  s=await snapshot();assert.equal(s.last_change.id,changed,'no-change run retains latest meaningful changes');
+  assert.deepEqual(await audit(id),[]);
+  s=await snapshot();assert.equal((await log()).find(row=>row.id===id).change_count,0);
+  assert.equal(s.last_change.id,changed,'no-change run retains latest meaningful changes');
   id=await begin();repeat.run_id=id;repeat.updates[0].mapAtClub=false;
   await q('select snh_pinballmap_upsert_from_activity($1)',[repeat]);
   await assert.rejects(q('select snh_pinballmap_upsert_from_activity($1)',[{...repeat,updates:[{slug:'rush',mapAtClub:'invalid'}]}]));
   await finish(id,'Condition import failed');
   r=await result(id);assert.equal(r.change_count,1,'failed transaction does not add changes; earlier commit is retained');
+  entries=await audit(id);
+  assert.equal(entries.length,1);
+  assert.equal(entries[0].new_data.map_at_club,false);
+  await snapshot();
+  const failure=(await log()).find(row=>row.id===id);
+  assert.equal(failure.severity,'error');
+  assert.ok(!JSON.stringify(failure).includes('Condition import failed'));
+  await db.exec('reset role');
   let alerts=(await q("select count(*)::int n from notification_outbox where kind='pinballmap_failure'"))[0].n;assert.equal(alerts,1);
   id=await begin();await finish(id,'Repeated failure');await db.exec('reset role');
   assert.equal((await q("select count(*)::int n from notification_outbox where kind='pinballmap_failure'"))[0].n,alerts);
@@ -98,6 +129,52 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   assert.equal((await q('select status from operations_job_runs where id=$1',[uid(77)]))[0].status,'failed','stale running job closed before replacement');
   await db.exec(`insert into operations_job_runs(job,status,finished_at,result) select 'pinballmap_ingest','succeeded',now(),'{}' from generate_series(1,12)`);
   s=await snapshot();assert.equal(s.runs.length,10,'history response bounded to ten');assert.ok(s.last_manual,'last manual remains available outside recent history');
+  await db.exec("reset role; update operations_job_runs set started_at=now()-interval '31 days'");
+  await db.exec("set role service_role");
+  const scheduled=(await q('select snh_pinballmap_begin() id'))[0].id;
+  await q('select snh_pinballmap_import_conditions($1)',[{run_id:scheduled,rows:[{...condition.rows[0],submissionId:'scheduled-note'}]}]);
+  await finish(scheduled);
+  await db.exec('reset role');
+  entries=await audit(scheduled);
+  assert.equal(entries.length,1);
+  assert.equal(entries[0].actor_user_id,null);
+  assert.equal(entries[0].metadata.trigger,'scheduled');
+  await db.exec("insert into audit_log(module,action,created_at) values ('legacy','keep',now()-interval '364 days'),('legacy','expire',now()-interval '13 months')");
+  await db.exec('select private.snh_enforce_log_retention()');
+  assert.deepEqual(await q("select action from audit_log where module='legacy'"),[{action:'keep'}]);
+  assert.deepEqual(await q('select id from operations_job_runs'),[{id:scheduled}]);
+  assert.equal((await audit(changed)).length,4,'audit survives expiration of correlated run');
+  await db.exec('select private.snh_capture_membership_snapshot(); select private.snh_capture_membership_snapshot()');
+  await db.exec("create or replace function private.snh_capture_membership_snapshot_core() returns void language plpgsql as $$begin raise exception 'synthetic failure'; end$$; select private.snh_capture_membership_snapshot()");
+  assert.deepEqual(await q("select status,count(*)::int n from operations_job_runs where job='membership_snapshot' group by status order by status"),
+    [{status:'failed',n:1},{status:'succeeded',n:2}]);
+  assert.deepEqual(await q("select action from audit_log where entity_type='membership_snapshot'"),[{action:'snapshot'}]);
+  assert.equal((await q('select cleanup_external_api_search_cache() removed'))[0].removed,0);
+  await db.exec("create function reject_cleanup() returns trigger language plpgsql as $$begin raise exception 'synthetic failure'; end$$; create trigger reject_cleanup before delete on external_api_cache for each statement execute function reject_cleanup()");
+  assert.equal((await q('select cleanup_external_api_search_cache() removed'))[0].removed,-1);
+  assert.deepEqual(await q("select action from audit_log where module='operations'"),[]);
+  const tips=[{tip_id:1,opdb_group:'Gtest',category:'play',text:'Example',vote_total:0,
+    source_created_at:'2026-01-01',source_updated_at:'2026-01-01'}];
+  const tipRun=(await q('select snh_pintips_begin($1) id',[uid(1)]))[0].id;
+  await q('select snh_pintips_finish($1,$2)',[tipRun,JSON.stringify(tips)]);
+  assert.equal((await audit(tipRun))[0].actor_user_id,uid(1));
+  await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
+  const sameTips=(await q('select snh_pintips_begin() id'))[0].id;
+  await q('select snh_pintips_finish($1,$2)',[sameTips,JSON.stringify(tips)]);
+  assert.deepEqual(await audit(sameTips),[]);
+  const announcement=uid(80);
+  await q("insert into publishing_discord(entry_id,status,snapshot) values ($1,'pending',jsonb_build_object('starts_at',now()-interval '1 day','ends_at',now()+interval '1 day'))",[announcement]);
+  const firstLease=(await q('select snh_claim_publishing_discord() claim'))[0].claim.lease_id;
+  await q("select snh_finish_publishing_discord($1,$2,1,'failed')",[announcement,firstLease]);
+  assert.deepEqual(await audit(firstLease),[]);
+  assert.equal((await q('select status from operations_job_runs where id=$1',[firstLease]))[0].status,'failed');
+  await q("update publishing_discord set status='pending' where entry_id=$1",[announcement]);
+  const nextLease=(await q('select snh_claim_publishing_discord() claim'))[0].claim.lease_id;
+  await q("select snh_finish_publishing_discord($1,$2,1,'shared','1561436651136483001','1561436946780135464')",[announcement,nextLease]);
+  assert.equal((await audit(nextLease))[0].action,'discord_shared');
+  assert.equal((await q('select status from operations_job_runs where id=$1',[nextLease]))[0].status,'succeeded');
+
+
   // New catalog rows receive approved images atomically; existing games stay curated.
   await db.exec("reset role; insert into games(slug,title,opdb_id,image_filename) values('curated','Curated','G-auto','club.jpg')");
   await db.exec("insert into game_images(game_id,source_type,source_key,location_type,location_value,source_url,attribution_text,usage_status,is_primary) select id,'opdb','old','remote_url','https://example.org/old','https://example.org/source','OPDB','approved',true from games where slug='curated'");

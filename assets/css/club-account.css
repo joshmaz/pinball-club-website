@@ -124,6 +124,7 @@
 #operations-sections [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
 .operations-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 .operations-cards section, .operations-provider { border: 1px solid var(--club-line); border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
+.operations-system-activity { grid-column: 1 / -1; min-width: 0; }
 .operations-table-wrap { overflow-x: auto; margin: 1rem 0; }
 .operations-table-wrap table { width: 100%; border-collapse: collapse; }
 .operations-table-wrap th, .operations-table-wrap td { text-align: left; vertical-align: top; padding: .75rem; border-bottom: 1px solid var(--club-line); }
