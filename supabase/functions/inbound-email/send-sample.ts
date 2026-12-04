@@ -13,7 +13,7 @@ export async function sendInboundSample(url: string, kind: string, secret: strin
       email_id: id,
       message_id: "<" + id + "@example.test>",
       from: "Staging Sample <sample@example.test>",
-      to: ["inbound@example.test"],
+      to: ["support@snhpinballclub.com"],
       subject: "[STAGING TEST] " + subject,
       created_at: timestamp.toISOString(),
     },

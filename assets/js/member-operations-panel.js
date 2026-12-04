@@ -660,6 +660,8 @@
   }
   function renderInbound() {
     el('h4', 'Inbound email', content);
+    var inboxLink = el('a', 'Open Club Inbox', el('p', null, content));
+    inboxLink.href = '?panel=inbox';
     if (canSendInboundSample) {
       var controls = el('div', null, content);
       var label = el('label', 'Sample email ', controls);
