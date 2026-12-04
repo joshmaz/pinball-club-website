@@ -688,7 +688,8 @@
     inboxLink.href = '?panel=inbox';
     if (canSendInboundSample) {
       var controls = el('div', null, content);
-      var label = el('label', 'Sample email ', controls);
+      controls.className = 'operations-inbound-sample';
+      var label = el('label', 'Sample email', controls);
       var sample = el('select', null, label);
       Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
         .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });
