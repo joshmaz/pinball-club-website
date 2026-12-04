@@ -122,7 +122,12 @@
 
 /* Operations stays within the member portal's existing theme and spacing. */
 #operations-sections { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
-#operations-sections [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
+.operations-messaging-views { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+#operations-sections [aria-pressed="true"],
+.operations-messaging-views [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
+.operations-template-inventory { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.operations-template-inventory li { border: 1px solid var(--club-line); border-radius: .5rem; padding: 1rem; }
+.operations-template-inventory h5 { margin-top: 0; }
 .operations-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 .operations-cards section, .operations-provider { border: 1px solid var(--club-line); border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
 .operations-system-activity { grid-column: 1 / -1; min-width: 0; }
@@ -146,7 +151,8 @@
   font-size: .85rem;
 }
 .operations-inbound-sample select { box-sizing: border-box; max-width: 100%; }
-#operations-sections [aria-pressed="true"] { background: var(--club-soft); color: var(--club-teal); }
+#operations-sections [aria-pressed="true"],
+.operations-messaging-views [aria-pressed="true"] { background: var(--club-soft); color: var(--club-teal); }
 
 /* Shared assigned-role icons; management rows retain their full labels. */
 .member-role-badges li { display: flex; }

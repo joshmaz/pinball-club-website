@@ -31,6 +31,8 @@ type TemplateDefinition = {
   alias: string;
   name: string;
   description: string;
+  trigger: string;
+  audience: string;
   fields: TemplateField[];
 };
 const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
@@ -38,6 +40,8 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
     alias: "snhpc-club-inbox-alert-v1",
     name: "Club Inbox alert",
     description: "A notice that a message is ready to review in Club Inbox.",
+    trigger: "A new human message or reply is classified and needs review.",
+    audience: "Eligible members assigned to the receiving Club Inbox mailboxes.",
     fields: [
       { key: "MAILBOX_NAMES", htmlKey: "MAILBOX_NAMES", label: "Mailbox", description: "Use Info, Support, or Webmaster. Use a comma-separated list for a message routed to multiple mailboxes.", sample: "Support" },
     ],
@@ -46,6 +50,8 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
     alias: "snhpc-member-signup-alert-v1",
     name: "New website account notice",
     description: "Informational notice for membership managers when a website account is created.",
+    trigger: "A website account is created or a signed-in user creates their first profile.",
+    audience: "Membership Editors, Membership Admins, and Club Administrators.",
     fields: [
       { key: "NEW_USER_NAME", htmlKey: "NEW_USER_NAME_HTML", label: "Fake user name",
         description: "A fictional display name.", sample: "Mina Arcadewell" },
@@ -57,18 +63,24 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
     alias: "snhpc-account-confirmation-reminder-v1",
     name: "Email confirmation reminder",
     description: "One-time reminder for a newly created account that still needs email confirmation.",
+    trigger: "Eligible 24 hours after signup if the email address is still unconfirmed.",
+    audience: "The new account holder.",
     fields: [],
   },
   "snhpc-member-welcome-v1": {
     alias: "snhpc-member-welcome-v1",
     name: "New member welcome",
     description: "One-time welcome after a member first signs in with a confirmed email address.",
+    trigger: "The first sign-in for a verified account.",
+    audience: "The new account holder.",
     fields: [],
   },
   "snhpc-member-role-granted-v1": {
     alias: "snhpc-member-role-granted-v1",
     name: "Website role granted",
     description: "Notify a member that a website role was assigned and explain its responsibilities and question contact.",
+    trigger: "An explicit website role assignment is added, including as part of a role change.",
+    audience: "The member granted the role.",
     fields: [
       { key: "ROLE_NAME", htmlKey: "ROLE_NAME_HTML", label: "Assigned role",
         description: "A current assignable website role name.", sample: "Games Editor" },
@@ -82,6 +94,8 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
     alias: "snhpc-member-role-revoked-v1",
     name: "Website role revoked",
     description: "Notify a member that a website role was removed and explain how to ask the Webmaster questions.",
+    trigger: "An explicit website role assignment is removed, including as part of a role change.",
+    audience: "The member whose role was removed.",
     fields: [
       { key: "ROLE_NAME", htmlKey: "ROLE_NAME_HTML", label: "Removed role",
         description: "A current assignable website role name.", sample: "Games Editor" },
@@ -95,12 +109,16 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
     alias: "snhpc-full-access-activated-v1",
     name: "Full Access membership activated",
     description: "Notify a member that their Full Access membership is active, separately from website roles.",
+    trigger: "The member gains active Full Access status according to their latest membership record.",
+    audience: "The member whose status changed.",
     fields: [],
   },
   "snhpc-full-access-deactivated-v1": {
     alias: "snhpc-full-access-deactivated-v1",
     name: "Full Access membership deactivated",
     description: "Notify a member that their Full Access membership is inactive without implying account or role removal.",
+    trigger: "The member loses active Full Access status according to their latest membership record.",
+    audience: "The member whose status changed.",
     fields: [],
   },
 
@@ -108,6 +126,8 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
     alias: "snhpc-pinballmap-game-changes-v1",
     name: "Pinball Map game changes",
     description: "Informational notice to Games Editors and higher about games added to or removed from the club's Pinball Map location. Additions ask editors to verify metadata, add third-party links, and generate a club description.",
+    trigger: "A Pinball Map import finishes with game additions or removals at the club location.",
+    audience: "Website accounts with effective Games Editor access.",
     fields: [
       { key: "ADDED_GAMES", htmlKey: "ADDED_GAMES_HTML", listHtml: true, label: "Games added at the club",
         description: "A short semicolon-separated list of fictional pinball game titles.", sample: "Moonlight Rally; Orbit Wizard" },
@@ -119,6 +139,8 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
     alias: "snhpc-club-note-created-v1",
     name: "New club Note",
     description: "Informational notice grouping Notes created on the website or during one Pinball Map import.",
+    trigger: "A new Note is submitted on the website or new Notes arrive in a Pinball Map import.",
+    audience: "Members with an effective website volunteer role.",
     fields: [
       { key: "SOURCE_LABEL", label: "Note source", description: "The source of these fictional Notes, such as Member website or Pinball Map.", sample: "Pinball Map" },
       { key: "NOTE_1_TITLE", label: "Fake Note 1 title", description: "A fictional title for the first Note.", sample: "Right flipper sticks during multiball" },
@@ -307,6 +329,7 @@ Deno.serve(async (req: Request) => {
         ai_sample_configured: Boolean(Deno.env.get("OPENAI_PLATFORM_KEY")),
         templates: Object.values(TEMPLATE_TESTS).map((item) => ({
           alias: item.alias, name: item.name, description: item.description,
+          trigger: item.trigger, audience: item.audience,
           fields: item.fields.map(({ key, label, description, sample }) => ({ key, label, description, sample })),
         })),
       });

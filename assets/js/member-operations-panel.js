@@ -29,7 +29,7 @@
     var params = new URLSearchParams(window.location.search);
     params.set('panel', 'operations'); params.set('section', current);
     if (current === 'messaging' && messagingView === 'outbound' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
-    if (current === 'messaging' && messagingView === 'inbound') params.set('mail', 'inbound'); else params.delete('mail');
+    if (current === 'messaging' && messagingView !== 'outbound') params.set('mail', messagingView); else params.delete('mail');
     params.delete('game'); params.delete('event');
     window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
   }
@@ -39,8 +39,12 @@
     if (messageStatus !== undefined) { filter = messageStatus; messagingView = 'outbound'; }
     route();
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); }
-    else if (current === 'messaging' && messagingView === 'inbound') await loadInbound(false);
-    else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await loadMessages(false); }
+    else if (current === 'messaging') {
+      if (!snapshot) await load();
+      else if (messagingView === 'inbound') await loadInbound(false);
+      else if (messagingView === 'templates') await loadTemplates();
+      else await loadMessages(false);
+    }
     else if (!snapshot || (current === 'overview' && !systemLog)) await load();
     else render();
   }
@@ -260,17 +264,44 @@
     return card;
   }
 
-  function renderEmailTemplateTester(parent) {
+  function renderTemplates() {
     var config = templateTesterConfiguration;
+    var templates = config ? config.templates || [] : [];
+    el('h4', 'Email templates', content);
+    el('p', 'Review the automated website emails registered for testing and send a sample to the configured test inbox. Delivery depends on the environment’s notification settings.', content);
+    if (!config) {
+      el('p', 'Email templates could not load. Check your session and deployment, then refresh.', content);
+      return;
+    }
+    if (!templates.length) {
+      el('p', 'No email templates are registered for testing yet.', content);
+      return;
+    }
+    var inventory = el('ul', null, content);
+    inventory.className = 'operations-template-inventory';
+    inventory.setAttribute('role', 'list');
+    templates.forEach(function (template) {
+      var item = el('li', null, inventory);
+      el('h5', template.name, item);
+      el('p', template.description, item);
+      if (template.trigger) el('p', 'When sent: ' + template.trigger, item);
+      if (template.audience) el('p', 'Recipients: ' + template.audience, item);
+      if (config.configured) {
+        var choose = button('Use in tester', item, function () { chooseTemplate(template.alias); });
+        choose.setAttribute('aria-label', 'Use ' + template.name + ' in tester');
+      }
+    });
+    var chooseTemplate = renderEmailTemplateTester(content, config, templates);
+  }
+
+  function renderEmailTemplateTester(parent, config, templates) {
     var card = el('section', null, parent); card.className = 'operations-provider operations-email-template-tester';
     el('h4', 'Email template tester', card);
     el('p', 'Send a rendered template to the configured test inbox. This does not create or consume a notification.', card);
-    if (!config || !config.configured) {
+    if (!config.configured) {
       el('p', 'Template testing is unavailable until the test inbox, sender, and Resend key are configured.', card);
       return;
     }
-    var templates = config.templates || [];
-    if (!templates.length) { el('p', 'No email templates are registered for testing yet.', card); return; }
     var templateLabel = el('label', 'Email template ', card);
     var templateSelect = el('select', null, templateLabel);
     templates.forEach(function (template) {
@@ -309,11 +340,12 @@
     }
     showValues(selected, {});
     templateSelect.value = selected.alias;
-    templateSelect.addEventListener('change', function () {
+    function updateSelection() {
       selected = templates.find(function (template) { return template.alias === templateSelect.value; }) || templates[0];
       showValues(selected, {});
       generateButton.disabled = busy || generateButton.unavailable();
-    });
+    }
+    templateSelect.addEventListener('change', updateSelection);
     el('p', config.ai_sample_configured
       ? 'AI-generated samples are fictional and charged to the club’s monthly AI budget. Email examples are restricted to example.com.'
       : 'AI sample generation is not configured. Example data is still available.', card);
@@ -341,6 +373,11 @@
         return templateEdge('send_test', { alias: alias, variables: variables, aiSampleUsed: usedAi });
       }, 'Send this rendered template only to the configured test inbox? It will be labeled as a template test and no member will be contacted.');
     });
+    return function (alias) {
+      templateSelect.value = alias;
+      updateSelection();
+      templateSelect.focus();
+    };
   }
 
   function systemSourceName(job) {
@@ -601,7 +638,7 @@
     if (current === 'messaging') {
       renderMessagingTabs();
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
-      renderEmailTemplateTester(content);
+      if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
       select.value = filter; select.addEventListener('change', async function () {
@@ -734,12 +771,14 @@
   }
   function renderMessagingTabs() {
     var views = el('div', null, content);
+    views.className = 'operations-messaging-views';
     views.setAttribute('role', 'group');
     views.setAttribute('aria-label', 'Messaging views');
-    ['outbound', 'inbound'].forEach(function (view) {
-      var tab = button(view === 'inbound' ? 'Inbound' : 'Outbound', views, function () {
+    Object.entries({ outbound: 'Outbound', inbound: 'Inbound', templates: 'Templates' }).forEach(function ([view, label]) {
+      var tab = button(label, views, function () {
+        if (busy) return;
         messagingView = view;
-        selectSection('messaging');
+        return selectSection('messaging');
       });
       tab.setAttribute('aria-pressed', String(view === messagingView));
     });
@@ -840,8 +879,19 @@
   async function loadMessages(append) {
     if (busy) return; busy=true; setBusy();
     try { await fetchMessages(append); render(); status.textContent='Messages refreshed.'; }
-    catch (error) { status.textContent=error.message; }
+    catch (error) {
+      if (!append) { messages = []; cursor = null; render(); }
+      status.textContent=error.message;
+    }
     finally { busy=false; setBusy(); }
+  }
+  async function loadTemplates() {
+    busy = true; setBusy();
+    try {
+      await loadTemplateTesterConfiguration();
+      render();
+      status.textContent = templateTesterConfiguration ? 'Email templates refreshed.' : 'Email templates could not load.';
+    } finally { busy = false; setBusy(); }
   }
   async function refresh() {
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); return; }
@@ -857,7 +907,8 @@
     catch { pinballmap=null; pinballmapError='Pinball Map import information could not load. Check access and deployment, then refresh.'; }
     try { configuration = await edge('configuration'); } catch { configuration=null; }
     if (current === 'messaging' && messagingView === 'inbound') await fetchInbound(false);
-    else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await fetchMessages(false); }
+    else if (current === 'messaging' && messagingView === 'templates') await loadTemplateTesterConfiguration();
+    else if (current === 'messaging') await fetchMessages(false);
     render();
   }
   async function load() {
@@ -872,7 +923,10 @@
     root=document.getElementById('member-panel-operations'); if (!root) return;
     if (window.SNHMemberRoutes) current = window.SNHMemberRoutes.read().operationsSection || 'overview';
     if (window.location) { var candidate = new URLSearchParams(window.location.search).get('messageStatus'); if (['pending','sending','sent','failed','canceled'].indexOf(candidate) !== -1) filter=candidate; }
-    if (window.location && new URLSearchParams(window.location.search).get('mail') === 'inbound') messagingView = 'inbound';
+    if (window.location) {
+      var view = new URLSearchParams(window.location.search).get('mail');
+      if (view === 'inbound' || view === 'templates') messagingView = view;
+    }
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');
     tabs=document.getElementById('operations-sections');
     ['overview','integrations','ai-usage','cache','messaging','jobs','audit'].forEach(function (section) {
