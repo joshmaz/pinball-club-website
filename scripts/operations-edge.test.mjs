@@ -16,7 +16,14 @@ function setup(t,name,options={}) {
   if(url.hostname==='api.resend.com') return Response.json({id:'mock-provider-id'});
   if(url.pathname==='/auth/v1/user') return Response.json({id:'user'});
   if(url.pathname==='/rest/v1/snh_inbound_email') return Response.json({resend_id:'resend-message'});
-  if(url.pathname==='/rest/v1/members') return Response.json(options.denied ? [] : [{id:'member'}]);
+  if(url.pathname==='/rest/v1/members') {
+   if (!url.searchParams.has('member_roles.role_slug')) return Response.json([]);
+   return Response.json(options.denied ? [] : [{member_roles:[{role_slug: options.role || 'club_admin'}]}]);
+  }
+  if(url.pathname==='/rest/v1/rpc/snh_inbox_alert_settings') {
+   return Response.json({ editable:JSON.parse(init.body).p_editable, routes:[] });
+  }
+  if(url.pathname==='/rest/v1/rpc/snh_set_inbox_alert_recipient') return Response.json(true);
   if(url.pathname==='/rest/v1/rpc/snh_notification_live_status') return Response.json({rolling_limit:100,per_run_limit:10,sent_last_24h:0,in_flight:0,used:0,remaining:100,eligible_pending:1,waiting_pending:0,expired_pending:0});
   if(url.pathname==='/rest/v1/rpc/snh_observe_notification_backlog') return Response.json(null);
   if(url.pathname==='/rest/v1/integration_status') return new Response(null,{status:201});
@@ -147,7 +154,7 @@ for (const action of ['synthetic', 'send_preview']) test(action + ' still sends 
  assert.ok(!f.calls.some(c=>/snh_(claim_notification|finish_notification|expire_notification_jobs)/.test(c.url.pathname)));
 });
 
-test('Inbound preview requires a Club Administrator and returns only plain text',async t=>{
+test('Inbound preview denies unassigned accounts and returns only plain text',async t=>{
  const denied=setup(t,'operations',{denied:true});
  assert.equal((await denied.request({action:'inbound_preview',id:7})).status,403);
  assert.equal(denied.calls.length,2);
@@ -155,4 +162,25 @@ test('Inbound preview requires a Club Administrator and returns only plain text'
  const response=await allowed.request({action:'inbound_preview',id:7});
  assert.deepEqual(await response.json(),{text:'Plain text'});
  assert.equal(allowed.calls[2].url.searchParams.get('id'),'eq.7');
+});
+test('Inbox role can review mail and see read-only routing, while Operations and edits stay admin-only',async t=>{
+ const f=setup(t,'operations',{role:'inbox_member'});
+ const preview=await f.request({action:'inbound_preview',id:1});
+ assert.equal(preview.status,200);
+ assert.deepEqual(await preview.json(),{text:'Plain text'});
+ assert.equal((await f.request({action:'inbound_review',id:1})).status,200);
+ const settings=await f.request({action:'inbound_alert_settings'});
+ assert.equal((await settings.json()).editable,false);
+ for (const action of ['configuration','dispatch','inbound_send_sample','inbound_set_alert_recipient']) {
+  assert.equal((await f.request({action, address:'support@snhpinballclub.com', member_id:null})).status,403);
+ }
+ assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('snh_set_inbox_alert_recipient')));
+});
+test('Club administrators can assign or turn off a mailbox alert',async t=>{
+ const f=setup(t,'operations');
+ assert.equal((await (await f.request({action:'inbound_alert_settings'})).json()).editable,true);
+ const response=await f.request({action:'inbound_set_alert_recipient',address:'support@snhpinballclub.com',member_id:null});
+ assert.equal(response.status,200);
+ const write=f.calls.find(c=>c.url.pathname.endsWith('snh_set_inbox_alert_recipient'));
+ assert.deepEqual(JSON.parse(write.init.body),{p_address:'support@snhpinballclub.com',p_member_id:null});
 });

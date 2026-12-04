@@ -45,6 +45,7 @@
 <script src="assets/js/member-membership-trends.js"></script>
   <script src="assets/js/member-role-presentation.js"></script>
   <script src="assets/js/member-operations-panel.js"></script>
+  <script src="assets/js/member-inbox-panel.js"></script>
   <script src="assets/js/member-audit-panel.js"></script>
   <script src="assets/js/member-games-panel.js"></script>
   <script src="assets/js/member-photos-panel.js"></script>
@@ -129,6 +130,9 @@
             </li>
             <li data-member-rbac-nav data-rbac-roles="publishing_editor,publishing_admin,club_admin">
               <button type="button" class="members-sidebar-link" data-member-panel="publishing" id="member-nav-publishing" aria-controls="member-panel-publishing">Publishing</button>
+            </li>
+            <li data-member-rbac-nav data-rbac-roles="inbox_member,club_admin">
+              <button type="button" class="members-sidebar-link" data-member-panel="inbox" id="member-nav-inbox" aria-controls="member-panel-inbox">Club Inbox</button>
             </li>
             <li data-member-rbac-nav data-rbac-roles="club_admin">
               <button type="button" class="members-sidebar-link" data-member-panel="operations" id="member-nav-operations" aria-controls="member-panel-operations">Operations</button>
@@ -466,6 +470,18 @@
             </div>
             <div id="member-admin-pagination" class="members-admin-controls" aria-live="polite"></div>
           </section>
+        </div>
+
+        <div id="member-panel-inbox" class="member-panel" role="region" aria-labelledby="member-nav-inbox" tabindex="-1" aria-hidden="true">
+          <div class="club-inbox-heading">
+            <h2>Club Inbox</h2>
+            <p>Read and review incoming club mail.</p>
+          </div>
+          <div id="club-inbox-content"></div>
+          <details id="club-inbox-settings" class="club-inbox-settings">
+            <summary>Alert settings</summary>
+            <div id="club-inbox-routes"></div>
+          </details>
         </div>
 
         <div id="member-panel-operations" class="member-panel" role="region" aria-labelledby="member-nav-operations" tabindex="-1" aria-hidden="true">
@@ -1042,6 +1058,7 @@
       }
       if (id === "executive" && window.SNHMemberClubDocuments) void window.SNHMemberClubDocuments.load();
       if (id === "publishing" && window.SNHMemberPublishingPanel) void window.SNHMemberPublishingPanel.load(userRoles);
+      if (id === "inbox" && window.SNHClubInbox) void window.SNHClubInbox.load();
       if (id === "operations" && window.SNHMemberOperationsPanel) void window.SNHMemberOperationsPanel.load();
       if (id === "events" && !options.skipPanelLoad && typeof onEventsPanelShown === "function") {
         onEventsPanelShown();
@@ -1151,6 +1168,7 @@
       var toCsv = portal.rolesToCsv || function (arr) { return (arr || []).join(","); };
       var panelRoleMap = {
         "member-admin": groups.MEMBERSHIP_MANAGE_ACCESS || ["membership_editor", "membership_admin", "club_admin"],
+        inbox: ["inbox_member", "club_admin"],
         "operations": ["club_admin"],
         publishing: groups.PUBLISHING_ACCESS || ["publishing_editor", "publishing_admin", "club_admin"],
         events: groups.EVENTS_MANAGE_ACCESS || ["events_editor", "events_admin", "club_admin"],

@@ -431,7 +431,20 @@ async function dispatch(db: SupabaseClient, mode = Deno.env.get("NOTIFICATION_DE
       }
     }
 
-    // Eligibility and message data are based on the original outbox record.
+    if (job.kind === "inbound_email") {
+      const eligible = await db.rpc("snh_inbox_alert_still_needed", { p_job_id: job.id });
+      if (eligible.error) return response({ error: "Could not verify Club Inbox alert", sent, canceled, failed }, 503);
+      if (!eligible.data) {
+        const result = await db.rpc("snh_finish_notification", {
+          p_id: job.id, p_lease_id: job.lease_id, p_status: "canceled",
+          p_provider_id: null, p_error: "Inbox message was reviewed or its alert recipient changed",
+        });
+        if (result.error || !result.data) return response({ error: "Could not record canceled inbox alert", sent, canceled, failed }, 500);
+        canceled++;
+        continue;
+      }
+    }
+
     const template = notificationTemplate(job.kind, job.template_variables);
     const result = await sendQueued(apiKey, from, job, template || undefined, route);
     const status = result.ok ? "sent" : "failed";
