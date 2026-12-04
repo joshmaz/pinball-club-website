@@ -37,9 +37,15 @@ create trigger rotation_import_observation after insert or update on public.game
 for each row execute function private.snh_capture_rotation_observation();
 
 create or replace function public.snh_pinballmap_upsert_from_activity(p_payload jsonb) returns jsonb
-language plpgsql security definer set search_path = '' set snh.rotation_map_import = 'on' as $$
+language plpgsql security definer set search_path = '' as $$
+declare
+  previous_flag text := current_setting('snh.rotation_map_import', true);
+  result jsonb;
 begin
-  return private.snh_pinballmap_apply(nullif(p_payload->>'run_id','')::uuid,'catalog',p_payload);
+  perform set_config('snh.rotation_map_import','on',true);
+  result := private.snh_pinballmap_apply(nullif(p_payload->>'run_id','')::uuid,'catalog',p_payload);
+  perform set_config('snh.rotation_map_import',coalesce(previous_flag,''),true);
+  return result;
 end; $$;
 
 create function public.snh_rotation_map_queue() returns jsonb
