@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { createClient } from '@supabase/supabase-js';
 const sources = {};
-for (const name of ['operations','notification-dispatch']) sources[name] = ts.transpileModule(
+for (const name of ['operations','notification-dispatch','email-template-tester']) sources[name] = ts.transpileModule(
  await readFile(new URL(`../supabase/functions/${name}/index.ts`,import.meta.url),'utf8').then(s=>s.replace(/^import .*;\r?\n/gm,'')),
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 function setup(t,name,options={}) {
@@ -31,6 +31,10 @@ function setup(t,name,options={}) {
    assert.equal(init.headers.get('Authorization'),'Bearer user-session');
    return options.auditError ? Response.json({message:'failed'},{status:500}) : Response.json(null);
   }
+  if(url.pathname==='/rest/v1/rpc/snh_operations_template_test_request') {
+   assert.equal(init.headers.get('Authorization'),'Bearer user-session');
+   return options.auditError ? Response.json({message:'failed'},{status:500}) : Response.json(null);
+  }
   if(url.pathname==='/functions/v1/notification-dispatch') return Response.json(options.dispatchResult || {next:{body:'private-message'}});
   if(url.pathname==='/rest/v1/operations_job_runs') return init.method==='POST' ? Response.json({id:'run'}) : new Response(null,{status:204});
   if(url.pathname==='/rest/v1/notification_outbox') return Response.json(options.queue || [{id:'message',body:'private-message',subject:'Subject'}]);
@@ -49,6 +53,44 @@ test('Operations rejects non-admins before configuration or tests',async t=>{
  const f=setup(t,'operations',{denied:true});
  assert.equal((await f.request({action:'test_matchplay'})).status,403);
  assert.equal(f.calls.length,2);
+});
+test('Template inventory documents the dispatcher templates and requires administrator access',async t=>{
+ const denied=setup(t,'email-template-tester',{denied:true});
+ assert.equal((await denied.request({action:'configuration'})).status,403);
+ const f=setup(t,'email-template-tester');
+ const response=await f.request({action:'configuration'});
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.equal(body.configured,false);
+ assert.equal(body.test_email,null);
+ const dispatcherAliases=new Set(sources['notification-dispatch'].match(/snhpc-[a-z-]+-v\d+/g));
+ assert.deepEqual(new Set(body.templates.map(template=>template.alias)),dispatcherAliases);
+ for(const template of body.templates) {
+  assert.ok(template.name && template.description && template.trigger && template.audience,template.alias);
+ }
+});
+test('Template tests validate sample data and send only to the staging test inbox',async t=>{
+ const f=setup(t,'email-template-tester',{env:{
+  SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co',NOTIFICATION_TEST_EMAIL:' test@example.com ',
+  RESEND_API_KEY:'private-key',NOTIFICATION_FROM:'Club <sender@example.com>',
+ }});
+ const config=await (await f.request({action:'configuration'})).json();
+ assert.equal(config.configured,true);
+ assert.equal(config.test_email,'test@example.com');
+ const alias='snhpc-member-signup-alert-v1';
+ const variables={NEW_USER_NAME:'Mina',NEW_USER_EMAIL:'mina@invalid.test'};
+ assert.equal((await f.request({action:'send_test',alias,variables})).status,400);
+ assert.ok(!f.calls.some(c=>c.url.hostname==='api.resend.com'));
+ variables.NEW_USER_EMAIL='mina@example.com';
+ assert.equal((await f.request({action:'send_test',alias,variables})).status,200);
+ const send=f.calls.find(c=>c.url.hostname==='api.resend.com');
+ const email=JSON.parse(send.init.body);
+ assert.deepEqual(email.to,[config.test_email]);
+ assert.equal(email.template.id,alias);
+ assert.match(email.template.variables.SUBJECT_PREFIX,/STAGING TEMPLATE TEST/);
+ const audit=f.calls.find(c=>c.url.pathname.endsWith('/snh_operations_template_test_request'));
+ assert.ok(audit && f.calls.indexOf(audit)<f.calls.indexOf(send));
+ assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('/notification_outbox')));
 });
 test('configuration contains booleans, no credentials',async t=>{
  const f=setup(t,'operations'); const response=await f.request({action:'configuration'});
