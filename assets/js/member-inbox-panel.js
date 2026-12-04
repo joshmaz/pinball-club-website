@@ -91,8 +91,8 @@
   function renderMail(list, mail, status) {
     var row = element(list, 'li', null, 'club-inbox-mail');
     var summary = element(row, 'div');
-    var subject = button(summary, mail.subject || '(No subject)', function () { void preview(mail); });
-    subject.classList.add('club-inbox-subject');
+    var subject = mail.subject || '(No subject)';
+    element(summary, 'p', subject, 'club-inbox-subject');
     element(summary, 'p', mail.sender, 'club-inbox-sender');
     var recipients = mail.recipients.map(function (address) {
       return mailboxNames[mailboxKey(address)] || address;
@@ -103,6 +103,8 @@
     var time = element(details, 'time', date(mail.received_at));
     time.dateTime = mail.received_at;
     element(details, 'span', labels[mail.classification] || 'Unclassified', 'club-inbox-label');
+    button(details, 'Preview', function () { void preview(mail); })
+      .setAttribute('aria-label', 'Preview message: ' + subject);
     if (mail.reviewed_at) {
       element(details, 'span', 'Reviewed', 'club-inbox-reviewed');
       return;
