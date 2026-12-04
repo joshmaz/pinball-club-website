@@ -54,9 +54,10 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec('create unique index one_primary on game_images(game_id) where is_primary');
   await db.exec(await source('20261007130000_pintips.sql'));
   await db.exec(await source('20261204013940_separate_audit_and_system_logging.sql'));
+  await db.exec(await source('20261204025508_filter_operations_system_log_by_source.sql'));
   for(const role of ['anon','authenticated']) {
    await db.exec(`set role ${role}; set request.jwt.claim.sub='${uid(2)}'`);
-   for(const sql of ['select snh_operations_pinballmap()','select snh_operations_system_log()','select private.snh_enforce_log_retention()','select snh_pinballmap_begin()',`select snh_pinballmap_finish('${uid(9)}')`,
+   for(const sql of ['select snh_operations_pinballmap()','select snh_operations_system_log()', "select snh_operations_system_log('pinballmap_ingest')",'select private.snh_enforce_log_retention()','select snh_pinballmap_begin()',`select snh_pinballmap_finish('${uid(9)}')`,
     `select snh_pinballmap_upsert_from_activity('{}')`,`select snh_pinballmap_import_conditions('{}')`,
     `select snh_pinballmap_import_images('${uid(9)}','Gtest','[]')`,'select * from operations_job_runs'])
     await assert.rejects(q(sql),/permission denied|not authorized/);
@@ -85,6 +86,15 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   let s=await snapshot();assert.equal(s.last_success.id,id);assert.equal(s.last_manual.actor,'Josh');assert.equal(s.schedule.enabled,true);
   const changed=id;
   const log=async()=> (await q('select snh_operations_system_log() as entries'))[0].entries;
+  await db.exec("reset role; insert into operations_job_runs(job,started_at,status) select 'notification_dispatch',now()+interval '1 second','succeeded' from generate_series(1,21)");
+  await snapshot();
+  assert.ok((await log()).every(row=>row.job==='notification_dispatch'));
+  const filtered=(await q("select snh_operations_system_log('pinballmap_ingest') as entries"))[0].entries;
+  assert.equal(filtered.length,1);
+  assert.equal(filtered[0].id,changed);
+  assert.deepEqual((await q("select snh_operations_system_log('unused_source') as entries"))[0].entries,[]);
+  await db.exec("reset role; delete from operations_job_runs where job='notification_dispatch'");
+  await snapshot();
   assert.equal((await log()).find(row=>row.id===changed).severity,'warning');
   assert.equal((await log()).find(row=>row.id===changed).change_count,4);
   assert.equal((await q('select snh_pinballmap_ingest_status() s'))[0].s.ingest_summary.change_count,4);

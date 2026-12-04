@@ -140,7 +140,7 @@ failures appear only in the run ledger.
 ## System activity and audit history
 
 Operations → Overview → Recent system activity shows the newest 20 runs
-across the past 30 days. It reads operations_job_runs, the same ledger used by
+across the past 30 days. Use the Source dropdown to show the latest 20 runs for any recorded job. It reads operations_job_runs, the same ledger used by
 Jobs and existing health checks. A run has an ID, timestamps, status, severity,
 and safe aggregate results where available. A successful run may have no changes.
 The feed is limited to Club Administrators and omits raw errors, payloads,

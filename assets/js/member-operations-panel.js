@@ -1,5 +1,11 @@
 (function () {
-  var systemLog = null;
+  var systemLog = null, systemLogSource = '', systemLogExpanded = false;
+  var systemSourceNames = {
+    cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
+    membership_snapshot: 'Membership snapshots', notification_dispatch: 'Notification dispatch',
+    opdb_reference_sync: 'OPDB reference archive', pinballmap_ingest: 'Pinball Map ingest',
+    pintips_import: 'PinTips import', publishing_discord: 'Discord publishing'
+  };
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
@@ -35,7 +41,7 @@
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); }
     else if (current === 'messaging' && messagingView === 'inbound') await loadInbound(false);
     else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await loadMessages(false); }
-    else if (!snapshot) await load();
+    else if (!snapshot || (current === 'overview' && !systemLog)) await load();
     else render();
   }
   async function cleanup() {
@@ -327,6 +333,71 @@
     });
   }
 
+  function systemSourceName(job) {
+    return Object.hasOwn(systemSourceNames, job) ? systemSourceNames[job] : job.replace(/_/g, ' ');
+  }
+
+  async function loadSystemLog(source) {
+    try {
+      var rows = await rpc('snh_operations_system_log', source ? { p_source: source } : {});
+      return Array.isArray(rows) ? rows : null;
+    } catch { return null; }
+  }
+
+  function renderSystemActivity(parent) {
+    var recent = el('details', null, parent);
+    recent.open = systemLogExpanded;
+    recent.addEventListener('toggle', function () { systemLogExpanded = recent.open; });
+    el('summary', 'Recent system activity', recent);
+
+    var label = el('label', 'Source ', recent);
+    var source = el('select', null, label);
+    el('option', 'All sources', source).value = '';
+    var jobs = [...new Set(snapshot.jobs.map(function (run) { return run.job; }))];
+    if (systemLogSource && !jobs.includes(systemLogSource)) jobs.push(systemLogSource);
+    jobs.sort(function (a, b) { return systemSourceName(a).localeCompare(systemSourceName(b)); });
+    jobs.forEach(function (job) { el('option', systemSourceName(job), source).value = job; });
+    source.value = systemLogSource;
+
+    var results = el('div', null, recent);
+    results.setAttribute('aria-live', 'polite');
+    function show(runs) {
+      results.replaceChildren();
+      if (!runs) {
+        el('p', 'System activity unavailable.', results);
+      } else if (!runs.length) {
+        el('p', 'No runs recorded in the last 30 days.', results);
+      } else {
+        var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], results);
+        runs.forEach(function (run) {
+          var row = el('tr', null, activity);
+          el('td', date(run.started_at), row);
+          var job = el('td', systemSourceName(run.job), row);
+          el('small', run.id, el('div', null, job));
+          el('td', run.severity, row);
+          var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
+          if (run.change_count === 0) result += ' · No changes';
+          else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
+          el('td', result, row);
+        });
+      }
+    }
+    show(systemLog);
+    var request = 0;
+    source.addEventListener('change', async function () {
+      var selected = source.value, requested = ++request;
+      systemLogSource = selected;
+      systemLog = null;
+      results.replaceChildren();
+      el('p', 'Loading system activity…', results);
+      var runs = await loadSystemLog(selected);
+      if (requested === request && systemLogSource === selected) {
+        systemLog = runs;
+        show(runs);
+      }
+    });
+  }
+
   function render() {
     content.replaceChildren();
     tabs.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.section === current ? 'true' : 'false'); });
@@ -451,26 +522,7 @@
       button('View cache', cacheCard, function () { selectSection('cache'); });
       var activityCard = el('section', null, cards);
       activityCard.className = 'operations-system-activity';
-      var recent = el('details', null, activityCard);
-      el('summary', 'Recent system activity', recent);
-      if (!systemLog) {
-        el('p', 'System activity unavailable.', recent);
-      } else if (!systemLog.length) {
-        el('p', 'No runs recorded in the last 30 days.', recent);
-      } else {
-        var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], recent);
-        systemLog.forEach(function (run) {
-          var row = el('tr', null, activity);
-          el('td', date(run.started_at), row);
-          var job = el('td', run.job.replace(/_/g, ' '), row);
-          el('small', run.id, el('div', null, job));
-          el('td', run.severity, row);
-          var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
-          if (run.change_count === 0) result += ' · No changes';
-          else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
-          el('td', result, row);
-        });
-      }
+      renderSystemActivity(activityCard);
 
       el('p', 'Health reflects the latest recorded requests, not continuous monitoring.', content);
     }
@@ -784,10 +836,9 @@
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); return; }
     snapshot = await rpc('snh_operations_snapshot');
     if (current === 'overview') {
-      try {
-        var recentRuns = await rpc('snh_operations_system_log');
-        systemLog = Array.isArray(recentRuns) ? recentRuns : null;
-      } catch { systemLog = null; }
+      var source = systemLogSource;
+      var runs = await loadSystemLog(source);
+      if (source === systemLogSource) systemLog = runs;
     }
     try { aiUsage = await rpc('snh_ai_usage_snapshot'); } catch { aiUsage = null; }
     try {var deliveries=await rpc('snh_publishing_discord_status');publishingDeliveries=Array.isArray(deliveries)?deliveries:null;} catch {publishingDeliveries=null;}
