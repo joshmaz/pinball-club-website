@@ -659,8 +659,15 @@
 }
 .club-inbox-heading h2 { margin: 0 0 .25rem; }
 .club-inbox-heading p { margin: 0; color: var(--club-muted); }
-.club-inbox-mailboxes { margin-bottom: 1.25rem; }
-.club-inbox-mailboxes p { margin: 0 0 .4rem; color: var(--club-muted); }
+.club-inbox-mailboxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .85rem;
+  margin-top: .55rem;
+  font-size: .875rem;
+}
+.club-inbox-mailboxes p { margin: 0; color: var(--club-muted); }
 .club-inbox-mailboxes ul, .club-inbox-preview .club-inbox-mailbox-links {
   display: flex;
   flex-wrap: wrap;

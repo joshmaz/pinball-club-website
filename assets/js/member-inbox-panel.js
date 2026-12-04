@@ -56,10 +56,9 @@
       element(dialog, 'p', 'To reply, find the receiving mailbox in Resend.');
       return;
     }
-    element(dialog, 'p', 'To reply, open the mailbox in Resend.');
     var links = element(dialog, 'ul', null, 'club-inbox-mailbox-links');
     mailboxes.forEach(function (key) {
-      var link = element(element(links, 'li'), 'a', 'Open ' + mailboxNames[key] + ' in Resend');
+      var link = element(element(links, 'li'), 'a', 'Open ' + mailboxNames[key] + ' in Resend to reply');
       link.href = 'https://resend.com/inboxes/' + key + '@snhpinballclub.com';
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
@@ -129,7 +128,8 @@
     var content = document.getElementById('club-inbox-content');
     if (!append) {
       content.replaceChildren();
-      var toolbar = element(content, 'div', null, 'club-inbox-toolbar');
+      var toolbar = document.getElementById('club-inbox-toolbar');
+      toolbar.replaceChildren();
       var count = element(toolbar, 'strong', 'Needs attention', 'club-inbox-count');
       count.id = 'club-inbox-count';
       count.tabIndex = -1;
