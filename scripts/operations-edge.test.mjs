@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { createClient } from '@supabase/supabase-js';
 const sources = {};
-for (const name of ['operations','notification-dispatch']) sources[name] = ts.transpileModule(
+for (const name of ['operations','notification-dispatch','email-template-tester']) sources[name] = ts.transpileModule(
  await readFile(new URL(`../supabase/functions/${name}/index.ts`,import.meta.url),'utf8').then(s=>s.replace(/^import .*;\r?\n/gm,'')),
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 function setup(t,name,options={}) {
@@ -16,11 +16,22 @@ function setup(t,name,options={}) {
   if(url.hostname==='api.resend.com') return Response.json({id:'mock-provider-id'});
   if(url.pathname==='/auth/v1/user') return Response.json({id:'user'});
   if(url.pathname==='/rest/v1/snh_inbound_email') return Response.json({resend_id:'resend-message'});
-  if(url.pathname==='/rest/v1/members') return Response.json(options.denied ? [] : [{id:'member'}]);
+  if(url.pathname==='/rest/v1/members') {
+   if (!url.searchParams.has('member_roles.role_slug')) return Response.json([]);
+   return Response.json(options.denied ? [] : [{member_roles:[{role_slug: options.role || 'club_admin'}]}]);
+  }
+  if(url.pathname==='/rest/v1/rpc/snh_inbox_alert_settings') {
+   return Response.json({ editable:JSON.parse(init.body).p_editable, routes:[] });
+  }
+  if(url.pathname==='/rest/v1/rpc/snh_set_inbox_alert_recipient') return Response.json(true);
   if(url.pathname==='/rest/v1/rpc/snh_notification_live_status') return Response.json({rolling_limit:100,per_run_limit:10,sent_last_24h:0,in_flight:0,used:0,remaining:100,eligible_pending:1,waiting_pending:0,expired_pending:0});
   if(url.pathname==='/rest/v1/rpc/snh_observe_notification_backlog') return Response.json(null);
   if(url.pathname==='/rest/v1/integration_status') return new Response(null,{status:201});
   if(url.pathname==='/rest/v1/rpc/snh_operations_dispatch_request') {
+   assert.equal(init.headers.get('Authorization'),'Bearer user-session');
+   return options.auditError ? Response.json({message:'failed'},{status:500}) : Response.json(null);
+  }
+  if(url.pathname==='/rest/v1/rpc/snh_operations_template_test_request') {
    assert.equal(init.headers.get('Authorization'),'Bearer user-session');
    return options.auditError ? Response.json({message:'failed'},{status:500}) : Response.json(null);
   }
@@ -42,6 +53,44 @@ test('Operations rejects non-admins before configuration or tests',async t=>{
  const f=setup(t,'operations',{denied:true});
  assert.equal((await f.request({action:'test_matchplay'})).status,403);
  assert.equal(f.calls.length,2);
+});
+test('Template inventory documents the dispatcher templates and requires administrator access',async t=>{
+ const denied=setup(t,'email-template-tester',{denied:true});
+ assert.equal((await denied.request({action:'configuration'})).status,403);
+ const f=setup(t,'email-template-tester');
+ const response=await f.request({action:'configuration'});
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.equal(body.configured,false);
+ assert.equal(body.test_email,null);
+ const dispatcherAliases=new Set(sources['notification-dispatch'].match(/snhpc-[a-z-]+-v\d+/g));
+ assert.deepEqual(new Set(body.templates.map(template=>template.alias)),dispatcherAliases);
+ for(const template of body.templates) {
+  assert.ok(template.name && template.description && template.trigger && template.audience,template.alias);
+ }
+});
+test('Template tests validate sample data and send only to the staging test inbox',async t=>{
+ const f=setup(t,'email-template-tester',{env:{
+  SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co',NOTIFICATION_TEST_EMAIL:' test@example.com ',
+  RESEND_API_KEY:'private-key',NOTIFICATION_FROM:'Club <sender@example.com>',
+ }});
+ const config=await (await f.request({action:'configuration'})).json();
+ assert.equal(config.configured,true);
+ assert.equal(config.test_email,'test@example.com');
+ const alias='snhpc-member-signup-alert-v1';
+ const variables={NEW_USER_NAME:'Mina',NEW_USER_EMAIL:'mina@invalid.test'};
+ assert.equal((await f.request({action:'send_test',alias,variables})).status,400);
+ assert.ok(!f.calls.some(c=>c.url.hostname==='api.resend.com'));
+ variables.NEW_USER_EMAIL='mina@example.com';
+ assert.equal((await f.request({action:'send_test',alias,variables})).status,200);
+ const send=f.calls.find(c=>c.url.hostname==='api.resend.com');
+ const email=JSON.parse(send.init.body);
+ assert.deepEqual(email.to,[config.test_email]);
+ assert.equal(email.template.id,alias);
+ assert.match(email.template.variables.SUBJECT_PREFIX,/STAGING TEMPLATE TEST/);
+ const audit=f.calls.find(c=>c.url.pathname.endsWith('/snh_operations_template_test_request'));
+ assert.ok(audit && f.calls.indexOf(audit)<f.calls.indexOf(send));
+ assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('/notification_outbox')));
 });
 test('configuration contains booleans, no credentials',async t=>{
  const f=setup(t,'operations'); const response=await f.request({action:'configuration'});
@@ -147,7 +196,7 @@ for (const action of ['synthetic', 'send_preview']) test(action + ' still sends 
  assert.ok(!f.calls.some(c=>/snh_(claim_notification|finish_notification|expire_notification_jobs)/.test(c.url.pathname)));
 });
 
-test('Inbound preview requires a Club Administrator and returns only plain text',async t=>{
+test('Inbound preview denies unassigned accounts and returns only plain text',async t=>{
  const denied=setup(t,'operations',{denied:true});
  assert.equal((await denied.request({action:'inbound_preview',id:7})).status,403);
  assert.equal(denied.calls.length,2);
@@ -155,4 +204,43 @@ test('Inbound preview requires a Club Administrator and returns only plain text'
  const response=await allowed.request({action:'inbound_preview',id:7});
  assert.deepEqual(await response.json(),{text:'Plain text'});
  assert.equal(allowed.calls[2].url.searchParams.get('id'),'eq.7');
+});
+test('Inbox role can review mail and see read-only routing, while Operations and edits stay admin-only',async t=>{
+ const f=setup(t,'operations',{role:'inbox_member'});
+ const preview=await f.request({action:'inbound_preview',id:1});
+ assert.equal(preview.status,200);
+ assert.deepEqual(await preview.json(),{text:'Plain text'});
+ assert.equal((await f.request({action:'inbound_review',id:1})).status,200);
+ const settings=await f.request({action:'inbound_alert_settings'});
+ assert.equal((await settings.json()).editable,false);
+ for (const action of ['configuration','dispatch','inbound_send_sample','inbound_set_alert_recipient']) {
+  assert.equal((await f.request({action, address:'support@snhpinballclub.com', member_id:null})).status,403);
+ }
+ assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('snh_set_inbox_alert_recipient')));
+});
+test('Club administrators can assign or turn off a mailbox alert',async t=>{
+ const f=setup(t,'operations');
+ assert.equal((await (await f.request({action:'inbound_alert_settings'})).json()).editable,true);
+ const response=await f.request({action:'inbound_set_alert_recipient',address:'support@snhpinballclub.com',member_id:null});
+ assert.equal(response.status,200);
+ const write=f.calls.find(c=>c.url.pathname.endsWith('snh_set_inbox_alert_recipient'));
+ assert.deepEqual(JSON.parse(write.init.body),{p_address:'support@snhpinballclub.com',p_member_id:null});
+});
+
+
+test('club inbox staging preview names the mailbox and links to the staging site', async t => {
+ const id = '00000000-0000-0000-0000-000000000001';
+ const f = setup(t, 'notification-dispatch', {
+  env: {SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co', NOTIFICATION_DELIVERY_MODE:'queue_test',
+   NOTIFICATION_TEST_EMAIL:'test@example.com', RESEND_API_KEY:'private-provider', NOTIFICATION_FROM:'club@example.com'},
+  queue: [{id,kind:'inbound_email',subject:'Inbox alert',body:'Body',status:'pending',
+   template_variables:{MAILBOX_NAMES:'Info, Support'}}],
+ });
+ const result = await f.request({action:'send_preview',notification_id:id}, {'x-notification-secret':'private-dispatch'});
+ assert.equal(result.status,200);
+ const email = JSON.parse(f.calls.find(call => call.url.hostname === 'api.resend.com').init.body);
+ assert.deepEqual(email.to,['test@example.com']);
+ assert.equal(email.template.id,'snhpc-club-inbox-alert-v1');
+ assert.equal(email.template.variables.MAILBOX_NAMES,'Info, Support');
+ assert.equal(email.template.variables.CLUB_INBOX_URL,'https://staging.snhpinballclub.com/members.html?panel=inbox');
 });

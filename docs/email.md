@@ -197,8 +197,11 @@ The Resend template must be published and available to the API key configured fo
 
 ### Template tester
 
-Operations → Messaging includes an Email template tester for the templates registered in
-the Operations Edge Function. It offers editable example values and optional
+Operations → Messaging → Templates lists the automated website emails registered
+in the `email-template-tester` Edge Function. The inventory describes the
+implemented triggers and audiences. Delivery depends on the environment's
+configuration. The same registry supplies the tester's options and example fields.
+The tester offers editable example values and optional
 LLM-generated fictional values, then sends the rendered Resend template only to
 `NOTIFICATION_TEST_EMAIL`. It does not create or consume an outbox item and is
 available independently of notification delivery mode. Test subjects and a
@@ -208,11 +211,15 @@ audited without storing the sample values.
 AI sample generation uses `OPENAI_PLATFORM_KEY` and the existing monthly AI
 spending cap. Its usage is tracked as `email_template_test_data` in Operations
 → AI Usage. Sample email fields are restricted to the reserved `example.com`
-domain. When adding a template, register its alias, variable descriptions and
+domain. When adding a template, register its alias, purpose, trigger, audience, variable descriptions and
 safe example values in `supabase/functions/email-template-tester/index.ts`; include the
 `SUBJECT_PREFIX` and `PREVIEW_BANNER` variables so the test copy is clearly
 labeled, and map any HTML-specific escaped variables. The tester only sends
 templates from this allowlist.
+
+Deploy the updated `email-template-tester` function to staging for preview
+review when inventory metadata changes. A frontend Deploy Preview uses the
+deployed staging function.
 
 Use `preview` and **Send preview** to verify individual queued messages without consuming them. Review the staging queue and verify ownership of the configured test inbox before separately activating `queue_test`. Scheduled runs can start consuming the staging queue as soon as the mode is active.
 
@@ -249,7 +256,11 @@ Auth email templates are edited in Supabase Dashboard → Authentication → Ema
 
 Resend receives mail for the club's custom domain. The former Cloudflare Email Routing forward from support to the operator inbox was temporary and has been removed.
 
-Club Administrators can use **Operations → Messaging → Inbound** to review mail for Info, Support, Webmaster and other addresses handled by Resend. The webhook stores metadata, the scheduled worker classifies messages, and Preview fetches the plain-text body from Resend on demand. Provider retention limits preview availability. Marking mail reviewed records the reviewer and time in Supabase. The view displays the Needs attention count.
+Members with the **Inbox** role and Club Administrators can use **Club Inbox** in the signed-in navigation to review mail for Info, Support, Webmaster and other addresses handled by Resend. Club Administrators grant the Inbox role through Member Management and manage recipient assignments under **Club Inbox → Alert settings**. Each of Info, Support and Webmaster starts with **None**. Assign an eligible verified Inbox member or Club Administrator to receive alerts for that address. Inbox members can see the current assignments.
+
+For new human messages and replies, classification queues an alert that uses the Resend template `snhpc-club-inbox-alert-v1`. It names the assigned mailbox or mailboxes and links to Club Inbox. Older queued alerts retain their plain-text message. Club Inbox links to Info, Support and Webmaster in Resend, where authorized staff can respond. The alert omits the incoming subject, sender and message body. A person covering more than one address gets one alert for the same message. Before sending, the dispatcher checks that the message still needs review and the same recipient remains eligible and assigned. Alerts use the existing dispatcher delivery mode. The staging synthetic sample targets Support so you can exercise this flow using staging `queue_test`. Outbound queue details stay in Club Administrator Operations.
+
+The original **Operations → Messaging → Inbound** view also links to Club Inbox. The webhook stores metadata, the scheduled worker classifies messages, and Preview fetches the plain-text body from Resend on demand. Provider retention limits preview availability. Marking mail reviewed records the reviewer and time in Supabase. The view displays the Needs attention count.
 
 ### Provisioning and verification
 

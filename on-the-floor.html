@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" class="clubhouse club-games">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="See how long each pinball machine has been on the floor at Southern New Hampshire Pinball Club.">
+  <title>Time on Tilt | Southern New Hampshire Pinball Club</title>
+  <script src="assets/js/theme.js"></script>
+  <script defer src="/assets/js/umami-analytics.js"></script>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/clubhouse.css">
+  <link rel="stylesheet" href="assets/css/club-games.css">
+  <link rel="stylesheet" href="assets/css/floor-tenure.css">
+</head>
+<body class="floor-page">
+  <a class="club-skip" href="#games-main">Skip to content</a>
+  <header id="page-top" tabindex="-1">
+    <a class="club-brand" href="index.html"><img src="assets/images/SNHPC_logo_color.png" alt="Southern New Hampshire Pinball Club" width="150"></a>
+    <div class="club-header-links">
+      <nav aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="events.html">Events</a>
+        <a href="games.html" aria-current="page">Games</a>
+        <a href="merch.html">Merch</a>
+        <a href="photos.html">Photos</a>
+        <a href="resources.html">Resources</a>
+        <a href="about.html">About</a>
+        <a href="signin.html" data-site-account-link>Members</a>
+      </nav>
+      <div class="club-header-utilities" aria-label="Appearance and account controls">
+        <label class="club-theme-label" for="club-theme">Appearance
+          <select id="club-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+        </label>
+        <span data-site-account-actions></span>
+      </div>
+    </div>
+  </header>
+  <main id="games-main" class="floor-main">
+    <div class="club-page-heading games-page-heading">
+      <a href="games.html">← Back to Games</a>
+    </div>
+    <div class="floor-hero">
+      <h1>Time on <em>Tilt</em></h1>
+      <p class="floor-lead">From fresh arrivals to club fixtures, see how long today’s lineup has been at the club.</p>
+    </div>
+    <section class="floor-panel" aria-labelledby="floor-heading">
+      <div class="floor-heading">
+        <div>
+          <h2 id="floor-heading">Today’s lineup</h2>
+          <p id="floor-status" role="status">Loading lineup…</p>
+        </div>
+        <div id="floor-controls" class="floor-controls" hidden>
+          <fieldset id="floor-view" class="floor-view">
+            <legend>Compare time at the club</legend>
+            <label><input type="radio" name="floor-view" value="current" checked><span>Current stint</span></label>
+            <label><input type="radio" name="floor-view" value="all"><span>All time</span></label>
+          </fieldset>
+          <fieldset id="floor-sort" class="floor-view">
+            <legend>Sort by time at the club</legend>
+            <label><input type="radio" name="floor-sort" value="newest" checked><span>Newest first</span></label>
+            <label><input type="radio" name="floor-sort" value="oldest"><span>Oldest first</span></label>
+          </fieldset>
+        </div>
+      </div>
+      <noscript><p class="floor-note">Enable JavaScript to view the lineup.</p></noscript>
+      <p id="floor-note" class="floor-note" aria-live="polite"></p>
+      <div id="floor-axis" class="floor-axis" aria-hidden="true" hidden></div>
+      <ol id="floor-list" class="floor-list"></ol>
+    </section>
+  </main>
+  <script defer src="assets/js/config.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script defer src="assets/js/supabase-init.js"></script>
+  <script defer src="assets/js/site-auth.js"></script>
+  <script defer src="assets/js/public-data.js"></script>
+  <script defer src="assets/js/game-image-delivery.js"></script>
+  <script defer src="assets/js/floor-tenure.js"></script>
+  <script defer src="assets/js/site-account.js"></script>
+  <script defer src="assets/js/clubhouse.js"></script>
+</body>
+</html>

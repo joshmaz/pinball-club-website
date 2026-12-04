@@ -146,6 +146,7 @@ test('public floor reference filters, copies exact scores, and gates inline edit
     const node = element(tag);
     node.textContent = text;
     node.append = (...children) => node.children.push(...children);
+    node.prepend = (...children) => node.children.unshift(...children);
     return node;
   }
   document.createElement = createNode;
@@ -160,9 +161,10 @@ test('public floor reference filters, copies exact scores, and gates inline edit
     {id:'4', title:'World Cup Soccer', opdbId:'G42E2-MQP9e', active:true}
   ];
   const context = {
-    document, window:{}, profileText:createNode, setTimeout:()=>{},
+    document, window:{SNHGameImages:{createBackglassThumbnail: (game, live) => createNode('a', live ? game.id : '')}},
+    profileText:createNode, setTimeout:()=>{},
     navigator:{clipboard:{writeText:async value => { copied = value; }}},
-    fetchGamesCatalogPayload:async () => ({games}), enrichGamesPayload:()=>{},
+    fetchGamesCatalogPayload:async () => ({games, source:'supabase'}), enrichGamesPayload:()=>{},
     todayIsoDate:()=> '2026-11-19', isSoftDeletedGame:()=>false,
     isGameActiveOnDate:game=>game.active, gameHasCatalogUuid:()=>true,
     gameProfileRpc:async (_, {p_game_id})=>({pingolfTargets:({
@@ -175,6 +177,7 @@ test('public floor reference filters, copies exact scores, and gates inline edit
   await flush();
   const lineup = nodes.get('pingolf-list').children;
   assert.deepEqual(lineup.map(row=>row.children[0].textContent), ['Godzilla (Pro)', 'Road Kings', 'World Cup Soccer']);
+  assert.equal(lineup[0].children[0].children[0].textContent, '1');
   assert.equal(lineup[1].children[1].children[1].textContent, 'Add target');
   assert.equal(lineup[2].children[1].children[1].textContent, 'Edit targets');
   const [display, edit] = lineup[0].children[1].children;
@@ -200,6 +203,7 @@ test('course requires nine machines, preserves pick order, and prints the select
     const node = element(tag);
     node.textContent = text;
     node.append = (...children) => node.children.push(...children);
+    node.prepend = (...children) => node.children.unshift(...children);
     return node;
   }
   document.createElement = make;
@@ -230,7 +234,7 @@ test('course requires nine machines, preserves pick order, and prints the select
   get('view-card').handlers.click();
   const holes = get('card-holes').children;
   assert.equal(holes.length, 9);
-  assert.equal(holes[0].children[1].textContent, 'Machine 1');
+  assert.equal(holes[0].children[1].children[0].textContent, 'Machine 1');
   assert.equal(holes[8].children[2].children[0].textContent, '________________');
   const [label, select] = holes[0].children[2].children;
   assert.equal(label.textContent, '80,000,000 points');

@@ -8,7 +8,7 @@
       domain: "website",
       level: "admin",
       assignable: true,
-      inherits: Object.freeze(["membership_admin", "events_admin", "photos_admin", "games_admin", "publishing_admin", "game_coordinator"])
+      inherits: Object.freeze(["membership_admin", "events_admin", "photos_admin", "games_admin", "publishing_admin", "game_coordinator", "inbox_member"])
     }),
     membership_editor: Object.freeze({
       displayName: "Membership Editor",
@@ -83,6 +83,13 @@
     game_coordinator: Object.freeze({
       displayName: "Game Coordinator",
       domain: "rotation",
+      level: "volunteer",
+      assignable: true,
+      inherits: Object.freeze([])
+    }),
+    inbox_member: Object.freeze({
+      displayName: "Inbox",
+      domain: "messaging",
       level: "volunteer",
       assignable: true,
       inherits: Object.freeze([])
@@ -270,7 +277,7 @@
     var slug = String(roleSlug || "").trim().toLowerCase();
     if (!Object.prototype.hasOwnProperty.call(ROLE_CATALOG, slug) || !ROLE_CATALOG[slug].assignable) return false;
     return memberHasAnyRole(userRoles, "club_admin") ||
-      (slug !== "club_admin" && slug !== "membership_admin" && memberHasAnyRole(userRoles, "membership_admin"));
+      (slug !== "club_admin" && slug !== "membership_admin" && slug !== "inbox_member" && memberHasAnyRole(userRoles, "membership_admin"));
   }
 
   window.SNHSiteAuth = {

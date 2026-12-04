@@ -433,7 +433,7 @@ async function fetchGamesCatalogPayload() {
       if (allowed) note.textContent = window.SNHPublicData.sourceLabel(result);
     });
   }
-  return { games: result.data };
+  return { games: result.data, source: result.source };
 }
 
 /** Club opened Jan 2016; Pinball Map coverage starts 2017, so legacy imports often lack stint dates. */

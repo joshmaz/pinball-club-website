@@ -45,6 +45,7 @@
 <script src="assets/js/member-membership-trends.js"></script>
   <script src="assets/js/member-role-presentation.js"></script>
   <script src="assets/js/member-operations-panel.js"></script>
+  <script src="assets/js/member-inbox-panel.js"></script>
   <script src="assets/js/member-audit-panel.js"></script>
   <script src="assets/js/member-games-panel.js"></script>
   <script src="assets/js/member-photos-panel.js"></script>
@@ -131,6 +132,9 @@
             </li>
             <li data-member-rbac-nav data-rbac-roles="publishing_editor,publishing_admin,club_admin">
               <button type="button" class="members-sidebar-link" data-member-panel="publishing" id="member-nav-publishing" aria-controls="member-panel-publishing">Publishing</button>
+            </li>
+            <li data-member-rbac-nav data-rbac-roles="inbox_member,club_admin">
+              <button type="button" class="members-sidebar-link" data-member-panel="inbox" id="member-nav-inbox" aria-controls="member-panel-inbox">Club Inbox</button>
             </li>
             <li data-member-rbac-nav data-rbac-roles="club_admin">
               <button type="button" class="members-sidebar-link" data-member-panel="operations" id="member-nav-operations" aria-controls="member-panel-operations">Operations</button>
@@ -338,15 +342,6 @@
                   </form>
                 </details>
               </section>
-              <section class="executive-tool" aria-labelledby="club-inboxes-heading">
-                <h4 id="club-inboxes-heading">Club Inboxes</h4>
-                <p>Sign in to Resend to read and reply.</p>
-                <ul class="executive-inboxes">
-                  <li><a href="https://resend.com/inboxes/info@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Info <span aria-hidden="true">↗</span></a><span>General inquiries, visits, and events</span></li>
-                  <li><a href="https://resend.com/inboxes/support@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Support <span aria-hidden="true">↗</span></a><span>Member questions, account access, and welcome email replies</span></li>
-                  <li><a href="https://resend.com/inboxes/webmaster@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Webmaster <span aria-hidden="true">↗</span></a><span>Website issues and technical correspondence</span></li>
-                </ul>
-              </section>
             </div>
           </section>
 
@@ -470,6 +465,27 @@
           </section>
         </div>
 
+        <div id="member-panel-inbox" class="member-panel" role="region" aria-labelledby="member-nav-inbox" tabindex="-1" aria-hidden="true">
+          <div class="club-inbox-heading">
+            <h2>Club Inbox</h2>
+            <p>From first visits to member questions, this is where club mail comes in.</p>
+          </div>
+          <div id="club-inbox-toolbar" class="club-inbox-toolbar"></div>
+          <nav class="club-inbox-mailboxes" aria-label="Resend mailboxes">
+            <p>Ready to reply? Open the mailbox in Resend.</p>
+            <ul>
+              <li><a href="https://resend.com/inboxes/info@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Info <span aria-hidden="true">↗</span></a></li>
+              <li><a href="https://resend.com/inboxes/support@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Support <span aria-hidden="true">↗</span></a></li>
+              <li><a href="https://resend.com/inboxes/webmaster@snhpinballclub.com" target="_blank" rel="noopener noreferrer">Webmaster <span aria-hidden="true">↗</span></a></li>
+            </ul>
+          </nav>
+          <div id="club-inbox-content"></div>
+          <details id="club-inbox-settings" class="club-inbox-settings">
+            <summary>Alert settings</summary>
+            <div id="club-inbox-routes"></div>
+          </details>
+        </div>
+
         <div id="member-panel-operations" class="member-panel" role="region" aria-labelledby="member-nav-operations" tabindex="-1" aria-hidden="true">
           <h2>Operations Overview</h2>
           <p>Integration health, cache policies, messaging, and background jobs.</p>
@@ -492,7 +508,7 @@
                 <option value="games">Games</option>
                 <option value="photos">Photos</option>
               </select>
-              <label for="member-audit-automated"><input type="checkbox" id="member-audit-automated"> Show automated activity</label>
+              <label for="member-audit-automated"><input type="checkbox" id="member-audit-automated"> Show legacy system activity</label>
               <button type="button" class="members-sidebar-link" id="member-audit-refresh">Refresh history</button>
             </p>
             <p id="member-audit-status" class="members-page-status" role="status" aria-live="polite"></p>
@@ -1037,11 +1053,14 @@
         }
       }
 
+      window.SNHTrackMemberPageView?.(id);
+
       if (id === "member-admin" && typeof onMemberAdminPanelShown === "function") {
         onMemberAdminPanelShown();
       }
       if (id === "executive" && window.SNHMemberClubDocuments) void window.SNHMemberClubDocuments.load();
       if (id === "publishing" && window.SNHMemberPublishingPanel) void window.SNHMemberPublishingPanel.load(userRoles);
+      if (id === "inbox" && window.SNHClubInbox) void window.SNHClubInbox.load();
       if (id === "operations" && window.SNHMemberOperationsPanel) void window.SNHMemberOperationsPanel.load();
       if (id === "events" && !options.skipPanelLoad && typeof onEventsPanelShown === "function") {
         onEventsPanelShown();
@@ -1151,6 +1170,7 @@
       var toCsv = portal.rolesToCsv || function (arr) { return (arr || []).join(","); };
       var panelRoleMap = {
         "member-admin": groups.MEMBERSHIP_MANAGE_ACCESS || ["membership_editor", "membership_admin", "club_admin"],
+        inbox: ["inbox_member", "club_admin"],
         "operations": ["club_admin"],
         publishing: groups.PUBLISHING_ACCESS || ["publishing_editor", "publishing_admin", "club_admin"],
         events: groups.EVENTS_MANAGE_ACCESS || ["events_editor", "events_admin", "club_admin"],

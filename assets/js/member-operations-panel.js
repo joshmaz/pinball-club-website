@@ -1,4 +1,11 @@
 (function () {
+  var systemLog = null, systemLogSource = '', systemLogExpanded = false;
+  var systemSourceNames = {
+    cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
+    membership_snapshot: 'Membership snapshots', notification_dispatch: 'Notification dispatch',
+    opdb_reference_sync: 'OPDB reference archive', pinballmap_ingest: 'Pinball Map ingest',
+    pintips_import: 'PinTips import', publishing_discord: 'Discord publishing'
+  };
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
@@ -22,7 +29,7 @@
     var params = new URLSearchParams(window.location.search);
     params.set('panel', 'operations'); params.set('section', current);
     if (current === 'messaging' && messagingView === 'outbound' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
-    if (current === 'messaging' && messagingView === 'inbound') params.set('mail', 'inbound'); else params.delete('mail');
+    if (current === 'messaging' && messagingView !== 'outbound') params.set('mail', messagingView); else params.delete('mail');
     params.delete('game'); params.delete('event');
     window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
   }
@@ -32,9 +39,13 @@
     if (messageStatus !== undefined) { filter = messageStatus; messagingView = 'outbound'; }
     route();
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); }
-    else if (current === 'messaging' && messagingView === 'inbound') await loadInbound(false);
-    else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await loadMessages(false); }
-    else if (!snapshot) await load();
+    else if (current === 'messaging') {
+      if (!snapshot) await load();
+      else if (messagingView === 'inbound') await loadInbound(false);
+      else if (messagingView === 'templates') await loadTemplates();
+      else await loadMessages(false);
+    }
+    else if (!snapshot || (current === 'overview' && !systemLog)) await load();
     else render();
   }
   async function cleanup() {
@@ -253,17 +264,44 @@
     return card;
   }
 
-  function renderEmailTemplateTester(parent) {
+  function renderTemplates() {
     var config = templateTesterConfiguration;
+    var templates = config ? config.templates || [] : [];
+    el('h4', 'Email templates', content);
+    el('p', 'Review the automated website emails registered for testing and send a sample to the configured test inbox. Delivery depends on the environment’s notification settings.', content);
+    if (!config) {
+      el('p', 'Email templates could not load. Check your session and deployment, then refresh.', content);
+      return;
+    }
+    if (!templates.length) {
+      el('p', 'No email templates are registered for testing yet.', content);
+      return;
+    }
+    var inventory = el('ul', null, content);
+    inventory.className = 'operations-template-inventory';
+    inventory.setAttribute('role', 'list');
+    templates.forEach(function (template) {
+      var item = el('li', null, inventory);
+      el('h5', template.name, item);
+      el('p', template.description, item);
+      if (template.trigger) el('p', 'When sent: ' + template.trigger, item);
+      if (template.audience) el('p', 'Recipients: ' + template.audience, item);
+      if (config.configured) {
+        var choose = button('Use in tester', item, function () { chooseTemplate(template.alias); });
+        choose.setAttribute('aria-label', 'Use ' + template.name + ' in tester');
+      }
+    });
+    var chooseTemplate = renderEmailTemplateTester(content, config, templates);
+  }
+
+  function renderEmailTemplateTester(parent, config, templates) {
     var card = el('section', null, parent); card.className = 'operations-provider operations-email-template-tester';
     el('h4', 'Email template tester', card);
     el('p', 'Send a rendered template to the configured test inbox. This does not create or consume a notification.', card);
-    if (!config || !config.configured) {
+    if (!config.configured) {
       el('p', 'Template testing is unavailable until the test inbox, sender, and Resend key are configured.', card);
       return;
     }
-    var templates = config.templates || [];
-    if (!templates.length) { el('p', 'No email templates are registered for testing yet.', card); return; }
     var templateLabel = el('label', 'Email template ', card);
     var templateSelect = el('select', null, templateLabel);
     templates.forEach(function (template) {
@@ -271,7 +309,10 @@
       option.value = template.alias;
     });
     var selected = templates[0];
-    var fieldsWrap = el('div', null, card);
+    var sampleData = el('fieldset', null, card);
+    sampleData.className = 'operations-email-template-samples';
+    el('legend', 'Sample data', sampleData);
+    var fieldsWrap = el('div', null, sampleData);
     fieldsWrap.className = 'operations-email-template-fields';
     var fieldInputs = {};
     var generated = false;
@@ -283,27 +324,36 @@
         var fieldWrap = el('div', null, fieldsWrap);
         fieldWrap.className = 'operations-email-template-field';
         var label = el('label', field.label, fieldWrap);
-        var input = el('input', null, fieldWrap);
+        var mailboxField = template.alias === 'snhpc-club-inbox-alert-v1' && field.key === 'MAILBOX_NAMES';
+        var input = el(mailboxField ? 'select' : 'input', null, fieldWrap);
         input.id = 'operations-email-template-field-' + index;
         label.htmlFor = input.id;
-        input.type = 'text'; input.maxLength = 100; input.value = values[field.key] || field.sample || '';
-        input.setAttribute('maxlength', '100');
+        if (mailboxField) {
+          var mailboxes = ['Info', 'Support', 'Webmaster'];
+          mailboxes.forEach(function (mailbox) { el('option', mailbox, input).value = mailbox; });
+          input.value = mailboxes.includes(values[field.key]) ? values[field.key] : 'Support';
+        } else {
+          input.type = 'text'; input.maxLength = 100; input.value = values[field.key] || field.sample || '';
+          input.setAttribute('maxlength', '100');
+        }
         input.setAttribute('aria-label', field.label);
         fieldInputs[field.key] = input;
       });
       generated = false;
     }
-    showValues(selected, {});
     templateSelect.value = selected.alias;
-    templateSelect.addEventListener('change', function () {
+    function updateSelection() {
       selected = templates.find(function (template) { return template.alias === templateSelect.value; }) || templates[0];
       showValues(selected, {});
-    });
-    el('p', config.ai_sample_configured
-      ? 'AI-generated samples are fictional and charged to the club’s monthly AI budget. Email examples are restricted to example.com.'
-      : 'AI sample generation is not configured. Example data is still available.', card);
-    button('Use example data', card, function () { showValues(selected, {}); });
-    var generateButton = button('Generate fake data with AI', card, async function () {
+      sampleData.hidden = !(selected.fields || []).length;
+      generateButton.hidden = generateButton.unavailable();
+      aiHelp.hidden = generateButton.hidden;
+      generateButton.disabled = busy || generateButton.hidden;
+    }
+    templateSelect.addEventListener('change', updateSelection);
+    var aiHelp = el('p', 'AI-generated samples are fictional and charged to the club’s monthly AI budget. Email examples are restricted to example.com.', sampleData);
+    button('Use example data', sampleData, function () { showValues(selected, {}); });
+    var generateButton = button('Generate fake data with AI', sampleData, async function () {
       if (busy) return;
       busy = true; setBusy(); status.textContent = 'Generating fictional sample data...';
       try {
@@ -314,15 +364,92 @@
       } catch (error) { status.textContent = error.message; }
       finally { busy = false; setBusy(); }
     });
-    if (!config.ai_sample_configured) generateButton.unavailable = function () { return true; };
-    generateButton.disabled = busy || Boolean(generateButton.unavailable());
-    button('Send template test', card, function () {
+    generateButton.unavailable = function () {
+      return sampleData.hidden || !config.ai_sample_configured || selected.alias === 'snhpc-club-inbox-alert-v1';
+    };
+    updateSelection();
+    var sendControls = el('div', null, card);
+    sendControls.className = 'operations-email-template-send';
+    if (config.test_email) {
+      el('p', 'Check ' + config.test_email + ' for the test email.', sendControls);
+    }
+    button('Send template test', sendControls, function () {
       var variables = {};
       Object.keys(fieldInputs).forEach(function (key) { variables[key] = fieldInputs[key].value; });
       var alias = selected.alias, usedAi = generated;
       mutate(function () {
         return templateEdge('send_test', { alias: alias, variables: variables, aiSampleUsed: usedAi });
       }, 'Send this rendered template only to the configured test inbox? It will be labeled as a template test and no member will be contacted.');
+    });
+    return function (alias) {
+      templateSelect.value = alias;
+      updateSelection();
+      templateSelect.focus();
+    };
+  }
+
+  function systemSourceName(job) {
+    return Object.hasOwn(systemSourceNames, job) ? systemSourceNames[job] : job.replace(/_/g, ' ');
+  }
+
+  async function loadSystemLog(source) {
+    try {
+      var rows = await rpc('snh_operations_system_log', source ? { p_source: source } : {});
+      return Array.isArray(rows) ? rows : null;
+    } catch { return null; }
+  }
+
+  function renderSystemActivity(parent) {
+    var recent = el('details', null, parent);
+    recent.open = systemLogExpanded;
+    recent.addEventListener('toggle', function () { systemLogExpanded = recent.open; });
+    el('summary', 'Recent system activity', recent);
+
+    var label = el('label', 'Source ', recent);
+    var source = el('select', null, label);
+    el('option', 'All sources', source).value = '';
+    var jobs = [...new Set(snapshot.jobs.map(function (run) { return run.job; }))];
+    if (systemLogSource && !jobs.includes(systemLogSource)) jobs.push(systemLogSource);
+    jobs.sort(function (a, b) { return systemSourceName(a).localeCompare(systemSourceName(b)); });
+    jobs.forEach(function (job) { el('option', systemSourceName(job), source).value = job; });
+    source.value = systemLogSource;
+
+    var results = el('div', null, recent);
+    results.setAttribute('aria-live', 'polite');
+    function show(runs) {
+      results.replaceChildren();
+      if (!runs) {
+        el('p', 'System activity unavailable.', results);
+      } else if (!runs.length) {
+        el('p', 'No runs recorded in the last 30 days.', results);
+      } else {
+        var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], results);
+        runs.forEach(function (run) {
+          var row = el('tr', null, activity);
+          el('td', date(run.started_at), row);
+          var job = el('td', systemSourceName(run.job), row);
+          el('small', run.id, el('div', null, job));
+          el('td', run.severity, row);
+          var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
+          if (run.change_count === 0) result += ' · No changes';
+          else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
+          el('td', result, row);
+        });
+      }
+    }
+    show(systemLog);
+    var request = 0;
+    source.addEventListener('change', async function () {
+      var selected = source.value, requested = ++request;
+      systemLogSource = selected;
+      systemLog = null;
+      results.replaceChildren();
+      el('p', 'Loading system activity…', results);
+      var runs = await loadSystemLog(selected);
+      if (requested === request && systemLogSource === selected) {
+        systemLog = runs;
+        show(runs);
+      }
     });
   }
 
@@ -448,6 +575,10 @@
       el('p', snapshot.cache.total + ' resources | ' + snapshot.cache.expired + ' expired | ' + snapshot.cache.cleanup_eligible + ' eligible for cleanup', cacheCard);
       el('p', snapshot.integrations.filter(function (r) { return r.resource_type !== 'connection_test' && r.last_error_at && (!r.last_success_at || r.last_error_at >= r.last_success_at); }).length + ' resources with an unresolved request error', cacheCard);
       button('View cache', cacheCard, function () { selectSection('cache'); });
+      var activityCard = el('section', null, cards);
+      activityCard.className = 'operations-system-activity';
+      renderSystemActivity(activityCard);
+
       el('p', 'Health reflects the latest recorded requests, not continuous monitoring.', content);
     }
     if (current === 'ai-usage') {
@@ -515,7 +646,7 @@
     if (current === 'messaging') {
       renderMessagingTabs();
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
-      renderEmailTemplateTester(content);
+      if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
       select.value = filter; select.addEventListener('change', async function () {
@@ -648,21 +779,26 @@
   }
   function renderMessagingTabs() {
     var views = el('div', null, content);
+    views.className = 'operations-messaging-views';
     views.setAttribute('role', 'group');
     views.setAttribute('aria-label', 'Messaging views');
-    ['outbound', 'inbound'].forEach(function (view) {
-      var tab = button(view === 'inbound' ? 'Inbound' : 'Outbound', views, function () {
+    Object.entries({ outbound: 'Outbound', inbound: 'Inbound', templates: 'Templates' }).forEach(function ([view, label]) {
+      var tab = button(label, views, function () {
+        if (busy) return;
         messagingView = view;
-        selectSection('messaging');
+        return selectSection('messaging');
       });
       tab.setAttribute('aria-pressed', String(view === messagingView));
     });
   }
   function renderInbound() {
     el('h4', 'Inbound email', content);
+    var inboxLink = el('a', 'Open Club Inbox', el('p', null, content));
+    inboxLink.href = '?panel=inbox';
     if (canSendInboundSample) {
       var controls = el('div', null, content);
-      var label = el('label', 'Sample email ', controls);
+      controls.className = 'operations-inbound-sample';
+      var label = el('label', 'Sample email', controls);
       var sample = el('select', null, label);
       Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
         .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });
@@ -751,19 +887,36 @@
   async function loadMessages(append) {
     if (busy) return; busy=true; setBusy();
     try { await fetchMessages(append); render(); status.textContent='Messages refreshed.'; }
-    catch (error) { status.textContent=error.message; }
+    catch (error) {
+      if (!append) { messages = []; cursor = null; render(); }
+      status.textContent=error.message;
+    }
     finally { busy=false; setBusy(); }
+  }
+  async function loadTemplates() {
+    busy = true; setBusy();
+    try {
+      await loadTemplateTesterConfiguration();
+      render();
+      status.textContent = templateTesterConfiguration ? 'Email templates refreshed.' : 'Email templates could not load.';
+    } finally { busy = false; setBusy(); }
   }
   async function refresh() {
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); return; }
     snapshot = await rpc('snh_operations_snapshot');
+    if (current === 'overview') {
+      var source = systemLogSource;
+      var runs = await loadSystemLog(source);
+      if (source === systemLogSource) systemLog = runs;
+    }
     try { aiUsage = await rpc('snh_ai_usage_snapshot'); } catch { aiUsage = null; }
     try {var deliveries=await rpc('snh_publishing_discord_status');publishingDeliveries=Array.isArray(deliveries)?deliveries:null;} catch {publishingDeliveries=null;}
     try { pinballmap = await rpc('snh_operations_pinballmap'); pinballmapError=''; }
     catch { pinballmap=null; pinballmapError='Pinball Map import information could not load. Check access and deployment, then refresh.'; }
     try { configuration = await edge('configuration'); } catch { configuration=null; }
     if (current === 'messaging' && messagingView === 'inbound') await fetchInbound(false);
-    else if (current === 'messaging') { await loadTemplateTesterConfiguration(); await fetchMessages(false); }
+    else if (current === 'messaging' && messagingView === 'templates') await loadTemplateTesterConfiguration();
+    else if (current === 'messaging') await fetchMessages(false);
     render();
   }
   async function load() {
@@ -778,7 +931,10 @@
     root=document.getElementById('member-panel-operations'); if (!root) return;
     if (window.SNHMemberRoutes) current = window.SNHMemberRoutes.read().operationsSection || 'overview';
     if (window.location) { var candidate = new URLSearchParams(window.location.search).get('messageStatus'); if (['pending','sending','sent','failed','canceled'].indexOf(candidate) !== -1) filter=candidate; }
-    if (window.location && new URLSearchParams(window.location.search).get('mail') === 'inbound') messagingView = 'inbound';
+    if (window.location) {
+      var view = new URLSearchParams(window.location.search).get('mail');
+      if (view === 'inbound' || view === 'templates') messagingView = view;
+    }
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');
     tabs=document.getElementById('operations-sections');
     ['overview','integrations','ai-usage','cache','messaging','jobs','audit'].forEach(function (section) {

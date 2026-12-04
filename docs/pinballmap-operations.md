@@ -77,7 +77,7 @@ notice. The shared Notes template includes the source and each Note's details.
    preview/test mode before relying on live alerts. No new secrets are required.
 
 History begins when tracking is enabled; old audit entries are not reconstructed.
-The ledger retains its existing history policy, with only ten runs loaded in the
+Run history is kept for 30 days, with only ten runs loaded in the
 UI. If the Pinball Map read RPC is unavailable, other Operations sections still
 load and show a specific import-information error.
 

@@ -1860,6 +1860,9 @@
         "Last catalog sync from Pinball Map: " + formatLocalDateTime(row.last_ingest_at) + loc + ".";
       var s = row.ingest_summary;
       if (s && typeof s === "object") {
+        if (typeof s.change_count === 'number') {
+          line += s.change_count === 0 ? ' No changes.' : ' Changed records: ' + s.change_count + '.';
+        }
         var u = Number(s.updates_count);
         var c = Number(s.creates_count);
         var bits = [];

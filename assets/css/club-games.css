@@ -140,3 +140,26 @@
 .club-games .games-era-options input { accent-color: var(--club-teal); width: 18px; height: 18px; }
 .club-games .games-era-options button { min-height: 44px; font: inherit; padding: .4rem .7rem; background: var(--club-soft); color: var(--club-teal); border: 1px solid var(--club-control-line); border-radius: 3px; cursor: pointer; }
 .club-games .games-era-options :is(input,button):focus-visible { outline: 2px solid var(--club-teal); outline-offset: 3px; }
+
+.game-backglass-thumbnail {
+  width: 3.35rem;
+  height: 2.55rem;
+  flex: none;
+  overflow: hidden;
+  border-radius: .32rem;
+  background: var(--club-soft);
+}
+.game-backglass-thumbnail:is(:hover, :focus-visible)[href] {
+  outline: 2px solid var(--club-teal);
+  outline-offset: 2px;
+}
+.game-backglass-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.game-backglass-thumbnail img[hidden] { display: none; }
+@media (max-width: 640px) {
+  .game-backglass-thumbnail { width: 2.9rem; height: 2.15rem; }
+}

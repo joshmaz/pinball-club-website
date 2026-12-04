@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const source=await readFile(new URL('../assets/js/member-operations-panel.js',import.meta.url),'utf8');
-function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='preview') {
+function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='preview', systemLog=[], messaging={}) {
  function el(tag='div') {return {tag,children:[],dataset:{},attrs:{},listeners:{},textContent:'',
  appendChild(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;},
- addEventListener(k,v){this.listeners[k]=v;},reportValidity(){return true;},checkValidity(){return true;},
+ addEventListener(k,v){this.listeners[k]=v;},reportValidity(){return true;},checkValidity(){return true;},focus(){this.focused=true;},
  querySelectorAll(selector){return this.children.flatMap(c=>[...(selector.split(',').map(s=>s.trim()).includes(c.tag)?[c]:[]),...c.querySelectorAll(selector)]);}};}
  const nodes=new Map(['member-panel-operations','operations-content','operations-status','operations-sections','operations-refresh','operations-audit'].map(id=>[id,el()]));
  const root=nodes.get('member-panel-operations'); for(const [id,n] of nodes) if(id!=='member-panel-operations') root.appendChild(n);
@@ -14,14 +14,97 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  const data={integrations:[],messages:{pending:4,failed:2},notification_health:notificationHealth,cache:{total:3,expired:1,cleanup_eligible:0},jobs:jobs,policies:[
  {provider:'matchplay',policy:'event',default_seconds:7200,seconds:7200,overridden:true}]};
  const window={SNHMemberAuditPanel:{load:async()=>{calls.push({name:'audit'});}},confirm:()=>confirmation,snhSupabase:{rpc:async(name,args)=>{
- calls.push({name,args}); return {data:name==='snh_publishing_discord_status'?[{status:'pending'},{status:'uncertain'},{status:'failed'}]:name==='snh_operations_snapshot'?data:name==='snh_operations_pinballmap'?pinballmap:name==='snh_operations_messages'?[
+ calls.push({name,args}); return {data:name==='snh_publishing_discord_status'?[{status:'pending'},{status:'uncertain'},{status:'failed'}]:name==='snh_operations_snapshot'?data:name==='snh_operations_system_log'?systemLog.filter(run=>!args?.p_source||run.job===args.p_source):name==='snh_operations_pinballmap'?pinballmap:name==='snh_operations_messages'?[
  {id:'id',kind:'signup',recipient_email:'<img src=x onerror=evil()>',subject:'Subject',status:'failed',attempts:3,can_retry:true}]:null};
- },functions:{invoke:async(name)=>{calls.push({name});return {data:name==='pinballmap-ingest'?{ok:true}:{providers:[],dispatcher:{configured:true,mode}}};}}}};
- vm.runInNewContext(source,{window,document:{createElement:el,getElementById:id=>nodes.get(id)}});
- return {panel:window.SNHMemberOperationsPanel,nodes,calls,confirm:v=>{confirmation=v;},buttons:()=>root.querySelectorAll('button'),
+ },functions:{invoke:async(name,{body})=>{
+ calls.push({name,body});
+ if(name==='email-template-tester') return {data:body.action==='configuration'?messaging.config:{ok:true}};
+ if(body.action==='inbound_list') return {data:{rows:[],attention:0}};
+ return {data:name==='pinballmap-ingest'?{ok:true}:{providers:[],dispatcher:{configured:true,mode}}};
+ }}}};
+ if(messaging.search!==undefined) {
+  window.location={pathname:'/members.html',search:messaging.search};
+  window.history={replaceState:(_state,_title,path)=>{window.location.search=new URL(path,'https://test.example').search;}};
+  window.SNHMemberRoutes={read:()=>({operationsSection:'messaging'})};
+ }
+ vm.runInNewContext(source,{window,URLSearchParams,document:{createElement:el,getElementById:id=>nodes.get(id)}});
+ return {panel:window.SNHMemberOperationsPanel,nodes,calls,location:window.location,confirm:v=>{confirmation=v;},buttons:()=>root.querySelectorAll('button'),
  click:async text=>{const b=root.querySelectorAll('button').find(n=>n.textContent===text);assert.ok(b,text);await b.listeners.click();await new Promise(r=>setImmediate(r));}};
 }
 test('non-admin never loads Operations data',async()=>{const f=fixture();f.panel.init(['membership_admin']);await f.panel.load();assert.equal(f.calls.length,0);});
+test('Messaging defaults to Outbound and loads each peer view independently',async()=>{
+ const templates=[
+  {alias:'inbox-alert',name:'Inbox alert',description:'An alert for a new message.',fields:[]},
+  {alias:'welcome',name:'Welcome',description:'A welcome email.',trigger:'First sign-in.',audience:'New accounts.',
+   fields:[{key:'NAME',label:'Name',sample:'Mina'}]},
+ ];
+ const f=fixture(null,[],null,'preview',[],{search:'?section=messaging',config:{configured:true,test_email:'test@example.com',ai_sample_configured:true,templates}});
+ f.panel.init(['club_admin']);await f.panel.load();
+ const content=f.nodes.get('operations-content');
+ const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
+ const pressed=()=>content.querySelectorAll('button').find(b=>b.attrs['aria-pressed']==='true')?.textContent;
+ const headings=()=>content.querySelectorAll('h4').map(h=>h.textContent);
+ const queueCalls=()=>f.calls.filter(c=>c.name==='snh_operations_messages').length;
+ const templateCalls=()=>f.calls.filter(c=>c.name==='email-template-tester');
+ assert.equal(pressed(),'Outbound');
+ assert.match(text(content),/Preview message/);
+ assert.equal(templateCalls().length,0);
+ assert.equal(queueCalls(),1);
+ await f.click('Inbound');
+ assert.equal(pressed(),'Inbound');
+ assert.match(f.location.search,/mail=inbound/);
+ assert.ok(f.calls.some(c=>c.body?.action==='inbound_list'));
+ assert.equal(queueCalls(),1);
+ assert.deepEqual(headings(),['Inbound email']);
+ await f.click('Templates');
+ assert.equal(pressed(),'Templates');
+ assert.match(f.location.search,/mail=templates/);
+ assert.equal(queueCalls(),1);
+ assert.deepEqual(headings(),['Email templates','Email template tester']);
+ assert.match(text(content),/Welcome.*First sign-in.*New accounts/);
+ assert.match(text(content),/Check test@example\.com for the test email/);
+ const select=content.querySelectorAll('select')[0];
+ assert.deepEqual(select.children.map(option=>option.value),templates.map(template=>template.alias));
+ const samples=content.querySelectorAll('fieldset')[0];
+ assert.equal(samples.hidden,true);
+ assert.deepEqual(samples.querySelectorAll('button').map(button=>button.textContent),['Use example data','Generate fake data with AI']);
+ const sendControls=content.querySelectorAll('section')[0].children.find(node=>node.className==='operations-email-template-send');
+ assert.ok(sendControls.children.some(node=>node.textContent==='Send template test'));
+ assert.match(text(sendControls),/Check test@example\.com/);
+ f.buttons().find(b=>b.attrs['aria-label']==='Use Welcome in tester').listeners.click();
+ assert.equal(select.value,'welcome');
+ assert.equal(select.focused,true);
+ assert.equal(samples.hidden,false);
+ assert.equal(samples.querySelectorAll('button')[1].hidden,false);
+ assert.equal(content.querySelectorAll('input')[0].value,'Mina');
+ select.value='inbox-alert';select.listeners.change();
+ assert.equal(samples.hidden,true);
+ select.value='welcome';select.listeners.change();
+ assert.equal(samples.hidden,false);
+ f.confirm(false);
+ await f.click('Send template test');
+ assert.equal(templateCalls().length,1);
+ f.confirm(true);
+ await f.click('Send template test');
+ assert.equal(templateCalls().find(c=>c.body.action==='send_test').body.alias,'welcome');
+ assert.equal(queueCalls(),1);
+ await f.click('Outbound');
+ assert.equal(pressed(),'Outbound');
+ assert.doesNotMatch(f.location.search,/mail=/);
+ assert.ok(!headings().includes('Email template tester'));
+ assert.equal(queueCalls(),2);
+});
+
+test('Templates deep link shows the inventory while test delivery is unconfigured',async()=>{
+ const config={configured:false,templates:[{alias:'welcome',name:'Welcome',description:'A welcome email.',fields:[]}]};
+ const f=fixture(null,[],null,'preview',[],{search:'?section=messaging&mail=templates',config});
+ f.panel.init(['club_admin']);await f.panel.load();
+ const content=f.nodes.get('operations-content');
+ assert.equal(content.querySelectorAll('h5')[0].textContent,'Welcome');
+ assert.ok(content.querySelectorAll('p').some(p=>p.textContent.includes('Template testing is unavailable')));
+ assert.ok(!f.buttons().some(b=>b.textContent==='Use in tester' || b.textContent==='Send template test'));
+ assert.ok(!f.calls.some(c=>c.name==='snh_operations_messages'));
+});
 test('sections render, policy save/reset and retry require correct actions and confirmations',async()=>{
  const f=fixture();f.panel.init(['club_admin']);await f.panel.load();
  assert.equal(f.buttons().length,13);
@@ -112,4 +195,44 @@ test('queue test shows its staging destination and offers the queue test action'
  await f.click('Jobs');
  assert.ok(f.buttons().some(b => b.textContent === 'Run queue test'));
  assert.ok(!f.buttons().some(b => b.textContent === 'Run live dispatch'));
+});
+
+test('Overview shows severity, no-change results and run IDs', async () => {
+ const run={id:'run-id',job:'pinballmap_ingest',status:'succeeded',started_at:'2026-12-01T08:00:00Z',
+   severity:'info',trigger:'scheduled',change_count:0};
+ const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null}]);
+ f.panel.init(['club_admin']);
+ await f.panel.load();
+ const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
+ const content=f.nodes.get('operations-content');
+ const cards=content.children.find(node=>node.className==='operations-cards');
+ const activity=cards.children.find(node=>node.className==='operations-system-activity');
+ assert.ok(activity,'activity has its own Overview card');
+ assert.equal(activity.children[0].tag,'details');
+ const overview=text(activity);
+ assert.match(overview,/Recent system activity/);
+ assert.match(overview,/run-id info succeeded \(scheduled\) · No changes/);
+ assert.match(overview,/failed-id error failed/);
+});
+
+test('Source includes every recorded job and requests filtered history from the server',async()=>{
+ const sources=['notification_dispatch','pinballmap_ingest','future_job'];
+ const recent=sources.map(job=>({id:job,job,status:'succeeded',severity:'info'}));
+ const f=fixture(null,recent,null,'preview',recent);
+ f.panel.init(['club_admin']); await f.panel.load();
+ const content=f.nodes.get('operations-content');
+ const activity=content.children.find(node=>node.className==='operations-cards')
+   .children.find(node=>node.className==='operations-system-activity');
+ const select=activity.querySelectorAll('select')[0];
+ assert.deepEqual(select.children.map(option=>option.value),['','future_job','notification_dispatch','pinballmap_ingest']);
+ select.value='pinballmap_ingest';
+ await select.listeners.change();
+ assert.equal(f.calls.at(-1).args.p_source,'pinballmap_ingest');
+ const rows=activity.querySelectorAll('tbody')[0].children;
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].children[1].textContent,'Pinball Map ingest');
+ select.value='';
+ await select.listeners.change();
+ assert.equal(f.calls.at(-1).args.p_source,undefined);
+ assert.equal(activity.querySelectorAll('tbody')[0].children.length,3);
 });
