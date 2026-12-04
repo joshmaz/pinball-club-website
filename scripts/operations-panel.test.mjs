@@ -121,7 +121,12 @@ test('Overview shows severity, no-change results and run IDs', async () => {
  f.panel.init(['club_admin']);
  await f.panel.load();
  const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
- const overview=text(f.nodes.get('operations-content'));
+ const content=f.nodes.get('operations-content');
+ const cards=content.children.find(node=>node.className==='operations-cards');
+ const activity=cards.children.find(node=>node.className==='operations-system-activity');
+ assert.ok(activity,'activity has its own Overview card');
+ assert.equal(activity.children[0].tag,'details');
+ const overview=text(activity);
  assert.match(overview,/Recent system activity/);
  assert.match(overview,/run-id info succeeded \(scheduled\) · No changes/);
  assert.match(overview,/failed-id error failed/);

@@ -349,27 +349,6 @@
       });
       button('View jobs', jobsCard, function () { selectSection('jobs'); });
 
-      var recent = el('details', null, jobsCard);
-      el('summary', 'Recent system activity', recent);
-      if (!systemLog) {
-        el('p', 'System activity unavailable.', recent);
-      } else if (!systemLog.length) {
-        el('p', 'No runs recorded in the last 30 days.', recent);
-      } else {
-        var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], recent);
-        systemLog.forEach(function (run) {
-          var row = el('tr', null, activity);
-          el('td', date(run.started_at), row);
-          var job = el('td', run.job.replace(/_/g, ' '), row);
-          el('small', run.id, el('div', null, job));
-          el('td', run.severity, row);
-          var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
-          if (run.change_count === 0) result += ' · No changes';
-          else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
-          el('td', result, row);
-        });
-      }
-
       var messagingCard = el('section', null, cards); el('h4', 'Messaging', messagingCard);
       el('p', (snapshot.messages.pending || 0) + ' queued | ' + (snapshot.messages.sending || 0) + ' sending | ' + (snapshot.messages.failed || 0) + ' failed', messagingCard);
       var dispatcher = configuration && configuration.dispatcher;
@@ -470,6 +449,29 @@
       el('p', snapshot.cache.total + ' resources | ' + snapshot.cache.expired + ' expired | ' + snapshot.cache.cleanup_eligible + ' eligible for cleanup', cacheCard);
       el('p', snapshot.integrations.filter(function (r) { return r.resource_type !== 'connection_test' && r.last_error_at && (!r.last_success_at || r.last_error_at >= r.last_success_at); }).length + ' resources with an unresolved request error', cacheCard);
       button('View cache', cacheCard, function () { selectSection('cache'); });
+      var activityCard = el('section', null, cards);
+      activityCard.className = 'operations-system-activity';
+      var recent = el('details', null, activityCard);
+      el('summary', 'Recent system activity', recent);
+      if (!systemLog) {
+        el('p', 'System activity unavailable.', recent);
+      } else if (!systemLog.length) {
+        el('p', 'No runs recorded in the last 30 days.', recent);
+      } else {
+        var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], recent);
+        systemLog.forEach(function (run) {
+          var row = el('tr', null, activity);
+          el('td', date(run.started_at), row);
+          var job = el('td', run.job.replace(/_/g, ' '), row);
+          el('small', run.id, el('div', null, job));
+          el('td', run.severity, row);
+          var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
+          if (run.change_count === 0) result += ' · No changes';
+          else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
+          el('td', result, row);
+        });
+      }
+
       el('p', 'Health reflects the latest recorded requests, not continuous monitoring.', content);
     }
     if (current === 'ai-usage') {
