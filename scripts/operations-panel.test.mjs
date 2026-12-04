@@ -14,7 +14,7 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  const data={integrations:[],messages:{pending:4,failed:2},notification_health:notificationHealth,cache:{total:3,expired:1,cleanup_eligible:0},jobs:jobs,policies:[
  {provider:'matchplay',policy:'event',default_seconds:7200,seconds:7200,overridden:true}]};
  const window={SNHMemberAuditPanel:{load:async()=>{calls.push({name:'audit'});}},confirm:()=>confirmation,snhSupabase:{rpc:async(name,args)=>{
- calls.push({name,args}); return {data:name==='snh_publishing_discord_status'?[{status:'pending'},{status:'uncertain'},{status:'failed'}]:name==='snh_operations_snapshot'?data:name==='snh_operations_system_log'?systemLog:name==='snh_operations_pinballmap'?pinballmap:name==='snh_operations_messages'?[
+ calls.push({name,args}); return {data:name==='snh_publishing_discord_status'?[{status:'pending'},{status:'uncertain'},{status:'failed'}]:name==='snh_operations_snapshot'?data:name==='snh_operations_system_log'?systemLog.filter(run=>!args?.p_source||run.job===args.p_source):name==='snh_operations_pinballmap'?pinballmap:name==='snh_operations_messages'?[
  {id:'id',kind:'signup',recipient_email:'<img src=x onerror=evil()>',subject:'Subject',status:'failed',attempts:3,can_retry:true}]:null};
  },functions:{invoke:async(name)=>{calls.push({name});return {data:name==='pinballmap-ingest'?{ok:true}:{providers:[],dispatcher:{configured:true,mode}}};}}}};
  vm.runInNewContext(source,{window,document:{createElement:el,getElementById:id=>nodes.get(id)}});
@@ -130,4 +130,26 @@ test('Overview shows severity, no-change results and run IDs', async () => {
  assert.match(overview,/Recent system activity/);
  assert.match(overview,/run-id info succeeded \(scheduled\) · No changes/);
  assert.match(overview,/failed-id error failed/);
+});
+
+test('Source includes every recorded job and requests filtered history from the server',async()=>{
+ const sources=['notification_dispatch','pinballmap_ingest','future_job'];
+ const recent=sources.map(job=>({id:job,job,status:'succeeded',severity:'info'}));
+ const f=fixture(null,recent,null,'preview',recent);
+ f.panel.init(['club_admin']); await f.panel.load();
+ const content=f.nodes.get('operations-content');
+ const activity=content.children.find(node=>node.className==='operations-cards')
+   .children.find(node=>node.className==='operations-system-activity');
+ const select=activity.querySelectorAll('select')[0];
+ assert.deepEqual(select.children.map(option=>option.value),['','future_job','notification_dispatch','pinballmap_ingest']);
+ select.value='pinballmap_ingest';
+ await select.listeners.change();
+ assert.equal(f.calls.at(-1).args.p_source,'pinballmap_ingest');
+ const rows=activity.querySelectorAll('tbody')[0].children;
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].children[1].textContent,'Pinball Map ingest');
+ select.value='';
+ await select.listeners.change();
+ assert.equal(f.calls.at(-1).args.p_source,undefined);
+ assert.equal(activity.querySelectorAll('tbody')[0].children.length,3);
 });
