@@ -136,8 +136,8 @@
 .operations-provider dd { margin: 0; overflow-wrap: anywhere; }
 #operations-content button:disabled { opacity: .6; cursor: wait; }
 
-#member-panel-operations :is(button, .btn, .operations-inbound-sample select) { min-height: 44px; padding: .6rem .8rem; border: 1px solid var(--club-control-line); border-radius: var(--club-radius); background: var(--club-surface); color: var(--club-ink); font: inherit; font-size: .85rem; cursor: pointer; }
-#member-panel-operations :is(button, a, .operations-inbound-sample select):focus-visible { outline: 3px solid var(--club-teal); outline-offset: 3px; }
+#member-panel-operations :is(button, .btn, .operations-inbound-sample select, .operations-email-template-field select) { min-height: 44px; padding: .6rem .8rem; border: 1px solid var(--club-control-line); border-radius: var(--club-radius); background: var(--club-surface); color: var(--club-ink); font: inherit; font-size: .85rem; cursor: pointer; }
+#member-panel-operations :is(button, a, .operations-inbound-sample select, .operations-email-template-field select):focus-visible { outline: 3px solid var(--club-teal); outline-offset: 3px; }
 .operations-inbound-sample, .operations-inbound-sample label {
   display: flex;
   align-items: center;
