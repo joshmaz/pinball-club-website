@@ -34,6 +34,14 @@ type TemplateDefinition = {
   fields: TemplateField[];
 };
 const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
+  "snhpc-club-inbox-alert-v1": {
+    alias: "snhpc-club-inbox-alert-v1",
+    name: "Club Inbox alert",
+    description: "A notice that a message is ready to review in Club Inbox.",
+    fields: [
+      { key: "MAILBOX_NAMES", htmlKey: "MAILBOX_NAMES", label: "Mailbox", description: "Use Info, Support, or Webmaster. Use a comma-separated list for a message routed to multiple mailboxes.", sample: "Support" },
+    ],
+  },
   "snhpc-member-signup-alert-v1": {
     alias: "snhpc-member-signup-alert-v1",
     name: "New website account notice",
@@ -153,6 +161,14 @@ function buildTemplate(definition: TemplateDefinition, values: Record<string, st
         variables[field.htmlKey] = items.length ? items.map(escapeHtml).join("<br>") : "None.";
       } else variables[field.htmlKey] = escapeHtml(values[field.key]);
     }
+  }
+  if (definition.alias === "snhpc-club-inbox-alert-v1") {
+    return { id: definition.alias, variables: {
+      SUBJECT_PREFIX: variables.SUBJECT_PREFIX,
+      PREVIEW_BANNER: variables.PREVIEW_BANNER,
+      MAILBOX_NAMES: variables.MAILBOX_NAMES,
+      CLUB_INBOX_URL: siteRoot + "/members.html?panel=inbox",
+    } };
   }
   if (definition.alias === "snhpc-club-note-created-v1") {
     const source = values.SOURCE_LABEL.trim();

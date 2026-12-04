@@ -633,18 +633,10 @@
   cursor: pointer;
 }
 .club-account #club-documents-folder-form { margin-block: .35rem 0; }
-.club-account :is(.executive-inboxes, #club-documents-list, #board-staff-roster ul) {
+.club-account :is(#club-documents-list, #board-staff-roster ul) {
   margin: .5rem 0 0;
   padding: 0;
   list-style: none;
-}
-.club-account .executive-inboxes li { padding-block: .5rem; }
-.club-account .executive-inboxes li + li { border-top: 1px solid var(--club-line); }
-.club-account .executive-inboxes a { font-weight: 650; }
-.club-account .executive-inboxes li > span {
-  display: block;
-  color: var(--club-muted);
-  font-size: .9rem;
 }
 .club-account :is(#club-documents-list, #board-staff-roster ul) li {
   padding-block: .35rem;
@@ -659,6 +651,23 @@
 }
 .club-inbox-heading h2 { margin: 0 0 .25rem; }
 .club-inbox-heading p { margin: 0; color: var(--club-muted); }
+.club-inbox-mailboxes { margin-bottom: 1.25rem; }
+.club-inbox-mailboxes p { margin: 0 0 .4rem; color: var(--club-muted); }
+.club-inbox-mailboxes ul, .club-inbox-preview .club-inbox-mailbox-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.club-inbox-mailboxes a, .club-inbox-preview .club-inbox-mailbox-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .25rem;
+  font-weight: 700;
+}
 .club-inbox-toolbar, .club-inbox-controls {
   display: flex;
   align-items: center;
@@ -734,7 +743,7 @@
 .club-inbox-mail p { margin: .25rem 0 0; }
 .club-inbox-recipient, .club-inbox-mail-details { color: var(--club-muted); font-size: .875rem; }
 .club-inbox-mail-details { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; }
-.club-inbox-label { padding: .2rem .45rem; border-radius: .3rem; background: var(--club-soft); }
+.club-inbox-label { font-size: .8rem; }
 .club-inbox-empty { padding: 2rem 1rem; text-align: center; color: var(--club-muted); }
 .club-inbox-settings {
   margin-top: 1.35rem;

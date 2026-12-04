@@ -36,7 +36,9 @@ test('Club Inbox routes only new human mail to eligible assigned accounts', asyn
       .split('create or replace function')[0]);
     await db.exec((await readMigration('20261129160157_inbound_email.sql'))
       .split('create function private.snh_inbound_email_cron_invoke')[0]);
+    await db.exec('alter table public.notification_outbox add column template_variables jsonb');
     await db.exec(await readMigration('20261204013623_club_inbox_alerts.sql'));
+    await db.exec(await readMigration('20261204030839_club_inbox_mailbox_template.sql'));
 
     for (const [id, role, email] of [
       [1, 'club_admin', 'admin@example.com'], [2, 'inbox_member', 'inbox@example.com'],
@@ -90,6 +92,8 @@ test('Club Inbox routes only new human mail to eligible assigned accounts', asyn
     assert.equal(jobs.length, 1, 'one alert even when two matching addresses share an owner');
     assert.equal(jobs[0].recipient_email, 'inbox@example.com');
     assert.equal(jobs[0].kind, 'inbound_email');
+    assert.deepEqual(jobs[0].template_variables, { MAILBOX_NAMES: 'Info, Support' });
+    assert.match(jobs[0].body, /Mailbox: Info, Support/);
     assert.doesNotMatch(jobs[0].subject + jobs[0].body, /Sensitive subject|sender@example.com/);
 
     const needed = async () => (await query(
