@@ -136,8 +136,16 @@
 .operations-provider dd { margin: 0; overflow-wrap: anywhere; }
 #operations-content button:disabled { opacity: .6; cursor: wait; }
 
-#member-panel-operations :is(button, .btn) { min-height: 44px; padding: .6rem .8rem; border: 1px solid var(--club-control-line); border-radius: var(--club-radius); background: var(--club-surface); color: var(--club-ink); font: inherit; font-size: .85rem; cursor: pointer; }
-#member-panel-operations :is(button, a):focus-visible { outline: 3px solid var(--club-teal); outline-offset: 3px; }
+#member-panel-operations :is(button, .btn, .operations-inbound-sample select, .operations-email-template-field select) { min-height: 44px; padding: .6rem .8rem; border: 1px solid var(--club-control-line); border-radius: var(--club-radius); background: var(--club-surface); color: var(--club-ink); font: inherit; font-size: .85rem; cursor: pointer; }
+#member-panel-operations :is(button, a, .operations-inbound-sample select, .operations-email-template-field select):focus-visible { outline: 3px solid var(--club-teal); outline-offset: 3px; }
+.operations-inbound-sample, .operations-inbound-sample label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  font-size: .85rem;
+}
+.operations-inbound-sample select { box-sizing: border-box; max-width: 100%; }
 #operations-sections [aria-pressed="true"] { background: var(--club-soft); color: var(--club-teal); }
 
 /* Shared assigned-role icons; management rows retain their full labels. */
@@ -633,18 +641,10 @@
   cursor: pointer;
 }
 .club-account #club-documents-folder-form { margin-block: .35rem 0; }
-.club-account :is(.executive-inboxes, #club-documents-list, #board-staff-roster ul) {
+.club-account :is(#club-documents-list, #board-staff-roster ul) {
   margin: .5rem 0 0;
   padding: 0;
   list-style: none;
-}
-.club-account .executive-inboxes li { padding-block: .5rem; }
-.club-account .executive-inboxes li + li { border-top: 1px solid var(--club-line); }
-.club-account .executive-inboxes a { font-weight: 650; }
-.club-account .executive-inboxes li > span {
-  display: block;
-  color: var(--club-muted);
-  font-size: .9rem;
 }
 .club-account :is(#club-documents-list, #board-staff-roster ul) li {
   padding-block: .35rem;
@@ -659,6 +659,30 @@
 }
 .club-inbox-heading h2 { margin: 0 0 .25rem; }
 .club-inbox-heading p { margin: 0; color: var(--club-muted); }
+.club-inbox-mailboxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .85rem;
+  margin-top: .55rem;
+  font-size: .875rem;
+}
+.club-inbox-mailboxes p { margin: 0; color: var(--club-muted); }
+.club-inbox-mailboxes ul, .club-inbox-preview .club-inbox-mailbox-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.club-inbox-mailboxes a, .club-inbox-preview .club-inbox-mailbox-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .25rem;
+  font-weight: 700;
+}
 .club-inbox-toolbar, .club-inbox-controls {
   display: flex;
   align-items: center;
@@ -719,22 +743,11 @@
   overflow-wrap: anywhere;
 }
 .club-inbox-mail + .club-inbox-mail { border-top: 1px solid var(--club-line); }
-#member-panel-inbox button.club-inbox-subject {
-  display: inline-block;
-  border: 0;
-  min-height: 44px;
-  padding: .25rem 0;
-  color: var(--club-teal);
-  background: transparent;
-  font-weight: 700;
-  text-align: left;
-  white-space: normal;
-}
-.club-inbox-subject:hover { text-decoration: underline; }
 .club-inbox-mail p { margin: .25rem 0 0; }
+.club-inbox-mail .club-inbox-subject { margin-top: 0; font-weight: 700; }
 .club-inbox-recipient, .club-inbox-mail-details { color: var(--club-muted); font-size: .875rem; }
 .club-inbox-mail-details { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .55rem; }
-.club-inbox-label { padding: .2rem .45rem; border-radius: .3rem; background: var(--club-soft); }
+.club-inbox-label { font-size: .8rem; }
 .club-inbox-empty { padding: 2rem 1rem; text-align: center; color: var(--club-muted); }
 .club-inbox-settings {
   margin-top: 1.35rem;

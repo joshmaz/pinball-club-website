@@ -2,7 +2,7 @@
   'use strict';
 
   var labels = {
-    pending: 'Awaiting classification', message: 'Message', reply: 'Reply',
+    pending: 'Awaiting classification', message: 'Message', reply: 'Part of a conversation',
     auto_reply: 'Automatic reply', bounce: 'Bounce notice',
     suspected_spam: 'Suspected spam', unknown: 'Unclassified'
   };
@@ -44,6 +44,27 @@
     return new Date(value).toLocaleString();
   }
 
+  function mailboxKey(recipient) {
+    var address = (recipient.match(/<([^<>]+)>\s*$/) || [recipient]).pop().trim().toLowerCase();
+    var match = /^(info|support|webmaster)@snhpinballclub\.com$/.exec(address);
+    return match && match[1];
+  }
+
+  function renderReplyLinks(dialog, recipients) {
+    var mailboxes = Array.from(new Set(recipients.map(mailboxKey).filter(Boolean)));
+    if (!mailboxes.length) {
+      element(dialog, 'p', 'To reply, find the receiving mailbox in Resend.');
+      return;
+    }
+    var links = element(dialog, 'ul', null, 'club-inbox-mailbox-links');
+    mailboxes.forEach(function (key) {
+      var link = element(element(links, 'li'), 'a', 'Open ' + mailboxNames[key] + ' in Resend to reply');
+      link.href = 'https://resend.com/inboxes/' + key + '@snhpinballclub.com';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    });
+  }
+
   async function preview(mail) {
     var dialog = element(document.body, 'dialog', null, 'club-inbox-preview');
     var title = element(dialog, 'h2', mail.subject || '(No subject)');
@@ -54,6 +75,7 @@
     element(dialog, 'p', date(mail.received_at));
     var body = element(dialog, 'pre', 'Loading preview…');
     body.setAttribute('aria-live', 'polite');
+    renderReplyLinks(dialog, mail.recipients);
     button(dialog, 'Close', function () { dialog.close(); }).autofocus = true;
     dialog.addEventListener('close', function () { dialog.remove(); }, { once: true });
     dialog.showModal();
@@ -68,12 +90,11 @@
   function renderMail(list, mail, status) {
     var row = element(list, 'li', null, 'club-inbox-mail');
     var summary = element(row, 'div');
-    var subject = button(summary, mail.subject || '(No subject)', function () { void preview(mail); });
-    subject.classList.add('club-inbox-subject');
+    var subject = mail.subject || '(No subject)';
+    element(summary, 'p', subject, 'club-inbox-subject');
     element(summary, 'p', mail.sender, 'club-inbox-sender');
     var recipients = mail.recipients.map(function (address) {
-      var local = address.trim().toLowerCase().match(/^(info|support|webmaster)@snhpinballclub\.com$/);
-      return local ? mailboxNames[local[1]] : address;
+      return mailboxNames[mailboxKey(address)] || address;
     });
     element(summary, 'p', recipients.join(', '), 'club-inbox-recipient');
 
@@ -81,6 +102,8 @@
     var time = element(details, 'time', date(mail.received_at));
     time.dateTime = mail.received_at;
     element(details, 'span', labels[mail.classification] || 'Unclassified', 'club-inbox-label');
+    button(details, 'Preview', function () { void preview(mail); })
+      .setAttribute('aria-label', 'Preview message: ' + subject);
     if (mail.reviewed_at) {
       element(details, 'span', 'Reviewed', 'club-inbox-reviewed');
       return;
@@ -105,7 +128,8 @@
     var content = document.getElementById('club-inbox-content');
     if (!append) {
       content.replaceChildren();
-      var toolbar = element(content, 'div', null, 'club-inbox-toolbar');
+      var toolbar = document.getElementById('club-inbox-toolbar');
+      toolbar.replaceChildren();
       var count = element(toolbar, 'strong', 'Needs attention', 'club-inbox-count');
       count.id = 'club-inbox-count';
       count.tabIndex = -1;

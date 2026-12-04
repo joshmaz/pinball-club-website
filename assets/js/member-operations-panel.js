@@ -290,11 +290,18 @@
         var fieldWrap = el('div', null, fieldsWrap);
         fieldWrap.className = 'operations-email-template-field';
         var label = el('label', field.label, fieldWrap);
-        var input = el('input', null, fieldWrap);
+        var mailboxField = template.alias === 'snhpc-club-inbox-alert-v1' && field.key === 'MAILBOX_NAMES';
+        var input = el(mailboxField ? 'select' : 'input', null, fieldWrap);
         input.id = 'operations-email-template-field-' + index;
         label.htmlFor = input.id;
-        input.type = 'text'; input.maxLength = 100; input.value = values[field.key] || field.sample || '';
-        input.setAttribute('maxlength', '100');
+        if (mailboxField) {
+          var mailboxes = ['Info', 'Support', 'Webmaster'];
+          mailboxes.forEach(function (mailbox) { el('option', mailbox, input).value = mailbox; });
+          input.value = mailboxes.includes(values[field.key]) ? values[field.key] : 'Support';
+        } else {
+          input.type = 'text'; input.maxLength = 100; input.value = values[field.key] || field.sample || '';
+          input.setAttribute('maxlength', '100');
+        }
         input.setAttribute('aria-label', field.label);
         fieldInputs[field.key] = input;
       });
@@ -305,6 +312,7 @@
     templateSelect.addEventListener('change', function () {
       selected = templates.find(function (template) { return template.alias === templateSelect.value; }) || templates[0];
       showValues(selected, {});
+      generateButton.disabled = busy || generateButton.unavailable();
     });
     el('p', config.ai_sample_configured
       ? 'AI-generated samples are fictional and charged to the club’s monthly AI budget. Email examples are restricted to example.com.'
@@ -321,8 +329,10 @@
       } catch (error) { status.textContent = error.message; }
       finally { busy = false; setBusy(); }
     });
-    if (!config.ai_sample_configured) generateButton.unavailable = function () { return true; };
-    generateButton.disabled = busy || Boolean(generateButton.unavailable());
+    generateButton.unavailable = function () {
+      return !config.ai_sample_configured || selected.alias === 'snhpc-club-inbox-alert-v1';
+    };
+    generateButton.disabled = busy || generateButton.unavailable();
     button('Send template test', card, function () {
       var variables = {};
       Object.keys(fieldInputs).forEach(function (key) { variables[key] = fieldInputs[key].value; });
@@ -740,7 +750,8 @@
     inboxLink.href = '?panel=inbox';
     if (canSendInboundSample) {
       var controls = el('div', null, content);
-      var label = el('label', 'Sample email ', controls);
+      controls.className = 'operations-inbound-sample';
+      var label = el('label', 'Sample email', controls);
       var sample = el('select', null, label);
       Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
         .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });

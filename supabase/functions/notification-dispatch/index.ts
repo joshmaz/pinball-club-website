@@ -213,12 +213,33 @@ function memberChangeTemplate(kind: string, values: unknown, stagingPreview = fa
   return { id, variables };
 }
 
-function notificationTemplate(kind: string, values: unknown, stagingPreview = false): ResendTemplatePayload | null {
+function inboxAlertTemplate(kind: string, values: unknown, stagingPreview: boolean, stagingQueueTest: boolean): ResendTemplatePayload | null {
+  if (kind !== "inbound_email") return null;
+  const names = asRecord(values)?.MAILBOX_NAMES;
+  if (typeof names !== "string" || !/^(Info|Support|Webmaster)(, (Info|Support|Webmaster)){0,2}$/.test(names)) {
+    return null; // Older queued alerts retain their plain-text snapshot.
+  }
+  return {
+    id: "snhpc-club-inbox-alert-v1",
+    variables: {
+      MAILBOX_NAMES: names,
+      CLUB_INBOX_URL: (stagingPreview || stagingQueueTest ? "https://staging.snhpinballclub.com" : "https://www.snhpinballclub.com") +
+        "/members.html?panel=inbox",
+      SUBJECT_PREFIX: stagingPreview ? "[STAGING PREVIEW] " : stagingQueueTest ? "[STAGING TEST] " : "",
+      PREVIEW_BANNER: stagingPreview || stagingQueueTest
+        ? "This staging copy was sent to the configured test inbox."
+        : "",
+    },
+  };
+}
+
+function notificationTemplate(kind: string, values: unknown, stagingPreview = false, stagingQueueTest = false): ResendTemplatePayload | null {
   return signupNoticeTemplate(kind, values, stagingPreview)
     || gameChangesTemplate(kind, values, stagingPreview)
     || onboardingTemplate(kind, stagingPreview)
     || memberChangeTemplate(kind, values, stagingPreview)
-    || noteCreatedTemplate(kind, values, stagingPreview);
+    || noteCreatedTemplate(kind, values, stagingPreview)
+    || inboxAlertTemplate(kind, values, stagingPreview, stagingQueueTest);
 }
 
 Deno.serve(async (req) => {
@@ -445,7 +466,7 @@ async function dispatch(db: SupabaseClient, mode = Deno.env.get("NOTIFICATION_DE
       }
     }
 
-    const template = notificationTemplate(job.kind, job.template_variables);
+    const template = notificationTemplate(job.kind, job.template_variables, false, route.mode === "queue_test");
     const result = await sendQueued(apiKey, from, job, template || undefined, route);
     const status = result.ok ? "sent" : "failed";
     const providerId = result.id || null;

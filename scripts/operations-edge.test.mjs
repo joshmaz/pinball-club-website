@@ -184,3 +184,21 @@ test('Club administrators can assign or turn off a mailbox alert',async t=>{
  const write=f.calls.find(c=>c.url.pathname.endsWith('snh_set_inbox_alert_recipient'));
  assert.deepEqual(JSON.parse(write.init.body),{p_address:'support@snhpinballclub.com',p_member_id:null});
 });
+
+
+test('club inbox staging preview names the mailbox and links to the staging site', async t => {
+ const id = '00000000-0000-0000-0000-000000000001';
+ const f = setup(t, 'notification-dispatch', {
+  env: {SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co', NOTIFICATION_DELIVERY_MODE:'queue_test',
+   NOTIFICATION_TEST_EMAIL:'test@example.com', RESEND_API_KEY:'private-provider', NOTIFICATION_FROM:'club@example.com'},
+  queue: [{id,kind:'inbound_email',subject:'Inbox alert',body:'Body',status:'pending',
+   template_variables:{MAILBOX_NAMES:'Info, Support'}}],
+ });
+ const result = await f.request({action:'send_preview',notification_id:id}, {'x-notification-secret':'private-dispatch'});
+ assert.equal(result.status,200);
+ const email = JSON.parse(f.calls.find(call => call.url.hostname === 'api.resend.com').init.body);
+ assert.deepEqual(email.to,['test@example.com']);
+ assert.equal(email.template.id,'snhpc-club-inbox-alert-v1');
+ assert.equal(email.template.variables.MAILBOX_NAMES,'Info, Support');
+ assert.equal(email.template.variables.CLUB_INBOX_URL,'https://staging.snhpinballclub.com/members.html?panel=inbox');
+});
