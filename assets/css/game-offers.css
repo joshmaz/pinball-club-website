@@ -23,3 +23,15 @@
   font: inherit;
 }
 .game-offers textarea { resize: vertical; }
+body:not(.rotation-view) #offer-nav a[href^="#rotation"],
+body:not(.rotation-view) #offer-nav :is(#current-lineup-link,#offer-review-link,#placement-history-link),
+.rotation-view #offer-nav :is([href="#my-offers"],[href="#new-offer"],[href="#published-offers"]),
+#rotation-attention:has(#rotation-attention-list:empty):has(#map-observations:empty),
+#rotation-workspace-title { display: none; }
+.rotation-choices { display: grid; gap: 1.5rem; align-items: start; }
+.rotation-choices > section { min-width: 0; }
+@media (min-width: 55rem) {
+  .rotation-choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.board-overview #rotation-workspace:not([hidden]) { display: flex; flex-direction: column; }
+.board-overview #rotation-plans { order: -1; }

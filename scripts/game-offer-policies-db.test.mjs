@@ -74,7 +74,10 @@ try {
   '20261122235352_game_rotation_confirm_moves.sql',
   '20261202030000_game_rotation_current_lineup.sql',
   '20261202031000_game_rotation_arrival_stints.sql',
-  '20261202032000_game_rotation_record_existing_cabinet.sql'
+  '20261202032000_game_rotation_record_existing_cabinet.sql',
+  '20261204190000_record_cabinet_departure.sql',
+  '20261204190100_rotation_map_observations.sql',
+  '20261204190200_plan_from_offer.sql'
 ]) await migration(name);
   for (let n = 1; n <= 14; n++) {
     await query('insert into auth.users (id,email_confirmed_at) values ($1,$2)', [uid(100+n), n === 14 ? null : new Date()]);
@@ -215,6 +218,23 @@ try {
   await db.exec('reset role');
   assert.deepEqual(await query("select action from public.audit_log where entity_type='game_rotation_plan' and entity_id=$1 and action='cancel'", [plan]), [{action:'cancel'}]);
 
+  await actor(10);
+  const directDeparture = () => query('select public.snh_record_cabinet_departure($1,null) id',[created[0].id]);
+  assert.deepEqual(await directDeparture(), created);
+  assert.deepEqual(await directDeparture(), created);
+  await actor(11);
+  await assert.rejects(directDeparture(), denied);
+  await db.exec('reset role');
+  await db.exec("set snh.rotation_map_import = 'on'");
+  await query("insert into public.game_location_stints(id,game_id,address) values($1,$2,'Club floor')",[uid(770),uid(200)]);
+  await db.exec("reset snh.rotation_map_import");
+  await actor(10);
+  const queue = async () => (await query('select public.snh_rotation_map_queue() q'))[0].q;
+  assert.equal((await queue()).length,1);
+  const resolve = () => query("select public.snh_resolve_rotation_observation($1,'arrival',$2,$3,null,null,false)",[uid(770),outgoing,recorded[0].id]);
+  await resolve();
+  await resolve();
+  assert.deepEqual(await queue(),[]);
   await actor(12);
   const [{id}] = await save();
   assert.equal((await query('select * from public.snh_my_game_offers()')).length, 1);
@@ -227,6 +247,13 @@ try {
   assert.equal((await query('select * from public.snh_rotation_game_offers()')).length, 1);
   await assert.rejects(review(id), denied);
   await actor(10);
+  const planOffer = () => query("select public.snh_plan_offer($1,null,null,'Lender cabinet') id",[id]);
+  const provisional = await planOffer();
+  assert.deepEqual(await planOffer(),provisional);
+  const pendingCabinet = (await workspace())[0].workspace.cabinets.find(row => row.label === 'Lender cabinet');
+  assert.equal(pendingCabinet.game_id,null);
+  await query("select public.snh_link_rotation_catalog($1,$2)",[pendingCabinet.id,uid(200)]);
+  assert.equal((await workspace())[0].workspace.cabinets.find(row => row.id === pendingCabinet.id).game_id,uid(200));
   await review(id);
   await actor(12);
   await save(id);

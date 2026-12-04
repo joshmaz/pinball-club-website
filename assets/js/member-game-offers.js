@@ -19,6 +19,8 @@
   let reviewOffers = [];
   let rotationPlans = [];
   let currentLineup = [];
+  let showLineupActions;
+  let offerPlanControls;
 
   function showStatus(message, tone = "") {
     status.textContent = message;
@@ -118,7 +120,7 @@
       items.push(item);
     }
     byId("rotation-attention-list").replaceChildren(...items);
-    byId("rotation-attention-empty").hidden = items.length > 0;
+    byId("rotation-attention-empty").hidden = items.length > 0 || byId("map-observations").childElementCount > 0;
   }
 
   function resetForm() {
@@ -196,6 +198,8 @@
       article.append(node("h4", "Published to members"), node("p", offer.published_title), node("p", offer.published_summary));
     }
 
+    if (offer.published_title) article.append(node("p", (offer.interest_count || 0) + " members would play this"));
+    if (offerPlanControls && canReview && !offer.closed_at) article.append(offerPlanControls(offer));
     if (!canReview || offer.closed_at) return article;
     const editor = node("form");
     editor.className = "members-profile-form";
@@ -254,7 +258,9 @@
     });
     actions.append(decline);
     editor.append(actions);
-    article.append(editor);
+    const disclosure = node("details");
+    disclosure.append(node("summary", "Review offer"), editor);
+    article.append(disclosure);
     return article;
   }
 
@@ -358,7 +364,8 @@
       }
       byId("current-lineup").hidden = false;
       byId("current-lineup-link").hidden = false;
-      currentLineup = lineup;
+      const cabinetIds = new Map(placements.map(row => [row.id, row.cabinet_id]));
+      currentLineup = lineup.map(row => ({ ...row, cabinet_id: cabinetIds.get(row.id) }));
       renderAttention();
       fillList("current-lineup-list", currentLineup, placement => {
         const article = card(placement.title + " Â· " + placement.label);
@@ -366,6 +373,14 @@
           ["location", "Location"], ["arrived_on", "Arrival date"],
           ["owner_name", "Owner"], ["lender_name", "Lender"], ["loan_terms", "Loan terms"]
         ]));
+        if (placement.arrived_on) {
+          const start = new Date(placement.arrived_on + "T00:00:00Z");
+          const today = new Date();
+          const months = (today.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+            today.getUTCMonth() - start.getUTCMonth() - Number(today.getUTCDate() < start.getUTCDate());
+          article.append(node("p", months < 1 ? "On the floor less than a month" :
+            "On the floor " + months + (months === 1 ? " month" : " months")));
+        }
         if (placement.return_follow_up) article.append(node("p", "Return follow-up needed."));
         if (placement.loan_history?.length) {
           const history = node("details");
@@ -384,6 +399,7 @@
         const actions = node("div");
         actions.className = "offer-actions";
         if (placement.game_id) actions.append(link("Game record", "games.html?game=" + encodeURIComponent(placement.game_id)));
+        if (canReview && showLineupActions) showLineupActions(actions, placement);
         actions.append(link("Placement record", "#placement-" + placement.id));
         article.append(actions);
         return article;
@@ -471,6 +487,7 @@
         byId("current-lineup-link").hidden = false;
         byId("current-lineup-list").textContent = "Confirmed placements are unavailable until the placement migration is applied.";
       }
+      await refreshMapObservations(placements || []);
       rotationPlans = plans;
       renderAttention();
       usedCabinetLabels = new Set(cabinets.map(cabinet => cabinet.label.trim().toLowerCase()));
@@ -478,6 +495,35 @@
       const open = new Map((placements || []).filter(placement => !placement.departure_confirmed_at)
         .map(placement => [placement.cabinet_id, placement]));
       const labels = new Map(cabinets.map(cabinet => [cabinet.id, cabinet.title + " Â· " + cabinet.label]));
+      offerPlanControls = offer => {
+        const panel = node("details");
+        const editor = node("form");
+        editor.className = "members-profile-form";
+        const incoming = node("select");
+        incoming.add(new Option("New cabinet", ""));
+        for (const cabinet of cabinets.filter(c => !open.has(c.id) && (!offer.game_id || c.game_id === offer.game_id))) {
+          incoming.add(new Option(labels.get(cabinet.id), cabinet.id));
+        }
+        const label = node("input");
+        const labelField = reviewField("New cabinet label", label, offer.title, 120);
+        incoming.onchange = () => { labelField.hidden = Boolean(incoming.value); };
+        const outgoing = node("select");
+        outgoing.add(new Option("Arrival only", ""));
+        for (const id of open.keys()) outgoing.add(new Option(labels.get(id), id));
+        const submit = node("button", "Save move");
+        const field = (text, select) => { const el = node("label", text); el.append(select); return el; };
+        editor.append(field("Incoming cabinet", incoming), labelField, field("Outgoing cabinet", outgoing), submit);
+        editor.onsubmit = event => {
+          event.preventDefault();
+          save(submit, () => rpc("snh_plan_offer", { p_offer: offer.id, p_outgoing: outgoing.value || null,
+            p_cabinet: incoming.value || null, p_label: label.value }), "Move planned.", () => {
+              window.location.hash = "rotation-plans";
+            });
+        };
+        panel.append(node("summary", "Plan this arrival"), editor);
+        return panel;
+      };
+      fillList("review-offer-list", reviewOffers, reviewOffer, "There are no offers to review.");
       const recordCabinet = recordForm.elements.cabinet;
       const selectedCabinet = recordCabinet.value;
       recordCabinet.replaceChildren(...Array.from(recordCabinet.options).slice(0, 2),
@@ -494,7 +540,20 @@
         const label = cabinet.title === cabinet.label ? cabinet.title : labels.get(cabinet.id);
         const placementStatus = !placements ? ""
           : open.has(cabinet.id) ? " Â· In current lineup" : " Â· No confirmed placement";
-        return node("li", label + placementStatus);
+        const item = node("li", label + placementStatus);
+        if (canReview && cabinet.game_id === null) {
+          const select = node("select");
+          select.setAttribute("aria-label", "Catalog title for " + label);
+          select.add(new Option("Choose catalog title", ""));
+          for (const game of games) select.add(new Option(game.title, game.id));
+          const apply = button("Link catalog title", () => {
+            if (select.value) save(apply, () => rpc("snh_link_rotation_catalog", {
+              p_cabinet: cabinet.id, p_game: select.value
+            }), "Cabinet linked to catalog.");
+          });
+          item.append(select, apply);
+        }
+        return item;
       }));
       for (const field of [planForm.elements.incoming, planForm.elements.outgoing]) {
         const previous = field.value;
@@ -526,7 +585,7 @@
           const cancel = button("Cancel plan", () => {
             if (!window.confirm("Cancel this tentative rotation plan?")) return;
             save(cancel, () => rpc("snh_cancel_rotation_plan", { p_id: plan.id }), "Plan canceled.", () => {
-              if (planId === plan.id) clearPlan();
+              if (plan && planId === plan.id) clearPlan();
             });
           });
           actions.append(button("Edit plan", () => editPlan(plan)), cancel);
@@ -535,6 +594,81 @@
         return article;
       }, "There are no rotation plans yet.");
     }
+
+    async function refreshMapObservations(placements) {
+      const queue = byId("map-observations");
+      let observations;
+      try {
+        observations = await rpc("snh_rotation_map_queue");
+      } catch (error) {
+        if (error.code === "PGRST202") return;
+        throw error;
+      }
+      queue.replaceChildren();
+      for (const observation of observations) {
+        const article = card(observation.title + " · Reported " + observation.direction);
+        article.append(node("p", observation.address + " · " + (observation.reported_on || "Date unknown")));
+        queue.append(article);
+        if (!canReview) continue;
+        const editor = node("form");
+        editor.className = "members-profile-form";
+        const select = node("select");
+        select.required = true;
+        select.add(new Option("Choose a cabinet or placement", ""));
+        const options = [];
+        function addChoice(text, choice) {
+          select.add(new Option(text, String(options.push(choice))));
+        }
+        for (const cabinet of observation.cabinets) {
+          const stays = placements.filter(row => row.cabinet_id === cabinet.id &&
+            row.location.trim().toLowerCase() === observation.address.trim().toLowerCase());
+          for (const stay of stays) {
+            addChoice(cabinet.label + " · " + (stay.arrived_on || "Unknown arrival") +
+              (stay.departure_confirmed_at ? " · Departed" : " · On floor"),
+              { cabinet: cabinet.id, placement: stay.id });
+          }
+          if (observation.direction === "arrival" && !placements.some(row =>
+            row.cabinet_id === cabinet.id && !row.departure_confirmed_at)) {
+            addChoice("Record arrival · " + cabinet.label, { cabinet: cabinet.id });
+          }
+        }
+        if (observation.direction === "arrival") addChoice("Register a new cabinet", { register: true });
+        const label = node("input");
+        const labelField = reviewField("Cabinet label", label, observation.title, 120);
+        labelField.hidden = true;
+        select.onchange = () => {
+          label.required = Boolean(options[Number(select.value) - 1]?.register);
+          labelField.hidden = !label.required;
+        };
+        const date = node("input");
+        date.type = "date";
+        const submit = node("button", "Confirm " + observation.direction);
+        function resolve(control, ignore) {
+          const choice = options[Number(select.value) - 1] || {};
+          save(control, () => rpc("snh_resolve_rotation_observation", {
+            p_stint: observation.stint_id, p_direction: observation.direction,
+            p_cabinet: choice.cabinet || null, p_placement: choice.placement || null,
+            p_label: choice.register ? label.value : null, p_date: date.value || null, p_ignore: ignore
+          }), "Map report reviewed.", null, byId("map-status"));
+        }
+        const ignore = button("No cabinet move", () => resolve(ignore, true));
+        const cabinetField = node("label", "Cabinet or placement");
+        cabinetField.append(select);
+        editor.append(cabinetField, labelField, reviewField("Actual date (optional)", date, observation.reported_on || "", 10), submit, ignore);
+        editor.onsubmit = event => { event.preventDefault(); resolve(submit, false); };
+        article.append(editor);
+      }
+    }
+
+    showLineupActions = (actions, placement) => {
+      actions.append(button("Plan a move", () => {
+        clearPlan();
+        planForm.elements.outgoing.value = placement.cabinet_id;
+        planEditor.open = true;
+        planForm.elements.incoming.focus();
+      }));
+      actions.append(confirmationForm(null, "departure", placement.cabinet_id, placement.label, placement));
+    };
 
     function confirmationForm(plan, direction, cabinet, cabinetLabel, placement) {
       if (direction === "departure" && !placement) {
@@ -559,12 +693,14 @@
       editor.append(submit);
       editor.addEventListener("submit", event => {
         event.preventDefault();
-        save(submit, () => rpc("snh_confirm_rotation_move", {
+        save(submit, () => plan ? rpc("snh_confirm_rotation_move", {
           p_plan: plan.id, p_direction: direction, p_observed_on: date.value || null,
           p_location: location.value.trim() || null, p_expected_cabinet: cabinet,
           p_expected_placement: direction === "departure" ? placement.id : null
+        }) : rpc("snh_record_cabinet_departure", {
+          p_placement: placement.id, p_observed_on: date.value || null
         }), direction === "arrival" ? "Arrival confirmed." : "Departure confirmed.", () => {
-          if (planId === plan.id) clearPlan();
+          if (plan && planId === plan.id) clearPlan();
         });
       });
       disclosure.append(node("summary", direction === "arrival" ? "Confirm arrival" : "Confirm departure"), editor);
@@ -730,7 +866,7 @@
 
   async function init() {
     if (!client || !auth) throw new Error("Account service unavailable");
-    const session = await auth.requireAuth({ redirectToSignin: true, next: "bring-a-game.html" });
+    const session = await auth.requireAuth({ redirectToSignin: true, next: "bring-a-game.html" + location.search + location.hash });
     if (!session) return;
     auth.onAuthStateChange((_event, next) => {
       if (next?.user?.id !== session.user.id) window.location.reload();
@@ -749,12 +885,28 @@
       ? "Review private submissions and choose what to publish for member feedback."
       : "You can review private offers and notes with read-only Board access.";
 
+    const rotation = (canReadReview || canCorrect) && (
+      new URLSearchParams(location.search).get("view") === "rotation" ||
+      /^#(rotation|placement|current-lineup|offer-review)/.test(location.hash) || !eligible
+    );
     await refresh();
-    byId("member-offers").hidden = !eligible;
+    document.body.classList.toggle("rotation-view", rotation);
+    if (rotation) {
+      const title = canReadReview && !canReview ? "Rotation overview" : "Game Rotation";
+      document.querySelector("h1").textContent = title;
+      document.title = "SNHPC - " + title;
+      document.querySelector(".club-lead").textContent = canReview
+        ? "Review offers, choose the next rotation and record moves."
+        : "Review the lineup, upcoming moves and club records.";
+      document.body.classList.toggle("board-overview", canReadReview && !canReview);
+    }
+    byId("open-member").hidden = !rotation || !eligible;
+    byId("open-rotation").hidden = rotation || !(canReadReview || canCorrect);
+    byId("member-offers").hidden = !eligible || rotation;
     byId("offer-nav").hidden = !eligible && !canReadReview && !canCorrect;
     byId("offer-review-link").hidden = !canReadReview;
     byId("offer-review").hidden = !canReadReview;
-    byId("rotation-workspace").hidden = !canReadReview && !canCorrect;
+    byId("rotation-workspace").hidden = !rotation;
     byId("rotation-attention").hidden = !canReadReview;
     byId("rotation-attention-link").hidden = !canReadReview;
     showStatus(eligible ? "" : "An active, email-confirmed website account is required to submit or browse offers.");
@@ -773,8 +925,8 @@
         catalog.options[0].textContent = "Catalog unavailable Â· enter a title manually";
       }
     }
-    if (canReadReview) startRotationPlanner(games);
-    else if (canCorrect) await refreshPlacements();
+    if (rotation && canReadReview) startRotationPlanner(games);
+    else if (rotation && canCorrect) await refreshPlacements();
   }
 
   window.addEventListener("hashchange", revealPlacementHistory);
