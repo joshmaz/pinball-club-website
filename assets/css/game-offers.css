@@ -1,0 +1,37 @@
+.game-offers { max-width: 60rem; margin-inline: auto; }
+.game-offers > *, #member-offers > section { margin-block: 1.5rem; }
+.game-offers [hidden] { display: none; }
+.offer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.offer-list { display: grid; gap: 1rem; }
+.offer-list article { overflow-wrap: anywhere; }
+.offer-list dd { margin-inline-start: 0; white-space: pre-wrap; }
+.offer-list dt { margin-top: .65rem; font-weight: 650; }
+#rotation-workspace { border-top: 1px solid var(--club-control-line); padding-top: 1.5rem; }
+#rotation-workspace > :is(section, details) { margin-block: 1.5rem; }
+.rotation-disclosure > summary { cursor: pointer; font-weight: 650; }
+.rotation-disclosure[open] > summary { margin-bottom: 1rem; }
+#rotation-controls, #current-lineup > details { margin-block: 1rem; }
+.game-offers :is(textarea, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: .6rem .7rem;
+  border: 1px solid var(--club-control-line);
+  border-radius: var(--club-radius);
+  background: var(--club-surface);
+  color: var(--club-ink);
+  font: inherit;
+}
+.game-offers textarea { resize: vertical; }
+body:not(.rotation-view) #offer-nav a[href^="#rotation"],
+body:not(.rotation-view) #offer-nav :is(#current-lineup-link,#offer-review-link,#placement-history-link),
+.rotation-view #offer-nav :is([href="#my-offers"],[href="#new-offer"],[href="#published-offers"]),
+#rotation-attention:has(#rotation-attention-list:empty):has(#map-observations:empty),
+#rotation-workspace-title { display: none; }
+.rotation-choices { display: grid; gap: 1.5rem; align-items: start; }
+.rotation-choices > section { min-width: 0; }
+@media (min-width: 55rem) {
+  .rotation-choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.board-overview #rotation-workspace:not([hidden]) { display: flex; flex-direction: column; }
+.board-overview #rotation-plans { order: -1; }
