@@ -14,6 +14,7 @@
 .member-role-badge--admin { background: var(--role-gold-bg); border-color: var(--role-gold-line); }
 .member-role-badge--website { background: var(--club-surface); border: 2px solid var(--role-gold-line); font-weight: 400; }
 .member-role-badge svg { width: 1rem; height: 1rem; flex: 0 0 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.member-role-badge .member-role-envelope { color: var(--club-teal); }
 .member-role-access { padding-left: 1.2rem; margin: .5rem 0; font-size: .88rem; line-height: 1.6; }
 .member-role-derived { color: var(--club-muted); font-size: .83rem; line-height: 1.6; }
 .member-role-load-error { color: var(--club-danger); }

@@ -52,6 +52,7 @@
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
+    if (role && role.domain === "messaging") svg.setAttribute("class", "member-role-envelope");
     var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     var paths = {
       games: "M7 2h10v6H7Z M6 10h12l2 9H4Z M7 19l-1 3 M17 19l1 3 M9 13h6 M8 16h2 M14 16h2",
@@ -59,6 +60,7 @@
       photos: "M3 7h5l2-3h4l2 3h5v13H3Z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
       membership: "M3 4h18v16H3Z M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M5 17v-2c0-3 8-3 8 0v2 M16 9h3 M16 13h3",
       publishing: "M5 3h10l4 4v14H5Z M15 3v5h4 M8 11h8 M8 15h8 M8 18h5",
+      messaging: "M3 5h18v14H3Z M3 6l9 7 9-7",
       website: "M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"
     };
     path.setAttribute("d", role && paths[role.domain] || "M12 4v10m0 4v2");
