@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { createClient } from '@supabase/supabase-js';
+import { mailbox, sendForwardPayload } from '../supabase/functions/inbound-email/forward.mjs';
 const sources = {};
 for (const name of ['operations','notification-dispatch','email-template-tester']) sources[name] = ts.transpileModule(
  await readFile(new URL(`../supabase/functions/${name}/index.ts`,import.meta.url),'utf8').then(s=>s.replace(/^import .*;\r?\n/gm,'')),
@@ -20,6 +21,12 @@ function setup(t,name,options={}) {
    if (!url.searchParams.has('member_roles.role_slug')) return Response.json([]);
    return Response.json(options.denied ? [] : [{member_roles:[{role_slug: options.role || 'club_admin'}]}]);
   }
+  if(url.pathname==='/rest/v1/rpc/snh_alias_directory') {
+   const perms = JSON.parse(init.body);
+   return Response.json({ editable:perms.p_edit, webmaster:perms.p_webmaster, aliases:[], shared:[], members:[] });
+  }
+  if(url.pathname==='/rest/v1/rpc/snh_save_alias') return Response.json(true);
+  if(url.pathname==='/rest/v1/rpc/snh_alias_test') return Response.json('test@example.org');
   if(url.pathname==='/rest/v1/rpc/snh_inbox_alert_settings') {
    return Response.json({ editable:JSON.parse(init.body).p_editable, routes:[] });
   }
@@ -41,11 +48,11 @@ function setup(t,name,options={}) {
   throw new Error('Unexpected fetch '+url);
  };
  t.mock.method(globalThis,'fetch',fakeFetch);
- new Function('Deno','createClient','getMatchplay','getReceivedEmail',sources[name])(
+ new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload',sources[name])(
  {env:{get:k=>env[k]},serve:fn=>{handler=fn;}},
  (url,key,opts)=>createClient(url,key,{...opts,global:{...opts?.global,fetch:fakeFetch}}),
  async()=>{if(options.providerFails) throw new Error('private-token');return {data:{userId:123}};},
- async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});});
+ async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload);
  return {calls,request: (body,headers={Authorization:'Bearer user-session'})=>handler(new Request('https://function.test',{
  method:'POST',headers,body:JSON.stringify(body)}))};
 }
@@ -243,4 +250,28 @@ test('club inbox staging preview names the mailbox and links to the staging site
  assert.equal(email.template.id,'snhpc-club-inbox-alert-v1');
  assert.equal(email.template.variables.MAILBOX_NAMES,'Info, Support');
  assert.equal(email.template.variables.CLUB_INBOX_URL,'https://staging.snhpinballclub.com/members.html?panel=inbox');
+});
+
+test('Address Directory roles are enforced at the Edge Function', async t => {
+  const address = 'fixture@snhpinballclub.com';
+  const memberRoute = { action:'alias_save', address, enabled:true, member_id:'01234567-0000-0000-0000-000000000001' };
+  const externalRoute = { action:'alias_save', address, enabled:false, destination:'test@example.org', label:'Board mailbox' };
+  const inbox = setup(t,'operations',{role:'inbox_member'});
+  assert.equal((await (await inbox.request({ action:'alias_directory' })).json()).editable,false);
+  assert.equal((await inbox.request(memberRoute)).status,403);
+  assert.equal((await inbox.request({ action:'alias_test', address })).status,403);
+  const admin = setup(t,'operations');
+  assert.equal((await (await admin.request({ action:'alias_directory' })).json()).editable,true);
+  assert.equal((await admin.request(memberRoute)).status,200);
+  assert.equal((await admin.request(externalRoute)).status,403);
+  const webmaster = setup(t,'operations',{role:'inbox_member',env:{EMAIL_FORWARD_WEBMASTER_USER_ID:'user',
+    SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co', EMAIL_FORWARD_FROM:'forward@snhpinballclub.com',
+    RESEND_API_KEY:'fixture-key', NOTIFICATION_TEST_EMAIL:'test@example.org'}});
+  assert.equal((await (await webmaster.request({ action:'alias_directory' })).json()).webmaster,true);
+  assert.equal((await webmaster.request({ action:'configuration' })).status,403);
+  assert.equal((await webmaster.request(externalRoute)).status,200);
+  assert.equal((await webmaster.request({ action:'alias_test', address, revision:memberRoute.member_id })).status,200);
+  const send = webmaster.calls.find(call => call.url.hostname === 'api.resend.com');
+  assert.deepEqual(JSON.parse(send.init.body).to,['test@example.org']);
+  assert.equal(webmaster.calls.filter(call => /snh_alias_test$/.test(call.url.pathname)).length,2);
 });
