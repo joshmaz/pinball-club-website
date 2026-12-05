@@ -1,4 +1,6 @@
 import { sendInboundSample } from "../inbound-email/send-sample.ts";
+import { forwardReceived, mailbox, sendForwardPayload } from "../inbound-email/forward.mjs";
+import { getInboundSample } from "../inbound-email/samples.mjs";
 import { getReceivedEmail } from "../inbound-email/provider.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.56.1";
 import { getMatchplay } from "../matchplay-event-review/provider.mjs";
@@ -9,6 +11,9 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...cors,
     "Content-Type": "application/json", "Cache-Control": "no-store" } });
 }
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const aliasAddress = /^[a-z0-9][a-z0-9._-]{0,63}@snhpinballclub\.com$/;
+
 function serviceKey() {
   try { const key = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}").default; if (key) return key; }
   catch { /* legacy configuration */ }
@@ -33,8 +38,62 @@ Deno.serve(async req => {
     const clubAdmin = assigned.some(role => role.role_slug === "club_admin");
     const inboxAction = ["inbound_list", "inbound_preview", "inbound_review", "inbound_alert_settings"].includes(action);
     const inboxMember = assigned.some(role => role.role_slug === "inbox_member");
-    if (roles.error || (!clubAdmin && !(inboxAction && inboxMember))) {
+    if (roles.error || (!clubAdmin && !(inboxMember && (inboxAction || action === "alias_directory")))) {
       return json({ error: "Access denied" }, 403);
+    }
+    const staging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
+    // The existing RPC calls the external-edit capability p_webmaster.
+    if (action === "alias_directory") {
+      const result = await db.rpc("snh_alias_directory", { p_edit: clubAdmin, p_webmaster: clubAdmin });
+      return result.error ? json({ error: "Could not load Address Directory." }, 503) : json(result.data);
+    }
+    if (action === "alias_save" || action === "alias_test") {
+      const address = typeof body.address === "string" ? body.address.trim().toLowerCase() : "";
+      const revision = body.revision ?? null;
+      if (mailbox(address) !== address || !aliasAddress.test(address) || /^(info|support|webmaster)@/.test(address) ||
+        (revision !== null && (typeof revision !== "string" || !uuid.test(revision)))) {
+        return json({ error: "Choose a valid alias address." }, 400);
+      }
+      if (action === "alias_save") {
+        const destination = body.destination ?? null;
+        const member = body.member_id ?? null;
+        const label = typeof body.label === "string" ? body.label.trim() : null;
+        if ((destination !== null && (typeof destination !== "string" ||
+          (destination !== "" && mailbox(destination) !== destination) || !label || label.length > 80 || label.includes("@"))) ||
+          (member !== null && (typeof member !== "string" || !uuid.test(member))) ||
+          typeof body.enabled !== "boolean") {
+          return json({ error: "Choose one eligible member or enter one external email and a directory label." }, 400);
+        }
+        const saved = await db.rpc("snh_save_alias", {
+          p_address: address, p_member: member, p_destination: destination,
+          p_label: destination === null ? null : label, p_enabled: body.enabled,
+          p_confirm: body.confirm === true, p_revision: revision, p_actor: auth.user.id, p_webmaster: clubAdmin,
+        });
+        if (saved.error || !saved.data) return json({ error: "Alias could not be saved. Check the route and reload the directory." }, 409);
+        return json({ ok: true });
+      }
+      if (!revision) return json({ error: "Reload the directory and select a disabled external alias." }, 409);
+      const args = { p_address: address, p_revision: revision, p_actor: auth.user.id };
+      const route = await db.rpc("snh_alias_test", { ...args, p_accepted: false });
+      if (route.error || !route.data) return json({ error: "Choose a disabled external alias." }, 409);
+      const from = Deno.env.get("EMAIL_FORWARD_FROM");
+      const key = Deno.env.get("RESEND_API_KEY");
+      if (!from || !/@(?:[a-z0-9-]+\.)*snhpinballclub\.com$/i.test(mailbox(from) || "") || !key ||
+        (staging && route.data.toLowerCase() !== Deno.env.get("NOTIFICATION_TEST_EMAIL")?.trim().toLowerCase())) {
+        return json({ error: "Test mail is unavailable for this address in this environment." }, 409);
+      }
+      try {
+        await sendForwardPayload(fetch, key, "club-alias-test/" + revision, {
+          from, to: [route.data], subject: "SNH Pinball Club forwarding test",
+          text: "This is a test of the forwarding destination for " + address + ". Tell the Webmaster if this arrives.",
+          headers: { "x-snh-club-forward": "1" },
+        }, AbortSignal.timeout(8000));
+      } catch {
+        return json({ error: "Resend did not confirm the test send. Try again or check Resend." }, 502);
+      }
+      const recorded = await db.rpc("snh_alias_test", { ...args, p_accepted: true });
+      if (recorded.error || !recorded.data) return json({ error: "The route changed. Test the current destination." }, 409);
+      return json({ ok: true });
     }
     if (action === "inbound_alert_settings") {
       const settings = await db.rpc("snh_inbox_alert_settings", { p_editable: clubAdmin });
@@ -55,7 +114,6 @@ Deno.serve(async req => {
       return json({ ok: true });
     }
     const token = (Deno.env.get("MATCHPLAY_API_TOKEN") || "").trim();
-    const staging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
     if (action === "inbound_send_sample") {
       if (!staging) return json({ error: "Synthetic email is available only in staging." }, 409);
       const secret = Deno.env.get("RESEND_INBOUND_WEBHOOK_SECRET");
@@ -65,20 +123,75 @@ Deno.serve(async req => {
       if (!response.ok) return json({ error: "The staging webhook rejected the sample." });
       return json({ ok: true });
     }
+    if (action === "inbound_forward_unassigned") {
+      const destination = typeof body.destination === "string" ? body.destination.trim() : "";
+      if (!Number.isSafeInteger(body.id) || body.id < 1 || body.confirmed !== true ||
+        mailbox(destination) !== destination || /(?:@|\.)(?:snhpinballclub\.com|resend\.app)$/i.test(destination)) {
+        return json({ error: "Confirm one valid external email address." }, 400);
+      }
+      const from = Deno.env.get("EMAIL_FORWARD_FROM");
+      const receiveKey = Deno.env.get("RESEND_INBOUND_API_KEY");
+      const sendKey = Deno.env.get("RESEND_API_KEY");
+      if (!staging && (!receiveKey || !sendKey ||
+        !/@(?:[a-z0-9-]+\.)*snhpinballclub\.com$/i.test(mailbox(from) || ""))) {
+        return json({ error: "Forwarding is not configured." }, 503);
+      }
+      const claim = await db.rpc("snh_claim_inbox_rescue", {
+        p_id: body.id, p_actor: auth.user.id, p_destination: destination,
+      });
+      if (claim.error || !claim.data) return json({ error: "Could not start the forward." }, 503);
+      if (claim.data.outcome === "already_forwarded") return json({ ok: true });
+      if (claim.data.outcome !== "claimed") {
+        const messages: Record<string, string> = {
+          unavailable: "This message is no longer unassigned or is unavailable.",
+          in_progress: "A forward is already in progress. Refresh the inbox before trying again.",
+          destination_changed: "Retry using the same destination you originally confirmed.",
+          closed: "This message cannot be retried. Check the previous outcome in the audit log.",
+          invalid_destination: "Enter a valid external email address.",
+        };
+        return json({ error: messages[claim.data.outcome] ?? "The forward is unavailable." }, 409);
+      }
+      // Staging only simulates a forward for a synthetic inbound ID.
+      const result = staging
+        ? { outcome: getInboundSample(claim.data.resend_id) ? "fixture" : "original_unavailable", providerId: undefined }
+        : await forwardReceived({
+          getReceived: getReceivedEmail, inboundId: claim.data.resend_id,
+          idempotencyKey: "club-inbox-rescue/" + claim.data.resend_id,
+          from, to: destination, receiveKey, sendKey,
+          stillEligible: async () => {
+            const current = await db.rpc("snh_unassigned_inbox", { p_id: body.id }).select("id").maybeSingle();
+            if (current.error) throw current.error;
+            return current.data ? "ready" : "route_changed";
+          },
+        });
+      const recorded = await db.rpc("snh_finish_inbox_rescue", {
+        p_id: body.id, p_lease: claim.data.lease, p_outcome: result.outcome, p_provider: result.providerId ?? null,
+      });
+      if (recorded.error || !recorded.data) {
+        return json({ error: "Could not record the outcome. Refresh and retry using the same destination." }, 503);
+      }
+      if (result.outcome === "accepted" || result.outcome === "fixture") return json({ ok: true, fixture: staging });
+      if (result.outcome === "original_unavailable") return json({ error: "Resend no longer has the original message." }, 409);
+      if (result.outcome === "retrying") return json({ error: "Acceptance is unconfirmed. Retry using the same destination." }, 503);
+      return json({ error: "The forward could not be completed. The outcome is in the audit log." }, 409);
+    }
     if (action === "inbound_list") {
       const attention = ["pending", "message", "reply", "unknown"];
-      let query = db.from("snh_inbound_email")
-        .select("id,sender,recipients,subject,received_at,classification,reviewed_at")
+      const unassigned = body.unassigned === true;
+      const before = Number.isSafeInteger(body.before) && body.before > 0 ? body.before : null;
+      const fields = "id,sender,recipients,subject,received_at,classification,reviewed_at,forwarded_at";
+      let query = db.from("snh_inbound_email").select(fields)
         .order("id", { ascending: false }).limit(51);
       if (body.attention === true) query = query.is("reviewed_at", null).in("classification", attention);
-      if (Number.isSafeInteger(body.before) && body.before > 0) query = query.lt("id", body.before);
+      if (before) query = query.lt("id", before);
       const [page, count] = await Promise.all([
-        query,
+        unassigned ? db.rpc("snh_unassigned_inbox", { p_before: before }).select(fields)
+          .order("id", { ascending: false }) : query,
         db.from("snh_inbound_email").select("id", { count: "exact", head: true })
           .is("reviewed_at", null).in("classification", attention),
       ]);
       if (page.error || count.error) return json({ error: "Inbound mail could not load." }, 503);
-      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canSendSample: staging && clubAdmin });
+      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canForward: unassigned && clubAdmin, canSendSample: staging && clubAdmin });
     }
     if (action === "inbound_preview" || action === "inbound_review") {
       if (!Number.isSafeInteger(body.id) || body.id < 1) return json({ error: "Invalid message ID." }, 400);

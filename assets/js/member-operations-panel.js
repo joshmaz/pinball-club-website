@@ -1,6 +1,8 @@
 (function () {
+  var forwardUsage, selectedEmailEvent;
   var systemLog = null, systemLogSource = '', systemLogExpanded = false;
   var systemSourceNames = {
+    email_forward: 'Email forwards', email_unassigned: 'Unassigned email',
     cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
     membership_snapshot: 'Membership snapshots', notification_dispatch: 'Notification dispatch',
     opdb_reference_sync: 'OPDB reference archive', pinballmap_ingest: 'Pinball Map ingest',
@@ -399,6 +401,33 @@
     } catch { return null; }
   }
 
+  function emailOutcome(run) {
+    return run.outcome.replace(/_/g, ' ') + (run.bounced_at ? ' · bounced' : '');
+  }
+
+  function renderForwardUsage(parent) {
+    el('h4', 'Forwarding usage', parent);
+    if (!forwardUsage) {
+      el('p', 'Forwarding usage unavailable.', parent);
+      return;
+    }
+    el('p', (forwardUsage.notifications_24h + forwardUsage.forwards_24h) +
+      ' outbound messages accepted in the last 24 hours, including ' + forwardUsage.forwards_24h + ' forwards.', parent);
+    el('p', 'Alias activity in the last 30 days. Provider acceptance does not guarantee delivery.', parent);
+    if (!forwardUsage.aliases.length) {
+      el('p', 'No active aliases or recent forward activity.', parent);
+      return;
+    }
+    var rows = table(['Alias', 'Accepted', 'Bounced', 'Failed'], parent);
+    forwardUsage.aliases.forEach(function (alias) {
+      var row = el('tr', null, rows);
+      cell(row, alias.address + (alias.enabled ? '' : ' · Disabled'));
+      cell(row, alias.accepted);
+      cell(row, alias.bounces);
+      cell(row, alias.failures);
+    });
+  }
+
   function renderSystemActivity(parent) {
     var recent = el('details', null, parent);
     recent.open = systemLogExpanded;
@@ -408,7 +437,7 @@
     var label = el('label', 'Source ', recent);
     var source = el('select', null, label);
     el('option', 'All sources', source).value = '';
-    var jobs = [...new Set(snapshot.jobs.map(function (run) { return run.job; }))];
+    var jobs = [...new Set(['email_forward', 'email_unassigned'].concat(snapshot.jobs.map(function (run) { return run.job; })))];
     if (systemLogSource && !jobs.includes(systemLogSource)) jobs.push(systemLogSource);
     jobs.sort(function (a, b) { return systemSourceName(a).localeCompare(systemSourceName(b)); });
     jobs.forEach(function (job) { el('option', systemSourceName(job), source).value = job; });
@@ -433,7 +462,9 @@
           var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
           if (run.change_count === 0) result += ' · No changes';
           else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
-          el('td', result, row);
+          if (run.outcome) result = emailOutcome(run);
+          var details = el('td', result, row);
+          if (run.alias) el('p', run.alias + ' · ' + (run.subject || '(No subject)'), details);
         });
       }
     }
@@ -577,6 +608,13 @@
       button('View cache', cacheCard, function () { selectSection('cache'); });
       var activityCard = el('section', null, cards);
       activityCard.className = 'operations-system-activity';
+      if (selectedEmailEvent) {
+        var entry = el('section', null, activityCard);
+        el('h4', 'Forward event', entry);
+        el('p', date(selectedEmailEvent.started_at) + ' · ' + selectedEmailEvent.alias, entry);
+        el('p', emailOutcome(selectedEmailEvent), entry);
+        el('p', selectedEmailEvent.subject || '(No subject)', entry);
+      }
       renderSystemActivity(activityCard);
 
       el('p', 'Health reflects the latest recorded requests, not continuous monitoring.', content);
@@ -647,6 +685,7 @@
       renderMessagingTabs();
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
+      renderForwardUsage(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
       select.value = filter; select.addEventListener('change', async function () {
@@ -800,7 +839,7 @@
       controls.className = 'operations-inbound-sample';
       var label = el('label', 'Sample email', controls);
       var sample = el('select', null, label);
-      Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
+      Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam', unassigned: 'Unassigned' })
         .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });
       button('Send synthetic email', controls, function () {
         mutate(async function () {
@@ -904,7 +943,13 @@
   async function refresh() {
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); return; }
     snapshot = await rpc('snh_operations_snapshot');
+    try { forwardUsage = await rpc('snh_operations_forward_usage'); } catch { forwardUsage = null; }
     if (current === 'overview') {
+      var eventId = new URLSearchParams(window.location?.search).get('forward');
+      selectedEmailEvent = null;
+      if (eventId && /^[0-9a-f-]{36}$/i.test(eventId)) {
+        try { selectedEmailEvent = await rpc('snh_operations_email_event', { p_id: eventId }); } catch { /* expired or unavailable */ }
+      }
       var source = systemLogSource;
       var runs = await loadSystemLog(source);
       if (source === systemLogSource) systemLog = runs;
