@@ -264,6 +264,9 @@
             </fieldset>
           </form>
           <p id="password-status" aria-live="polite" class="members-page-status"></p>
+          <p id="account-alias-notice" hidden>
+            Authorized Operations admins can see the subject lines of mail sent to your club forwarding alias.
+          </p>
           <section id="account-deletion-controls" aria-label="Account deletion"></section>
         </div>
 
@@ -478,6 +481,10 @@
             </ul>
           </nav>
           <div id="club-inbox-content"></div>
+          <details id="club-inbox-directory" class="club-inbox-settings">
+            <summary>Address Directory</summary>
+            <div id="club-inbox-directory-content"></div>
+          </details>
           <details id="club-inbox-settings" class="club-inbox-settings">
             <summary>Alert settings</summary>
             <div id="club-inbox-routes"></div>
@@ -2829,6 +2836,9 @@
       matchplayPlayerIdInput.addEventListener("change", syncProfileSubmitButton);
     }
 
+    window.snhSupabase.rpc("snh_has_my_email_alias").then(function (result) {
+      document.getElementById("account-alias-notice").hidden = result.data !== true;
+    });
     var membership = await window.SNHMemberPortal.fetchMembership(session.user.id);
     var hasFullAccess = membership?.status === "active";
     membershipStatus.textContent = hasFullAccess ? "Full Access Member" : "Basic Member";
