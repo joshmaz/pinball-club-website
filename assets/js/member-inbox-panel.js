@@ -287,10 +287,19 @@
 
   function editAlias(directory, data, alias) {
     var form = element(directory, 'form', null, 'club-inbox-route');
-    var address = field(form, 'Club address', 'text');
+    var address = field(form, 'Mailbox name', 'text');
+    var domain = '@snhpinballclub.com';
+    address.id = 'club-alias-mailbox-name';
+    address.setAttribute('aria-describedby', 'club-alias-domain');
+    var suffix = element(address.parentNode, 'small', domain + ' is added automatically.');
+    suffix.id = 'club-alias-domain';
     address.required = true;
-    address.placeholder = 'name@snhpinballclub.com';
-    address.value = alias ? alias.address : '';
+    address.placeholder = 'e.g. board';
+    address.maxLength = 64;
+    address.pattern = '[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}';
+    address.autocomplete = 'off';
+    address.spellcheck = false;
+    address.value = alias ? alias.address.slice(0, -domain.length) : '';
     address.readOnly = Boolean(alias);
     var external = data.webmaster ? field(form, 'External mailbox', 'checkbox') : null;
     var member = field(form, 'Member', 'select');
@@ -335,7 +344,7 @@
       var isExternal = external && external.checked;
       try {
         await request('alias_save', {
-          address: address.value,
+          address: address.value.trim() + domain,
           revision: alias ? alias.revision : null,
           member_id: isExternal ? null : member.value || null,
           destination: isExternal ? destination.value.trim() : null,

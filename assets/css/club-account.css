@@ -775,7 +775,11 @@
 }
 .club-inbox-route p { margin: 0; }
 .club-inbox-route small { display: block; color: var(--club-muted); overflow-wrap: anywhere; }
-.club-inbox-route select {
+.club-inbox-route > label { min-width: 0; }
+.club-inbox-route select,
+.club-inbox-route input:is([type="text"], [type="email"]),
+.club-inbox-preview input[type="email"] {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -797,6 +801,7 @@
   background: var(--club-surface);
   overflow-wrap: anywhere;
 }
+.club-inbox-preview form label { display: block; margin-bottom: .65rem; }
 .club-inbox-preview::backdrop { background: rgba(15, 29, 38, .55); }
 .club-inbox-preview pre {
   max-height: 45dvh;
