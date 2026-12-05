@@ -13,7 +13,8 @@ export async function sendInboundSample(url: string, kind: string, secret: strin
       email_id: id,
       message_id: "<" + id + "@example.test>",
       from: "Staging Sample <sample@example.test>",
-      to: ["support@snhpinballclub.com"],
+      // The reserved example domain cannot match a real club inbox or alias.
+      to: [kind === "unassigned" ? "unassigned@example.test" : "support@snhpinballclub.com"],
       subject: "[STAGING TEST] " + subject,
       created_at: timestamp.toISOString(),
     },

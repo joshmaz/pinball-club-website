@@ -7,7 +7,7 @@
     suspected_spam: 'Suspected spam', unknown: 'Unclassified'
   };
   var mailboxNames = { info: 'Info', support: 'Support', webmaster: 'Webmaster' };
-  var attentionOnly = true;
+  var mailFilter = 'attention';
   var loading = false;
   var settingsLoaded = false;
   var cursor = null;
@@ -87,7 +87,46 @@
     }
   }
 
-  function renderMail(list, mail, status) {
+  function forward(mail) {
+    var dialog = element(document.body, 'dialog', null, 'club-inbox-preview');
+    var title = element(dialog, 'h2', 'Forward unassigned message');
+    title.id = 'club-inbox-forward-title';
+    dialog.setAttribute('aria-labelledby', title.id);
+    element(dialog, 'p', mail.subject || '(No subject)');
+    var form = element(dialog, 'form');
+    var destination = field(form, 'External destination email', 'email');
+    destination.required = true;
+    destination.autofocus = true;
+    var confirmation = field(form, 'I confirm this destination', 'checkbox');
+    confirmation.required = true;
+    var status = element(form, 'p');
+    status.setAttribute('role', 'status');
+    var submit = element(form, 'button', 'Forward message', 'btn btn-primary');
+    submit.type = 'submit';
+    var cancel = button(form, 'Cancel', function () { dialog.close(); });
+    dialog.addEventListener('cancel', function (event) {
+      if (submit.disabled) event.preventDefault();
+    });
+    dialog.addEventListener('close', function () { dialog.remove(); }, { once: true });
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      submit.disabled = cancel.disabled = destination.disabled = confirmation.disabled = true;
+      status.textContent = 'Forwarding…';
+      try {
+        var result = await request('inbound_forward_unassigned', {
+          id: mail.id, destination: destination.value.trim(), confirmed: confirmation.checked
+        });
+        dialog.close();
+        await loadPage(false, result.fixture ? 'Synthetic forward recorded.' : 'Resend accepted the forward.', true);
+      } catch (error) {
+        status.textContent = error.message;
+        submit.disabled = cancel.disabled = destination.disabled = confirmation.disabled = false;
+      }
+    });
+    dialog.showModal();
+  }
+
+  function renderMail(list, mail, status, canForward) {
     var row = element(list, 'li', null, 'club-inbox-mail');
     var summary = element(row, 'div');
     var subject = mail.subject || '(No subject)';
@@ -104,6 +143,9 @@
     element(details, 'span', labels[mail.classification] || 'Unclassified', 'club-inbox-label');
     button(details, 'Preview', function () { void preview(mail); })
       .setAttribute('aria-label', 'Preview message: ' + subject);
+    if (mail.forwarded_at) element(details, 'span', 'Forwarded', 'club-inbox-label');
+    else if (canForward) button(details, 'Forward', function () { forward(mail); })
+      .setAttribute('aria-label', 'Forward message: ' + subject);
     if (mail.reviewed_at) {
       element(details, 'span', 'Reviewed', 'club-inbox-reviewed');
       return;
@@ -134,13 +176,13 @@
       count.id = 'club-inbox-count';
       count.tabIndex = -1;
       var controls = element(toolbar, 'div', null, 'club-inbox-controls');
-      [['Needs attention', true], ['All mail', false]].forEach(function (filter) {
+      [['Needs attention', 'attention'], ['All mail', 'all'], ['Unassigned', 'unassigned']].forEach(function (filter) {
         var control = button(controls, filter[0], function () {
-          if (loading || attentionOnly === filter[1]) return;
-          attentionOnly = filter[1];
+          if (loading || mailFilter === filter[1]) return;
+          mailFilter = filter[1];
           void loadPage(false, '', true);
         });
-        control.setAttribute('aria-pressed', String(attentionOnly === filter[1]));
+        control.setAttribute('aria-pressed', String(mailFilter === filter[1]));
       });
       button(controls, 'Refresh', function () { void loadPage(false, 'Inbox refreshed.', true); });
       var statusRegion = element(content, 'p', 'Loading mail…', 'club-inbox-status');
@@ -155,12 +197,12 @@
     var counter = document.getElementById('club-inbox-count');
     content.setAttribute('aria-busy', 'true');
     try {
-      var page = await request('inbound_list', { attention: attentionOnly, before: append ? cursor : null });
+      var page = await request('inbound_list', { attention: mailFilter === 'attention', unassigned: mailFilter === 'unassigned', before: append ? cursor : null });
       counter.textContent = page.attention + (page.attention === 1 ? ' needs attention' : ' need attention');
-      page.rows.forEach(function (mail) { renderMail(list, mail, status); });
+      page.rows.forEach(function (mail) { renderMail(list, mail, status, page.canForward); });
       status.textContent = success || '';
       if (!append && !page.rows.length) {
-        element(list, 'li', attentionOnly ? 'You’re all caught up.' : 'No incoming mail yet.', 'club-inbox-empty');
+        element(list, 'li', { attention: 'You’re all caught up.', all: 'No incoming mail yet.', unassigned: 'No unassigned mail.' }[mailFilter], 'club-inbox-empty');
       }
       cursor = page.more ? page.rows[page.rows.length - 1].id : null;
       pagination.replaceChildren();
