@@ -224,7 +224,7 @@ test('Source includes every recorded job and requests filtered history from the 
  const activity=content.children.find(node=>node.className==='operations-cards')
    .children.find(node=>node.className==='operations-system-activity');
  const select=activity.querySelectorAll('select')[0];
- assert.deepEqual(select.children.map(option=>option.value),['','future_job','notification_dispatch','pinballmap_ingest']);
+ assert.deepEqual(select.children.map(option=>option.value),['','email_forward','future_job','notification_dispatch','pinballmap_ingest','email_unassigned']);
  select.value='pinballmap_ingest';
  await select.listeners.change();
  assert.equal(f.calls.at(-1).args.p_source,'pinballmap_ingest');
