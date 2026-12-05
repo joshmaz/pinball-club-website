@@ -7,7 +7,7 @@
     suspected_spam: 'Suspected spam', unknown: 'Unclassified'
   };
   var mailboxNames = { info: 'Info', support: 'Support', webmaster: 'Webmaster' };
-  var mailFilter = 'attention';
+  var attentionOnly = true;
   var loading = false;
   var settingsLoaded = false;
   var cursor = null;
@@ -134,13 +134,13 @@
       count.id = 'club-inbox-count';
       count.tabIndex = -1;
       var controls = element(toolbar, 'div', null, 'club-inbox-controls');
-      [['Needs attention', 'attention'], ['All mail', 'all'], ['Unassigned', 'unassigned']].forEach(function (filter) {
+      [['Needs attention', true], ['All mail', false]].forEach(function (filter) {
         var control = button(controls, filter[0], function () {
-          if (loading || mailFilter === filter[1]) return;
-          mailFilter = filter[1];
+          if (loading || attentionOnly === filter[1]) return;
+          attentionOnly = filter[1];
           void loadPage(false, '', true);
         });
-        control.setAttribute('aria-pressed', String(mailFilter === filter[1]));
+        control.setAttribute('aria-pressed', String(attentionOnly === filter[1]));
       });
       button(controls, 'Refresh', function () { void loadPage(false, 'Inbox refreshed.', true); });
       var statusRegion = element(content, 'p', 'Loading mail…', 'club-inbox-status');
@@ -155,12 +155,12 @@
     var counter = document.getElementById('club-inbox-count');
     content.setAttribute('aria-busy', 'true');
     try {
-      var page = await request('inbound_list', { attention: mailFilter === 'attention', unassigned: mailFilter === 'unassigned', before: append ? cursor : null });
+      var page = await request('inbound_list', { attention: attentionOnly, before: append ? cursor : null });
       counter.textContent = page.attention + (page.attention === 1 ? ' needs attention' : ' need attention');
       page.rows.forEach(function (mail) { renderMail(list, mail, status); });
       status.textContent = success || '';
       if (!append && !page.rows.length) {
-        element(list, 'li', mailFilter === 'attention' ? 'You’re all caught up.' : 'No incoming mail yet.', 'club-inbox-empty');
+        element(list, 'li', attentionOnly ? 'You’re all caught up.' : 'No incoming mail yet.', 'club-inbox-empty');
       }
       cursor = page.more ? page.rows[page.rows.length - 1].id : null;
       pagination.replaceChildren();

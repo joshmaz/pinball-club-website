@@ -150,7 +150,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     const budget = await readMigration('20261127163333_notification_dispatch_readiness.sql');
     await db.exec(budget.slice(budget.indexOf('create or replace function public.snh_notification_live_status'),
       budget.indexOf('-- Retain just the latest incident')));
-    await db.exec(await readMigration('20261205120000_email_forwarding_aliases.sql'));
+    await db.exec(await readMigration('20261205155951_email_forwarding_aliases.sql'));
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);
@@ -208,9 +208,9 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await receive(31, [board]);
     await receive(32, ['stranded@snhpinballclub.com']);
     await receive(33, [board, 'other@snhpinballclub.com']);
-    assert.deepEqual(await query('select recipients,unassigned from public.snh_inbound_email order by id'), [
-      { recipients: [support], unassigned: false },
-      { recipients: ['stranded@snhpinballclub.com'], unassigned: true },
+    assert.deepEqual(await query('select recipients from public.snh_inbound_email order by id'), [
+      { recipients: [support] },
+      { recipients: ['stranded@snhpinballclub.com'] },
     ]);
     await query("update public.snh_inbound_email set classification='message' where resend_id=$1", [uid(30)]);
     assert.equal(await value("select count(*)::integer from public.notification_outbox where kind='inbound_email'"), 1);

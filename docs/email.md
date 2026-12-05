@@ -300,8 +300,7 @@ idempotency window.
 In **Operations → Overview → Recent system activity**, select **Email forwards**
 or **Unassigned email**. The admin-only log includes recipient address, subject,
 arrival time and outcome for up to 30 days. Forwarded content and attachments
-stay in Resend and in memory during forwarding. Unassigned mail with no shared
-or alias recipient can also be found under **Club Inbox → Unassigned**.
+stay in Resend and in memory during forwarding.
 
 For staging verification, apply the alias migration and use the staging
 versions of the two existing Edge Functions. Set `EMAIL_FORWARD_WEBMASTER_USER_ID`

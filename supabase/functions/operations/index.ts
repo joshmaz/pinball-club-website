@@ -133,7 +133,6 @@ Deno.serve(async req => {
       let query = db.from("snh_inbound_email")
         .select("id,sender,recipients,subject,received_at,classification,reviewed_at")
         .order("id", { ascending: false }).limit(51);
-      if (body.unassigned === true) query = query.eq("unassigned", true);
       if (body.attention === true) query = query.is("reviewed_at", null).in("classification", attention);
       if (Number.isSafeInteger(body.before) && body.before > 0) query = query.lt("id", body.before);
       const [page, count] = await Promise.all([

@@ -145,14 +145,6 @@ create index operations_email_forward_provider
   on public.operations_job_runs ((result->>'provider_id'))
   where job='email_forward' and status='succeeded';
 
-alter table public.snh_inbound_email add column unassigned boolean not null default false;
-update public.snh_inbound_email mail set unassigned=true
-where not exists (
-  select from unnest(mail.recipients) recipient
-  join private.snh_inbox_alert_routes shared on shared.address =
-    lower(btrim(coalesce(substring(recipient from '<([^<>]+)>[[:space:]]*$'),recipient)))
-);
-
 create function public.snh_route_inbound_email(p_id uuid,p_message_id text,p_sender text,
   p_recipients text[],p_subject text,p_received timestamptz)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -177,7 +169,7 @@ begin
     select distinct 'email_forward',p_received,
       case when enabled and p_received >= configured_at and p_received > now()-interval '23 hours' then 'running' else 'failed' end,
       case when not enabled or p_received < configured_at or p_received <= now()-interval '23 hours' then now() end,
-      jsonb_build_object('inbound_id',p_id,'alias',alias,'revision',revision,'subject',left(p_subject,998),
+      jsonb_build_object('inbound_id',p_id,'alias',alias,'revision',revision,'subject',left(p_subject,998),'received_at',p_received,
         'outcome',case when not enabled then 'disabled' when p_received < configured_at then 'before_configuration'
           when p_received <= now()-interval '23 hours'
           then 'expired' else 'queued' end,'attempts',0)
@@ -195,8 +187,8 @@ begin
     on conflict do nothing;
   end if;
   if shared is not null or (unknown is not null and not has_alias) then
-    insert into public.snh_inbound_email(resend_id,internet_message_id,sender,recipients,subject,received_at,unassigned)
-    values(p_id,p_message_id,p_sender,coalesce(shared,unknown),p_subject,p_received,shared is null)
+    insert into public.snh_inbound_email(resend_id,internet_message_id,sender,recipients,subject,received_at)
+    values(p_id,p_message_id,p_sender,coalesce(shared,unknown),p_subject,p_received)
     on conflict(resend_id) do nothing;
   end if;
 end;
@@ -288,6 +280,9 @@ begin
   update public.operations_job_runs
   set status=case when p_outcome in ('accepted','fixture') then 'succeeded'
     when p_outcome='retrying' then 'running' else 'failed' end,
+    -- The existing ledger cleanup uses started_at. Keep accepted sends for
+    -- their full usage window and retain the actual arrival time for display.
+    started_at=case when p_outcome='accepted' then now() else started_at end,
     finished_at=case when p_outcome <> 'retrying' then now() end,
     result=result || jsonb_strip_nulls(jsonb_build_object('outcome',p_outcome,'provider_id',p_provider))
   where id=p_id and job='email_forward' and status='running' and result->>'attempts'=p_attempt::text
@@ -345,11 +340,11 @@ create function public.snh_operations_email_event(p_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   perform private.snh_require_operations_admin();
-  return (select jsonb_build_object('id',id,'job',job,'started_at',started_at,'status',status,
+  return (select jsonb_build_object('id',id,'job',job,'started_at',coalesce((result->>'received_at')::timestamptz,started_at),'status',status,
     'alias',result->>'alias','subject',result->>'subject','outcome',result->>'outcome',
     'bounced_at',result->>'bounced_at')
     from public.operations_job_runs where id=p_id and job in ('email_forward','email_unassigned')
-      and started_at>=now()-interval '30 days');
+      and coalesce((result->>'received_at')::timestamptz,started_at)>=now()-interval '30 days');
 end;
 $$;
 
@@ -360,7 +355,7 @@ begin
  perform private.snh_require_operations_admin();
  select coalesce(jsonb_agg(to_jsonb(recent) order by started_at desc,id desc),'[]') into v_log
  from (
-   select id,job,started_at,finished_at,status,
+   select id,job,event_time.started_at,finished_at,status,
      case when job in ('email_forward','email_unassigned') then result->>'alias' end alias,
      case when job in ('email_forward','email_unassigned') then result->>'subject' end subject,
      case when job in ('email_forward','email_unassigned') then result->>'outcome' end outcome,
@@ -378,9 +373,13 @@ begin
          when 'membership_snapshot' then to_jsonb(case when result->'already_captured'='true' then 0 else 1 end)
        end
      end change_count
-   from public.operations_job_runs where started_at>=now()-interval '30 days'
+   from public.operations_job_runs run
+   cross join lateral (select coalesce(
+     case when job='email_forward' then (result->>'received_at')::timestamptz end,run.started_at
+   ) started_at) event_time
+   where event_time.started_at>=now()-interval '30 days'
      and (p_source is null or job=p_source)
-   order by started_at desc,id desc limit 20
+   order by event_time.started_at desc,id desc limit 20
  ) recent;
  return v_log;
 end; $$;
@@ -402,19 +401,5 @@ grant execute on function public.snh_alias_directory(boolean,boolean),
 revoke all on function public.snh_operations_forward_usage(),public.snh_operations_email_event(uuid)
   from public,anon,authenticated;
 grant execute on function public.snh_operations_forward_usage(),public.snh_operations_email_event(uuid) to authenticated;
-
--- A delayed acceptance needs a full rolling usage window. Expire its
--- subject independently at the existing 30-day system log boundary.
-create or replace function private.snh_enforce_log_retention() returns void
-language sql set search_path = '' as $$
-  delete from public.audit_log
-    where id in (select id from public.audit_log
-      where created_at<now()-interval '12 months' order by created_at,id limit 5000);
-  update public.operations_job_runs set result=result-'subject'
-    where job='email_forward' and started_at<now()-interval '30 days'
-      and finished_at>=now()-interval '30 days' and result ? 'subject';
-  delete from public.operations_job_runs where started_at<now()-interval '30 days'
-    and not (job='email_forward' and coalesce(finished_at,'-infinity')>=now()-interval '30 days');
-$$;
 
 commit;
