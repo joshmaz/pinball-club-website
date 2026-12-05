@@ -120,7 +120,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
   const db = new PGlite();
   const query = async (sql, params = []) => (await db.query(sql, params)).rows;
   const value = async (sql, params) => Object.values((await query(sql, params))[0])[0];
-  const member = uid(5), actor = uid(105), alias = 'fixture@snhpinballclub.com', board = 'board@snhpinballclub.com';
+  const member = uid(5), actor = uid(105), webmaster = uid(107), alias = 'fixture@snhpinballclub.com', board = 'board@snhpinballclub.com';
   try {
     await installInbox(db);
     await db.exec(`
@@ -154,6 +154,9 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);
+    await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [webmaster, 'operator@example.org']);
+    await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Webmaster')", [uid(7), webmaster]);
+    await query("insert into public.member_roles values ($1,'club_admin')", [uid(7)]);
 
     const directory = (edit, webmaster) => value('select public.snh_alias_directory($1,$2)', [edit, webmaster]);
     const save = (address, options = {}) => value(
@@ -166,7 +169,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
       [uid(id), recipients]);
     const claim = () => value('select public.snh_claim_email_forward()');
     const finish = (job, outcome, provider = null) => query('select public.snh_finish_email_forward($1,$2,$3,$4,$5)',
-      [job.id, job.attempt, outcome, provider, actor]);
+      [job.id, job.attempt, outcome, provider, webmaster]);
     const ageLease = job => query("update public.operations_job_runs set result=result-'available_at' where id=$1", [job.id]);
 
     await db.exec('set role authenticated');
@@ -223,11 +226,11 @@ test('alias routing isolates private mail and tracks one accepted forward across
     assert.equal(retry.attempt, 2);
     await finish(first, 'accepted', 'stale-id');
     await finish(retry, 'accepted', 'provider-1');
-    assert.equal(await value("select public.snh_record_forward_bounce('provider-1',$1)", [actor]), true);
-    assert.equal(await value("select public.snh_record_forward_bounce('provider-1',$1)", [actor]), true);
+    assert.equal(await value("select public.snh_record_forward_bounce('provider-1',$1)", [webmaster]), true);
+    assert.equal(await value("select public.snh_record_forward_bounce('provider-1',$1)", [webmaster]), true);
     const alerts = await query("select recipient_email,subject,body from public.notification_outbox where kind='email_forward_failure'");
     assert.equal(alerts.length, 1);
-    assert.equal(alerts[0].recipient_email, 'webmaster@snhpinballclub.com');
+    assert.equal(alerts[0].recipient_email, 'operator@example.org');
     assert.match(alerts[0].body, new RegExp(first.id));
     assert.doesNotMatch(JSON.stringify(alerts), /fixture subject/);
 
@@ -239,6 +242,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     const ineligible = await claim();
     assert.equal(ineligible.outcome, 'ineligible');
     await finish(ineligible, 'ineligible');
+    assert.equal(await value("select count(*)::integer from public.notification_outbox where kind='email_forward_failure'"), 2);
     assert.deepEqual((await directory(false, false)).aliases, []);
     assert.equal(await save(alias, { member, enabled: false, revision: await revision(alias) }), true);
 

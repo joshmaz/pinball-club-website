@@ -270,11 +270,11 @@ alter table public.notification_outbox
 create function private.snh_queue_forward_failure(p_run public.operations_job_runs,p_webmaster uuid)
 returns void language sql security definer set search_path = '' as $$
   insert into public.notification_outbox(event_key,kind,recipient_member_id,recipient_email,subject,body)
-  select 'email_forward_failure:'||(p_run).id,'email_forward_failure',m.id,'webmaster@snhpinballclub.com',
+  select 'email_forward_failure:'||(p_run).id,'email_forward_failure',m.id,eligible.email,
     'Club email forward needs attention',
     'Alias: '||((p_run).result->>'alias')||chr(10)||
     'https://www.snhpinballclub.com/members.html?panel=operations&section=overview&forward='||(p_run).id
-  from public.members m
+  from public.members m join private.snh_alias_members() eligible on eligible.id=m.id
   where m.user_id=p_webmaster and private.snh_member_has_effective_role(m.id,'club_admin')
   on conflict(event_key) do nothing;
 $$;

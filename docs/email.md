@@ -292,7 +292,8 @@ that a legacy external mailbox has no rule that routes mail back to the club dom
 attempts with a final failure have separate counts. Resend's account limits
 still apply. The existing live notification dispatcher has its own limit of
 100 per rolling day and 10 per run. Shared inbox notifications and forwarding
-failure alerts use that queue. Forward jobs use the inbound worker and Resend
+failure alerts use that queue. Failure alerts go to the Webmaster's verified
+external account address, avoiding another trip through Club Inbox. Forward jobs use the inbound worker and Resend
 idempotency, with a five-attempt limit and a cutoff inside Resend's 24-hour
 idempotency window.
 
@@ -305,6 +306,7 @@ or alias recipient can also be found under **Club Inbox → Unassigned**.
 For staging verification, apply the alias migration and use the staging
 versions of the two existing Edge Functions. Set `EMAIL_FORWARD_WEBMASTER_USER_ID`
 to the Auth user ID of the Webmaster's club admin account in that project.
+That account needs a verified external email for the failure alerts.
 Set `EMAIL_FORWARD_FROM` to a verified club address in the test Resend account.
 Use receiving read access through `RESEND_INBOUND_API_KEY` and sending access
 through `RESEND_API_KEY`. The existing staging inbound sample path records
