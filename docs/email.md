@@ -323,6 +323,16 @@ subscribe the same signed endpoint to `email.bounced` in the isolated provider
 setup and verify acceptance and bounce reporting with synthetic mail. Use an
 isolated provider integration check for attachment and Reply-To rendering.
 
+### Production rollout
+
+The production migration ledger records `email_forwarding_aliases` as
+`20261205231441` and `rescue_unassigned_mail` as `20261205231455`.
+These correspond to repository migrations `20261205155951` and
+`20261205223934`. The existing production Resend inbound webhook subscribes
+to both `email.received` and `email.bounced`. Before enabling a live alias,
+check the production forwarding From address and the Webmaster alert recipient
+in Edge Function secrets.
+
 ## Secrets checklist
 
 | Secret | Local `.env` | Supabase Edge secrets | Supabase Auth SMTP |
