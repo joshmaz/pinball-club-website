@@ -151,6 +151,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec(budget.slice(budget.indexOf('create or replace function public.snh_notification_live_status'),
       budget.indexOf('-- Retain just the latest incident')));
     await db.exec(await readMigration('20261205155951_email_forwarding_aliases.sql'));
+    await db.exec(await readMigration('20261205223934_rescue_unassigned_mail.sql'));
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);
@@ -214,6 +215,35 @@ test('alias routing isolates private mail and tracks one accepted forward across
     ]);
     await query("update public.snh_inbound_email set classification='message' where resend_id=$1", [uid(30)]);
     assert.equal(await value("select count(*)::integer from public.notification_outbox where kind='inbound_email'"), 1);
+
+    const inboundId = async (providerId) => value('select id from public.snh_inbound_email where resend_id=$1', [providerId]);
+    const stranded = await inboundId(uid(32));
+    const sharedId = await inboundId(uid(30));
+    const rescue = (id, destination = 'rescued@example.org') =>
+      value('select public.snh_claim_inbox_rescue($1,$2,$3)', [id, webmaster, destination]);
+    const finishRescue = (lease, outcome, provider = null) =>
+      value('select public.snh_finish_inbox_rescue($1,$2,$3,$4)', [stranded, lease, outcome, provider]);
+    assert.deepEqual(await query('select id from public.snh_unassigned_inbox()'), [{ id: stranded }]);
+    await db.exec('set role authenticated');
+    await assert.rejects(rescue(stranded), { code: '42501' });
+    await assert.rejects(query('select * from public.snh_unassigned_inbox()'), { code: '42501' });
+    await db.exec('reset role');
+    assert.equal((await rescue(sharedId)).outcome, 'unavailable');
+    assert.equal((await rescue(stranded, support)).outcome, 'invalid_destination');
+    const rescueClaim = await rescue(stranded);
+    assert.equal(rescueClaim.outcome, 'claimed');
+    assert.equal(rescueClaim.resend_id, uid(32));
+    assert.equal((await rescue(stranded)).outcome, 'in_progress');
+    assert.equal(await finishRescue(uid(123), 'accepted', 'stale-provider'), false);
+    assert.equal(await finishRescue(rescueClaim.lease, 'retrying'), true);
+    assert.equal((await rescue(stranded, 'changed@example.org')).outcome, 'destination_changed');
+    const rescueRetry = await rescue(stranded);
+    assert.equal(await finishRescue(rescueRetry.lease, 'accepted', 'rescue-provider'), true);
+    assert.equal((await rescue(stranded)).outcome, 'already_forwarded');
+    assert.equal(await value('select forwarded_at is not null from public.snh_unassigned_inbox() where id=$1', [stranded]), true);
+    assert.deepEqual(await query("select actor_user_id,new_data from public.audit_log where action='inbox_rescue_finished' order by created_at"),
+      [{ actor_user_id: webmaster, new_data: { outcome: 'retrying' } },
+       { actor_user_id: webmaster, new_data: { outcome: 'accepted' } }]);
 
     const first = await claim();
     assert.equal(first.destination, 'verified@example.org');

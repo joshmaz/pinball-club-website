@@ -272,8 +272,7 @@ The original **Operations → Messaging → Inbound** view also links to Club In
 ### Forwarding aliases
 
 Use **Club Inbox → Address Directory** to see active forwarding aliases and the
-three locked Resend inbox addresses. Club admins can manage verified member
-aliases. The Webmaster can also manage external club mailboxes. Save an external
+three locked Resend inbox addresses. Website Administrators can manage verified member aliases and external club mailboxes. Save an external
 destination, send a test, and confirm receipt from the directory after someone
 checks the mailbox. A destination change requires a new test and confirmation.
 Members with an active alias see the subject-line access notice in My Account.
@@ -301,6 +300,15 @@ In **Operations → Overview → Recent system activity**, select **Email forwar
 or **Unassigned email**. The admin-only log includes recipient address, subject,
 arrival time and outcome for up to 30 days. Forwarded content and attachments
 stay in Resend and in memory during forwarding.
+
+**Club Inbox → Unassigned** lists visible messages whose recipients have no
+shared mailbox or alias route. A Website Administrator can confirm one external destination
+and forward a message while Resend retains the original. The original stays in
+Club Inbox with a Forwarded marker after provider acceptance. Audit history records
+the operator and outcome. If acceptance is unconfirmed, retry with the same
+destination within 23 hours. In staging, choose **Operations → Messaging → Inbound → Unassigned**
+in the sample generator, then find the sample in **Club Inbox → Unassigned**.
+Forwarding the sample records a simulated result.
 
 For staging verification, apply the alias migration and use the staging
 versions of the two existing Edge Functions. Set `EMAIL_FORWARD_WEBMASTER_USER_ID`

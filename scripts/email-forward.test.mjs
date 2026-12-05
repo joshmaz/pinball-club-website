@@ -143,3 +143,28 @@ test('the signed receipt only commits routing while the scheduled invocation own
   }))).status, 200);
   assert.equal(calls.find(([name]) => name === 'snh_finish_email_forward')[1].p_provider, 'fixture-accepted');
 });
+
+test('staging can generate an unassigned sample without routing it to a club mailbox', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ts = (await import('typescript')).default;
+  const { getInboundSample, sampleId } = await import('../supabase/functions/inbound-email/samples.mjs');
+  const source = await readFile(new URL('../supabase/functions/inbound-email/send-sample.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source.replace(/^import .*;\r?\n/gm, '').replace('export async', 'async'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let received;
+  const send = new Function('Webhook', 'getInboundSample', 'sampleId', 'fetch', code + '\nreturn sendInboundSample;')(
+    class { sign() { return 'fixture-signature'; } }, getInboundSample, sampleId,
+    async (url, options) => {
+      assert.match(url, /\/functions\/v1\/inbound-email$/);
+      received = JSON.parse(options.body).data;
+      return new Response('OK');
+    },
+  );
+  const url = 'https://eptbdrwmcwogxcjleudv.supabase.co';
+  await send(url, 'unassigned', 'fixture-secret');
+  assert.deepEqual(received.to, ['unassigned@example.test']);
+  assert.match(received.subject, /unassigned address/);
+  assert.ok(getInboundSample(received.email_id));
+  await send(url, 'message', 'fixture-secret');
+  assert.deepEqual(received.to, ['support@snhpinballclub.com']);
+});
