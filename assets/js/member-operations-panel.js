@@ -839,7 +839,7 @@
       controls.className = 'operations-inbound-sample';
       var label = el('label', 'Sample email', controls);
       var sample = el('select', null, label);
-      Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
+      Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam', unassigned: 'Unassigned' })
         .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });
       button('Send synthetic email', controls, function () {
         mutate(async function () {
