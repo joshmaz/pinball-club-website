@@ -773,6 +773,25 @@
   padding: .7rem 0;
   border-bottom: 1px solid var(--club-line);
 }
+.club-inbox-alias-edit {
+  margin-inline-start: .4rem;
+  padding: .15rem .2rem;
+  border: 0;
+  background: transparent;
+  color: var(--club-teal);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.club-inbox-alias-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.club-inbox-alias-status { flex-basis: 100%; }
+.club-inbox-alias-status:empty { display: none; }
 .club-inbox-route p { margin: 0; }
 .club-inbox-route small { display: block; color: var(--club-muted); overflow-wrap: anywhere; }
 .club-inbox-route > label { min-width: 0; }

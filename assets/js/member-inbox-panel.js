@@ -20,8 +20,8 @@
     return node;
   }
 
-  function button(parent, label, action) {
-    var control = element(parent, 'button', label, 'btn btn-secondary');
+  function button(parent, label, action, className) {
+    var control = element(parent, 'button', label, className || 'btn btn-secondary');
     control.type = 'button';
     control.addEventListener('click', action);
     return control;
@@ -333,11 +333,12 @@
       enabled.addEventListener('change', updateFields);
       updateFields();
     }
-    var status = element(form, 'p');
+    var actions = element(form, 'div', null, 'club-inbox-alias-actions');
+    var status = element(actions, 'p', null, 'club-inbox-alias-status');
     status.setAttribute('role', 'status');
-    var save = element(form, 'button', 'Save alias', 'btn btn-primary');
+    var save = element(actions, 'button', 'Save alias', 'btn btn-primary');
     save.type = 'submit';
-    button(form, 'Cancel', function () { form.remove(); });
+    button(actions, 'Cancel', function () { form.remove(); });
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       save.disabled = true;
@@ -377,11 +378,11 @@
         var row = element(entries, 'li', alias.address + ' · ' + alias.name);
         if (!data.editable || (alias.external && !data.webmaster)) return;
         if (!alias.enabled) element(row, 'span', ' · Disabled');
-        button(row, 'Edit', function () {
+        button(row, '(edit)', function () {
           var existing = directory.querySelector('form');
           if (existing) existing.remove();
           editAlias(directory, data, alias);
-        });
+        }, 'club-inbox-alias-edit').setAttribute('aria-label', 'Edit alias ' + alias.address);
         if (alias.external && !alias.enabled) {
           async function change(control, action, fields, success) {
             control.disabled = true;
