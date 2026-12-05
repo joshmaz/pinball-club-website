@@ -303,7 +303,7 @@ arrival time and outcome for up to 30 days. Forwarded content and attachments
 stay in Resend and in memory during forwarding.
 
 **Club Inbox → Unassigned** lists visible messages whose recipients have no
-shared mailbox or alias route. The Webmaster can confirm one external destination
+shared mailbox or alias route. A Website Administrator can confirm one external destination
 and forward a message while Resend retains the original. The original stays in
 Club Inbox with a Forwarded marker after provider acceptance. Audit history records
 the operator and outcome. If acceptance is unconfirmed, retry with the same

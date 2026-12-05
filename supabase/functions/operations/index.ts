@@ -36,7 +36,7 @@ Deno.serve(async req => {
       .maybeSingle();
     const assigned = roles.data?.member_roles ?? [];
     const clubAdmin = assigned.some(role => role.role_slug === "club_admin");
-    const inboxAction = ["inbound_list", "inbound_preview", "inbound_review", "inbound_forward_unassigned", "inbound_alert_settings"].includes(action);
+    const inboxAction = ["inbound_list", "inbound_preview", "inbound_review", "inbound_alert_settings"].includes(action);
     const inboxMember = assigned.some(role => role.role_slug === "inbox_member");
     const webmaster = auth.user.id === Deno.env.get("EMAIL_FORWARD_WEBMASTER_USER_ID");
     const directoryAction = action === "alias_directory" || action === "alias_save" || action === "alias_test";
@@ -130,7 +130,6 @@ Deno.serve(async req => {
       return json({ ok: true });
     }
     if (action === "inbound_forward_unassigned") {
-      if (!webmaster || !(clubAdmin || inboxMember)) return json({ error: "Access denied" }, 403);
       const destination = typeof body.destination === "string" ? body.destination.trim() : "";
       if (!Number.isSafeInteger(body.id) || body.id < 1 || body.confirmed !== true ||
         mailbox(destination) !== destination || /(?:@|\.)(?:snhpinballclub\.com|resend\.app)$/i.test(destination)) {
@@ -198,7 +197,7 @@ Deno.serve(async req => {
           .is("reviewed_at", null).in("classification", attention),
       ]);
       if (page.error || count.error) return json({ error: "Inbound mail could not load." }, 503);
-      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canForward: unassigned && webmaster, canSendSample: staging && clubAdmin });
+      return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canForward: unassigned && clubAdmin, canSendSample: staging && clubAdmin });
     }
     if (action === "inbound_preview" || action === "inbound_review") {
       if (!Number.isSafeInteger(body.id) || body.id < 1) return json({ error: "Invalid message ID." }, 400);

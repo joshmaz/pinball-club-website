@@ -22,7 +22,7 @@ function setup(t,name,options={}) {
    if (!url.searchParams.has('member_roles.role_slug')) return Response.json([]);
    return Response.json(options.denied ? [] : [{member_roles:[{role_slug: options.role || 'club_admin'}]}]);
   }
-  if(url.pathname==='/rest/v1/rpc/snh_unassigned_inbox') return Response.json({id:12});
+  if(url.pathname==='/rest/v1/rpc/snh_unassigned_inbox') return Response.json(url.searchParams.get('select') === 'id' ? {id:12} : [{id:12}]);
   if(url.pathname==='/rest/v1/rpc/snh_claim_inbox_rescue') return Response.json(options.rescueClaim);
   if(url.pathname==='/rest/v1/rpc/snh_finish_inbox_rescue') return Response.json(true);
   if(url.pathname==='/rest/v1/rpc/snh_alias_directory') {
@@ -280,23 +280,26 @@ test('Address Directory roles are enforced at the Edge Function', async t => {
   assert.equal(webmaster.calls.filter(call => /snh_alias_test$/.test(call.url.pathname)).length,2);
 });
 
-test('one-message rescue is Webmaster-only and staging only simulates synthetic mail', async t => {
+test('one-message rescue requires Club Administrator and staging only simulates synthetic mail', async t => {
  const request = { action:'inbound_forward_unassigned', id:12, destination:'fixture@example.org', confirmed:true };
- for (const role of ['inbox_member','club_admin']) {
-  const unauthorized = setup(t,'operations',{role});
+ for (const role of ['inbox_member','membership_admin']) {
+  const unauthorized = setup(t,'operations',{role,env:{EMAIL_FORWARD_WEBMASTER_USER_ID:'user'}});
   assert.equal((await unauthorized.request(request)).status,403);
   assert.equal(unauthorized.calls.length,2);
  }
- const env = { EMAIL_FORWARD_WEBMASTER_USER_ID:'user', SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co' };
+ const env = { SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co' };
  const claim = { outcome:'claimed', lease:'fixture-lease', resend_id:sampleId('message') };
- const webmaster = setup(t,'operations',{env,rescueClaim:claim});
- assert.equal((await webmaster.request({...request,confirmed:false})).status,400);
- assert.equal((await webmaster.request({...request,destination:'support@snhpinballclub.com'})).status,400);
- const response = await webmaster.request(request);
+ const admin = setup(t,'operations',{env,rescueClaim:claim});
+ assert.equal((await (await admin.request({action:'inbound_list',unassigned:true})).json()).canForward,true);
+ const inbox = setup(t,'operations',{role:'inbox_member',env});
+ assert.equal((await (await inbox.request({action:'inbound_list',unassigned:true})).json()).canForward,false);
+ assert.equal((await admin.request({...request,confirmed:false})).status,400);
+ assert.equal((await admin.request({...request,destination:'support@snhpinballclub.com'})).status,400);
+ const response = await admin.request(request);
  assert.deepEqual(await response.json(),{ok:true,fixture:true});
- const finish = webmaster.calls.find(call => call.url.pathname.endsWith('snh_finish_inbox_rescue'));
+ const finish = admin.calls.find(call => call.url.pathname.endsWith('snh_finish_inbox_rescue'));
  assert.equal(JSON.parse(finish.init.body).p_outcome,'fixture');
- assert.ok(!webmaster.calls.some(call => call.url.hostname==='api.resend.com'));
+ assert.ok(!admin.calls.some(call => call.url.hostname==='api.resend.com'));
 
  const original = setup(t,'operations',{env,rescueClaim:{...claim,resend_id:'ordinary-message'}});
  assert.equal((await original.request(request)).status,409);
@@ -306,10 +309,10 @@ test('one-message rescue is Webmaster-only and staging only simulates synthetic 
  assert.ok(!shared.calls.some(call => call.url.pathname.endsWith('snh_finish_inbox_rescue')));
 });
 
-test('Webmaster rescue reuses the forward helper with one destination and a stable original ID', async t => {
- const env = { EMAIL_FORWARD_WEBMASTER_USER_ID:'user', EMAIL_FORWARD_FROM:'forward@snhpinballclub.com',
+test('Club Administrator rescue reuses the forward helper with one destination and a stable original ID', async t => {
+ const env = { EMAIL_FORWARD_FROM:'forward@snhpinballclub.com',
   RESEND_API_KEY:'fixture-send', RESEND_INBOUND_API_KEY:'fixture-receive' };
- const webmaster = setup(t,'operations', {
+ const admin = setup(t,'operations', {
   env, rescueClaim:{outcome:'claimed',lease:'fixture-lease',resend_id:'fixture-original'},
   forwardReceived: async input => {
    assert.equal(input.inboundId,'fixture-original');
@@ -319,11 +322,11 @@ test('Webmaster rescue reuses the forward helper with one destination and a stab
    return {outcome:'accepted',providerId:'fixture-accepted'};
   },
  });
- const response = await webmaster.request({
+ const response = await admin.request({
   action:'inbound_forward_unassigned',id:12,destination:'fixture@example.org',confirmed:true,
  });
  assert.deepEqual(await response.json(),{ok:true,fixture:false});
- const finish = webmaster.calls.find(call => call.url.pathname.endsWith('snh_finish_inbox_rescue'));
+ const finish = admin.calls.find(call => call.url.pathname.endsWith('snh_finish_inbox_rescue'));
  assert.deepEqual(JSON.parse(finish.init.body),{
   p_id:12,p_lease:'fixture-lease',p_outcome:'accepted',p_provider:'fixture-accepted',
  });
