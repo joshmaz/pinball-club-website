@@ -38,21 +38,16 @@ Deno.serve(async req => {
     const clubAdmin = assigned.some(role => role.role_slug === "club_admin");
     const inboxAction = ["inbound_list", "inbound_preview", "inbound_review", "inbound_alert_settings"].includes(action);
     const inboxMember = assigned.some(role => role.role_slug === "inbox_member");
-    const webmaster = auth.user.id === Deno.env.get("EMAIL_FORWARD_WEBMASTER_USER_ID");
-    const directoryAction = action === "alias_directory" || action === "alias_save" || action === "alias_test";
-    if (roles.error || (!clubAdmin && !(inboxMember && (inboxAction || directoryAction)) &&
-      !(webmaster && directoryAction))) {
+    if (roles.error || (!clubAdmin && !(inboxMember && (inboxAction || action === "alias_directory")))) {
       return json({ error: "Access denied" }, 403);
     }
     const staging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
+    // The existing RPC calls the external-edit capability p_webmaster.
     if (action === "alias_directory") {
-      const result = await db.rpc("snh_alias_directory", { p_edit: clubAdmin || webmaster, p_webmaster: webmaster });
+      const result = await db.rpc("snh_alias_directory", { p_edit: clubAdmin, p_webmaster: clubAdmin });
       return result.error ? json({ error: "Could not load Address Directory." }, 503) : json(result.data);
     }
     if (action === "alias_save" || action === "alias_test") {
-      if (!(clubAdmin || webmaster) || (action === "alias_test" && !webmaster)) {
-        return json({ error: "Access denied" }, 403);
-      }
       const address = typeof body.address === "string" ? body.address.trim().toLowerCase() : "";
       const revision = body.revision ?? null;
       if (mailbox(address) !== address || !aliasAddress.test(address) || /^(info|support|webmaster)@/.test(address) ||
@@ -63,7 +58,6 @@ Deno.serve(async req => {
         const destination = body.destination ?? null;
         const member = body.member_id ?? null;
         const label = typeof body.label === "string" ? body.label.trim() : null;
-        if (destination !== null && !webmaster) return json({ error: "Access denied" }, 403);
         if ((destination !== null && (typeof destination !== "string" ||
           (destination !== "" && mailbox(destination) !== destination) || !label || label.length > 80 || label.includes("@"))) ||
           (member !== null && (typeof member !== "string" || !uuid.test(member))) ||
@@ -73,7 +67,7 @@ Deno.serve(async req => {
         const saved = await db.rpc("snh_save_alias", {
           p_address: address, p_member: member, p_destination: destination,
           p_label: destination === null ? null : label, p_enabled: body.enabled,
-          p_confirm: body.confirm === true, p_revision: revision, p_actor: auth.user.id, p_webmaster: webmaster,
+          p_confirm: body.confirm === true, p_revision: revision, p_actor: auth.user.id, p_webmaster: clubAdmin,
         });
         if (saved.error || !saved.data) return json({ error: "Alias could not be saved. Check the route and reload the directory." }, 409);
         return json({ ok: true });

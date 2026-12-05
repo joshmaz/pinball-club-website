@@ -272,8 +272,7 @@ The original **Operations → Messaging → Inbound** view also links to Club In
 ### Forwarding aliases
 
 Use **Club Inbox → Address Directory** to see active forwarding aliases and the
-three locked Resend inbox addresses. Club admins can manage verified member
-aliases. The Webmaster can also manage external club mailboxes. Save an external
+three locked Resend inbox addresses. Website Administrators can manage verified member aliases and external club mailboxes. Save an external
 destination, send a test, and confirm receipt from the directory after someone
 checks the mailbox. A destination change requires a new test and confirmation.
 Members with an active alias see the subject-line access notice in My Account.

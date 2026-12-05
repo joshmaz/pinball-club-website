@@ -260,24 +260,30 @@ test('Address Directory roles are enforced at the Edge Function', async t => {
   const address = 'fixture@snhpinballclub.com';
   const memberRoute = { action:'alias_save', address, enabled:true, member_id:'01234567-0000-0000-0000-000000000001' };
   const externalRoute = { action:'alias_save', address, enabled:false, destination:'test@example.org', label:'Board mailbox' };
-  const inbox = setup(t,'operations',{role:'inbox_member'});
-  assert.equal((await (await inbox.request({ action:'alias_directory' })).json()).editable,false);
+  const inbox = setup(t,'operations',{role:'inbox_member',env:{EMAIL_FORWARD_WEBMASTER_USER_ID:'user'}});
+  const directory = await (await inbox.request({ action:'alias_directory' })).json();
+  assert.equal(directory.editable,false);
+  assert.equal(directory.webmaster,false);
   assert.equal((await inbox.request(memberRoute)).status,403);
+  assert.equal((await inbox.request(externalRoute)).status,403);
   assert.equal((await inbox.request({ action:'alias_test', address })).status,403);
-  const admin = setup(t,'operations');
-  assert.equal((await (await admin.request({ action:'alias_directory' })).json()).editable,true);
-  assert.equal((await admin.request(memberRoute)).status,200);
-  assert.equal((await admin.request(externalRoute)).status,403);
-  const webmaster = setup(t,'operations',{role:'inbox_member',env:{EMAIL_FORWARD_WEBMASTER_USER_ID:'user',
+
+  const admin = setup(t,'operations',{env:{
     SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co', EMAIL_FORWARD_FROM:'forward@snhpinballclub.com',
     RESEND_API_KEY:'fixture-key', NOTIFICATION_TEST_EMAIL:'test@example.org'}});
-  assert.equal((await (await webmaster.request({ action:'alias_directory' })).json()).webmaster,true);
-  assert.equal((await webmaster.request({ action:'configuration' })).status,403);
-  assert.equal((await webmaster.request(externalRoute)).status,200);
-  assert.equal((await webmaster.request({ action:'alias_test', address, revision:memberRoute.member_id })).status,200);
-  const send = webmaster.calls.find(call => call.url.hostname === 'api.resend.com');
+  const editable = await (await admin.request({ action:'alias_directory' })).json();
+  assert.equal(editable.editable,true);
+  assert.equal(editable.webmaster,true);
+  assert.equal((await admin.request(memberRoute)).status,200);
+  assert.equal((await admin.request(externalRoute)).status,200);
+  assert.equal((await admin.request({...externalRoute, destination:'', confirm:true, enabled:true,
+    revision:memberRoute.member_id})).status,200);
+  assert.ok(admin.calls.filter(call => /snh_save_alias$/.test(call.url.pathname))
+    .every(call => JSON.parse(call.init.body).p_webmaster === true));
+  assert.equal((await admin.request({ action:'alias_test', address, revision:memberRoute.member_id })).status,200);
+  const send = admin.calls.find(call => call.url.hostname === 'api.resend.com');
   assert.deepEqual(JSON.parse(send.init.body).to,['test@example.org']);
-  assert.equal(webmaster.calls.filter(call => /snh_alias_test$/.test(call.url.pathname)).length,2);
+  assert.equal(admin.calls.filter(call => /snh_alias_test$/.test(call.url.pathname)).length,2);
 });
 
 test('one-message rescue requires Club Administrator and staging only simulates synthetic mail', async t => {
