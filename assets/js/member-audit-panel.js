@@ -1,6 +1,23 @@
 (function () {
   var section, tableBody, status, moduleSelect, automatedCheckbox, olderButton;
+  var flagInput, clearFlag, flagKey = "", queuedRefresh = false;
   var cursor = null;
+
+  function validKey(value) {
+    return /^[a-z][a-z0-9_]{0,79}$/.test(value || "") ? value : "";
+  }
+
+  function setFlag(value) {
+    flagKey = validKey(value);
+    if (flagInput) flagInput.value = flagKey;
+    if (clearFlag) clearFlag.hidden = !flagKey;
+    if (flagKey && moduleSelect) moduleSelect.value = "operations";
+    if (!window.location) return;
+    var url = new URL(window.location.href);
+    if (flagKey) url.searchParams.set("flagKey", flagKey);
+    else url.searchParams.delete("flagKey");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
   var initialized = false;
   var allowed = false;
   var loading = false;
@@ -158,6 +175,11 @@
           : "No field values were recorded for this change.";
       cell.appendChild(note);
     }
+    if (entry.entity_type === "feature_flag" && object(entry.metadata).reason) {
+      var reason = document.createElement("p");
+      reason.textContent = "Reason: " + entry.metadata.reason;
+      cell.appendChild(reason);
+    }
     var raw = document.createElement("details");
     raw.className = "member-audit-raw";
     var summary = document.createElement("summary");
@@ -189,7 +211,7 @@
     var gameType = entry.module === "games" && gameTypes[entry.entity_type];
     var recordCell = addCell(row, gameType
       ? [entry.record_label, gameType].filter(Boolean).join(" · ")
-      : entry.entity_type || "");
+      : entry.entity_type === "feature_flag" ? entry.record_label || "Feature flag" : entry.entity_type || "");
     if (entry.entity_id) {
       var id = String(entry.entity_id);
       var identifier = document.createElement("span");
@@ -236,7 +258,11 @@
   }
 
   async function load(older) {
-    if (!allowed || !initialized || loading || !window.SNHMemberPortal) return;
+    if (!allowed || !initialized || !window.SNHMemberPortal) return;
+    if (loading) {
+      if (!older) queuedRefresh = true;
+      return;
+    }
     loading = true;
     if (!older) {
       cursor = null;
@@ -247,28 +273,35 @@
     moduleSelect.disabled = true;
     automatedCheckbox.disabled = true;
     if (olderButton) olderButton.disabled = true;
+    var requestedFlag = flagKey;
     try {
       var rows = await window.SNHMemberPortal.listAuditHistoryForAdmin({
         module: moduleSelect.value,
+        flagKey: requestedFlag,
         showAutomated: automatedCheckbox.checked,
         beforeCreatedAt: older && cursor ? cursor.created_at : null,
         beforeId: older && cursor ? cursor.id : null
       });
+      if (requestedFlag !== flagKey) return;
       rows.forEach(function (entry) { try { showRow(entry || {}); } catch (_) { /* Keep other records visible. */ } });
       if (rows.length) cursor = rows[rows.length - 1];
       else if (!older) cursor = null;
       olderButton.hidden = rows.length < pageSize;
       status.textContent = tableBody.children.length
         ? "Showing " + (tableBody.children.length / 2) + " recent change(s)."
-        : "No changes recorded yet.";
+        : flagKey ? "No changes recorded for " + flagKey + "." : "No changes recorded yet.";
     } catch (error) {
       status.textContent = "Could not load change history: " +
         (error && error.message ? error.message : "Please try again.");
     } finally {
       loading = false;
-      moduleSelect.disabled = false;
-      automatedCheckbox.disabled = false;
+      moduleSelect.disabled = Boolean(flagKey);
+      automatedCheckbox.disabled = Boolean(flagKey);
       olderButton.disabled = false;
+      if (queuedRefresh) {
+        queuedRefresh = false;
+        void load(false);
+      }
     }
   }
 
@@ -284,11 +317,29 @@
     moduleSelect = document.getElementById("member-audit-module");
     automatedCheckbox = document.getElementById("member-audit-automated");
     olderButton = document.getElementById("member-audit-older");
+    flagInput = document.getElementById("member-audit-flag-key");
+    if (flagInput) {
+      var params = new URLSearchParams(window.location.search);
+      if (params.get("section") === "audit") flagKey = validKey(params.get("flagKey"));
+      clearFlag = document.getElementById("member-audit-flag-clear");
+      flagInput.value = flagKey;
+      clearFlag.hidden = !flagKey;
+      if (flagKey) moduleSelect.value = "operations";
+      clearFlag.addEventListener("click", function () {
+        setFlag("");
+        void load(false);
+      });
+      document.getElementById("member-audit-flag-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        setFlag(flagInput.value.trim());
+        void load(false);
+      });
+    }
     document.getElementById("member-audit-refresh").addEventListener("click", function () { void load(false); });
     moduleSelect.addEventListener("change", function () { void load(false); });
     automatedCheckbox.addEventListener("change", function () { void load(false); });
     olderButton.addEventListener("click", function () { void load(true); });
   }
 
-  window.SNHMemberAuditPanel = { init: init, load: load, changes: changes, valueText: valueText, label: label };
+  window.SNHMemberAuditPanel = { init: init, load: load, setFlag: setFlag, changes: changes, valueText: valueText, label: label };
 })();

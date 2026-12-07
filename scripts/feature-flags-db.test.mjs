@@ -126,4 +126,50 @@ test('feature flag SQL evaluation, access, registration and atomic audit', async
   await assert.rejects(setFlag(false, enabled.updated_at, 'Exercise rollback'), /reject_change/);
   assert.equal(await value("snh_browser_feature_flag('release_fixture')"), true);
   assert.deepEqual((await value('snh_list_feature_flags()')).find(flag => flag.key === previous.key), enabled);
+  await t.test('review and flag Audit extend the administrator surface without changing runtime', async () => {
+    await db.exec('reset role');
+    await db.exec(await migration('20261205230100_feature_flag_administration'));
+    await db.query("update public.members set display_name = 'Fixture Administrator' where user_id = $1", [admin]);
+    const nextDate = await value("((now() at time zone 'America/New_York')::date + 90)::text");
+    const reviewFlag = (date, timestamp, reason, key = previous.key) =>
+      value('snh_review_feature_flag($1, $2, $3, $4)', [key, date, timestamp, reason]);
+
+    for (const [role, actor] of [['anon', ''], ['authenticated', membershipAdmin], ['service_role', '']]) {
+      await session(role, actor);
+      await assert.rejects(value('snh_list_feature_flags()'), { code: '42501' });
+      await assert.rejects(reviewFlag(nextDate, enabled.updated_at, 'Unauthorized review'), { code: '42501' });
+      await assert.rejects(value("snh_feature_flag_audit_history('release_fixture')"), { code: '42501' });
+    }
+    await session('authenticated', admin);
+    await assert.rejects(reviewFlag('2000-01-01', enabled.updated_at, 'Invalid date'), { code: '22023' });
+    await assert.rejects(reviewFlag(nextDate, enabled.updated_at, '   '), { code: '22023' });
+    await assert.rejects(reviewFlag(nextDate, enabled.updated_at, 'Retired', 'retired_fixture'), { code: 'P0002' });
+    const reviewed = await reviewFlag(nextDate, enabled.updated_at, '  Complete the pilot first  ');
+    assert.equal(reviewed.review_on, nextDate);
+    assert.equal(reviewed.enabled, true);
+    assert.equal(reviewed.default_enabled, false);
+    assert.equal(reviewed.updated_by, admin);
+    assert.notEqual(reviewed.updated_at, enabled.updated_at);
+    await assert.rejects(setFlag(false, enabled.updated_at, 'Stale after review'), { code: 'P0001' });
+    await assert.rejects(reviewFlag(nextDate, enabled.updated_at, 'Stale review'), { code: 'P0001' });
+    assert.equal((await value('snh_list_feature_flags()'))[0].updated_by_label, 'Fixture Administrator');
+
+    const history = await value("snh_feature_flag_audit_history('release_fixture')");
+    assert.deepEqual(history.map(entry => entry.action), ['review', 'update']);
+    assert.equal(history[0].actor_label, 'Fixture Administrator');
+    assert.equal(history[0].metadata.reason, 'Complete the pilot first');
+    assert.deepEqual(history[0].old_data, { review_on: '2000-01-01' });
+    assert.deepEqual(history[0].new_data, { review_on: nextDate });
+    assert.deepEqual(await value("snh_feature_flag_audit_history('server_fixture')"), []);
+    assert.deepEqual(await value('snh_feature_flag_audit_history($1, $2, $3)',
+      ['release_fixture', history[0].created_at, history[0].id]), [history[1]]);
+
+    await db.exec("reset role; alter table audit_log add constraint reject_review check (metadata->>'reason' <> 'Fail review')");
+    await session('authenticated', admin);
+    await assert.rejects(reviewFlag(nextDate, reviewed.updated_at, 'Fail review'), /reject_review/);
+    const current = (await value('snh_list_feature_flags()'))[0];
+    assert.equal(current.updated_at, reviewed.updated_at);
+    assert.deepEqual(await value("snh_feature_flag_audit_history('release_fixture')"), history);
+  });
+
 });

@@ -44,6 +44,7 @@
 <script src="assets/js/member-account-deletion.js"></script>
 <script src="assets/js/member-membership-trends.js"></script>
   <script src="assets/js/member-role-presentation.js"></script>
+  <script src="assets/js/member-feature-flags-panel.js"></script>
   <script src="assets/js/member-operations-panel.js"></script>
   <script src="assets/js/member-inbox-panel.js"></script>
   <script src="assets/js/member-audit-panel.js"></script>
@@ -516,6 +517,12 @@
               <label for="member-audit-automated"><input type="checkbox" id="member-audit-automated"> Show legacy system activity</label>
               <button type="button" class="members-sidebar-link" id="member-audit-refresh">Refresh history</button>
             </p>
+            <form id="member-audit-flag-form" class="members-admin-toolbar">
+              <label for="member-audit-flag-key">Feature flag key</label>
+              <input type="search" id="member-audit-flag-key" pattern="[a-z][a-z0-9_]{0,79}" maxlength="80">
+              <button type="submit" class="members-sidebar-link">Filter by flag</button>
+              <button type="button" class="members-sidebar-link" id="member-audit-flag-clear" hidden>Clear flag filter</button>
+            </form>
             <p id="member-audit-status" class="members-page-status" role="status" aria-live="polite"></p>
             <div class="members-admin-table-wrap">
               <table class="members-admin-table">
