@@ -1,7 +1,7 @@
 {
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
-    "@supabase/supabase-js": "2.119.2",
+    "@supabase/supabase-js": "2.120.0",
     "supabase": "^3.4.0",
     "typescript": "6.0.3"
   }
