@@ -406,6 +406,14 @@
     return Object.hasOwn(systemSourceNames, job) ? systemSourceNames[job] : job.replace(/_/g, ' ');
   }
 
+  function pinTipsChanges(counts) {
+    if (typeof counts.unchanged !== 'number') {
+      return counts.added + ' added, ' + counts.changed + ' changed, ' + counts.removed + ' removed.';
+    }
+    return counts.added + ' added, ' + counts.changed + ' content changes, ' + counts.removed +
+      ' removed, ' + counts.timestamp_only + ' timestamp-only updates, ' + counts.unchanged + ' unchanged.';
+  }
+
   async function loadSystemLog(source) {
     try {
       var rows = await rpc('snh_operations_system_log', source ? { p_source: source } : {});
@@ -472,7 +480,8 @@
           el('small', run.id, el('div', null, job));
           el('td', run.severity, row);
           var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
-          if (run.change_count === 0) result += ' · No changes';
+          if (run.pintips_counts) result += ' · ' + pinTipsChanges(run.pintips_counts);
+          else if (run.change_count === 0) result += ' · No changes';
           else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
           if (run.outcome) result = emailOutcome(run);
           var details = el('td', result, row);
@@ -775,7 +784,7 @@
             }
           } else if (job.key === 'pintips_import' && run.status === 'succeeded') {
             var counts = run.result;
-            el('p', counts.tips + ' tips; ' + counts.added + ' added, ' + counts.changed + ' changed, ' + counts.removed + ' removed.', section);
+            el('p', counts.tips + ' tips; ' + pinTipsChanges(counts), section);
             el('p', counts.matched_games + ' games matched; ' + counts.missing_opdb_games + ' missing OPDB IDs; ' + counts.invalid_opdb_games + ' invalid IDs; ' + counts.games_without_tips + ' games without tips; ' + counts.unmatched_tip_groups + ' tip groups outside the catalog.', section);
           } else if (job.key === 'opdb_reference_sync' && run.status === 'succeeded') {
             el('p', (run.result.entry_count || 0) + ' OPDB entries; ' + (run.result.ipdb_mapping_count || 0) + ' IPDB mappings; ' + (run.result.byte_size || 0).toLocaleString() + ' archive bytes.', section);
