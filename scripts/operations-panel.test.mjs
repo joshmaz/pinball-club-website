@@ -200,7 +200,9 @@ test('queue test shows its staging destination and offers the queue test action'
 test('Overview shows severity, no-change results and run IDs', async () => {
  const run={id:'run-id',job:'pinballmap_ingest',status:'succeeded',started_at:'2026-12-01T08:00:00Z',
    severity:'info',trigger:'scheduled',change_count:0};
- const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null}]);
+ const pinTips={...run,id:'pintips-id',job:'pintips_import',
+   pintips_counts:{added:0,changed:0,removed:0,timestamp_only:2,unchanged:8}};
+ const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null},pinTips]);
  f.panel.init(['club_admin']);
  await f.panel.load();
  const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
@@ -213,6 +215,7 @@ test('Overview shows severity, no-change results and run IDs', async () => {
  assert.match(overview,/Recent system activity/);
  assert.match(overview,/run-id info succeeded \(scheduled\) · No changes/);
  assert.match(overview,/failed-id error failed/);
+ assert.match(overview,/0 content changes, 0 removed, 2 timestamp-only updates, 8 unchanged/);
 });
 
 test('Source includes every recorded job and requests filtered history from the server',async()=>{

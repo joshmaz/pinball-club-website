@@ -55,6 +55,13 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec(await source('20261007130000_pintips.sql'));
   await db.exec(await source('20261204013940_separate_audit_and_system_logging.sql'));
   await db.exec(await source('20261204025508_filter_operations_system_log_by_source.sql'));
+  await db.exec('grant execute on function public.snh_pintips_finish(uuid,jsonb) to anon,authenticated');
+  await db.exec(await source('20261209032234_refine_daily_job_logging.sql'));
+  assert.deepEqual(await q(`select
+    has_function_privilege('anon','public.snh_pintips_finish(uuid,jsonb)','execute') as anon,
+    has_function_privilege('authenticated','public.snh_pintips_finish(uuid,jsonb)','execute') as authenticated,
+    has_function_privilege('service_role','public.snh_pintips_finish(uuid,jsonb)','execute') as service_role`),
+    [{anon:false,authenticated:false,service_role:true}]);
   for(const role of ['anon','authenticated']) {
    await db.exec(`set role ${role}; set request.jwt.claim.sub='${uid(2)}'`);
    for(const sql of ['select snh_operations_pinballmap()','select snh_operations_system_log()', "select snh_operations_system_log('pinballmap_ingest')",'select private.snh_enforce_log_retention()','select snh_pinballmap_begin()',`select snh_pinballmap_finish('${uid(9)}')`,
@@ -158,7 +165,10 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec("create or replace function private.snh_capture_membership_snapshot_core() returns void language plpgsql as $$begin raise exception 'synthetic failure'; end$$; select private.snh_capture_membership_snapshot()");
   assert.deepEqual(await q("select status,count(*)::int n from operations_job_runs where job='membership_snapshot' group by status order by status"),
     [{status:'failed',n:1},{status:'succeeded',n:2}]);
-  assert.deepEqual(await q("select action from audit_log where entity_type='membership_snapshot'"),[{action:'snapshot'}]);
+  assert.deepEqual(await q("select action from audit_log where entity_type='membership_snapshot'"),[]);
+  const snapshotRuns=(await q("select snh_operations_system_log('membership_snapshot') entries"))[0].entries;
+  assert.deepEqual(snapshotRuns.map(run=>run.status).sort(),['failed','succeeded','succeeded']);
+  assert.deepEqual(snapshotRuns.filter(run=>run.status==='succeeded').map(run=>run.change_count).sort(),[0,1]);
   assert.equal((await q('select cleanup_external_api_search_cache() removed'))[0].removed,0);
   await db.exec("create function reject_cleanup() returns trigger language plpgsql as $$begin raise exception 'synthetic failure'; end$$; create trigger reject_cleanup before delete on external_api_cache for each statement execute function reject_cleanup()");
   assert.equal((await q('select cleanup_external_api_search_cache() removed'))[0].removed,-1);
@@ -170,8 +180,29 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   assert.equal((await audit(tipRun))[0].actor_user_id,uid(1));
   await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
   const sameTips=(await q('select snh_pintips_begin() id'))[0].id;
-  await q('select snh_pintips_finish($1,$2)',[sameTips,JSON.stringify(tips)]);
+  const [{ctid}]=await q('select ctid::text from pintips where tip_id=1');
+  const [{result: unchanged}]=await q('select snh_pintips_finish($1,$2) result',[sameTips,JSON.stringify(tips)]);
+  assert.equal(unchanged.unchanged,1);
+  assert.equal(unchanged.changed,0);
+  assert.deepEqual(await q('select ctid::text from pintips where tip_id=1'),[{ctid}]);
   assert.deepEqual(await audit(sameTips),[]);
+  await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
+  tips[0].source_updated_at='2026-01-02';
+  const timestampRun=(await q('select snh_pintips_begin() id'))[0].id;
+  await q('select snh_pintips_finish($1,$2)',[timestampRun,JSON.stringify(tips)]);
+  assert.deepEqual(await audit(timestampRun),[]);
+  const pinTipsRuns=(await q("select snh_operations_system_log('pintips_import') entries"))[0].entries;
+  assert.deepEqual(pinTipsRuns.find(run=>run.id===timestampRun).pintips_counts,
+    {added:0,changed:0,removed:0,timestamp_only:1,unchanged:0});
+  assert.deepEqual(await q('select source_updated_at::date::text as day from pintips where tip_id=1'),[{day:'2026-01-02'}]);
+  await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
+  tips[0].text='Revised tip';
+  tips[0].source_updated_at='2026-01-03';
+  const changedTips=(await q('select snh_pintips_begin() id'))[0].id;
+  const [{result: content}]=await q('select snh_pintips_finish($1,$2) result',[changedTips,JSON.stringify(tips)]);
+  assert.equal(content.changed,1);
+  assert.equal(content.timestamp_only,0);
+  assert.equal((await audit(changedTips))[0].new_data.changed,1);
   const announcement=uid(80);
   await q("insert into publishing_discord(entry_id,status,snapshot) values ($1,'pending',jsonb_build_object('starts_at',now()-interval '1 day','ends_at',now()+interval '1 day'))",[announcement]);
   const firstLease=(await q('select snh_claim_publishing_discord() claim'))[0].claim.lease_id;
