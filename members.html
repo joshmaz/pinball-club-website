@@ -396,10 +396,16 @@
             <h3 id="executive-calendar-heading">Calendar</h3>
             <p>If the agenda is blank, open it in Google Calendar and check that you’re signed in with the account the club shared it with.</p>
             <div class="executive-calendar-links">
+              <label class="executive-calendar-view" for="executive-calendar-view">View
+                <select id="executive-calendar-view">
+                  <option value="AGENDA">Agenda</option>
+                  <option value="MONTH">Month</option>
+                </select>
+              </label>
               <a id="executive-calendar-open" target="_blank" rel="noopener">Open in Google Calendar</a>
               <a id="executive-calendar-subscribe" target="_blank" rel="noopener">Subscribe</a>
             </div>
-            <iframe id="executive-calendar-agenda" title="Club calendar agenda" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+            <iframe id="executive-calendar-frame" title="Club calendar" referrerpolicy="strict-origin-when-cross-origin"></iframe>
           </section>
         </div>
 
@@ -1068,14 +1074,22 @@
       (showCalendar ? calendarTab : overviewTab).setAttribute("aria-current", "page");
 
       if (!showCalendar) return;
-      var agenda = document.getElementById("executive-calendar-agenda");
-      if (agenda.hasAttribute("src")) return;
+      var frame = document.getElementById("executive-calendar-frame");
+      if (frame.hasAttribute("src")) return;
+      var view = document.getElementById("executive-calendar-view");
       var google = "https://calendar.google.com/calendar/";
-      var params = new URLSearchParams({ src: executiveCalendarId, mode: "AGENDA", ctz: "America/New_York", showTabs: "0", showPrint: "0" });
-      agenda.src = google + "embed?" + params;
-      document.getElementById("executive-calendar-open").href = agenda.src;
+      view.addEventListener("change", renderCalendarView);
+      renderCalendarView();
       document.getElementById("executive-calendar-subscribe").href =
         google + "r?cid=" + encodeURIComponent(btoa(executiveCalendarId));
+
+      function renderCalendarView() {
+        var mode = view.value;
+        var params = new URLSearchParams({ src: executiveCalendarId, mode: mode, ctz: "America/New_York", showTabs: "0", showPrint: "0" });
+        frame.title = mode === "MONTH" ? "Club calendar month view" : "Club calendar agenda";
+        frame.src = google + "embed?" + params;
+        document.getElementById("executive-calendar-open").href = frame.src;
+      }
     }
 
     function showMemberPanel(panelId, options) {
