@@ -34,6 +34,7 @@
   </script>
   <script src="assets/js/supabase-init.js"></script>
   <script src="assets/js/site-auth.js"></script>
+  <script type="module" src="assets/js/member-feature-navigation.mjs"></script>
   <script src="assets/js/member-routes.js"></script>
   <script src="assets/js/member-club-documents.js"></script>
   <script src="assets/js/event-links.js"></script>
@@ -57,6 +58,7 @@
   <script src="assets/js/member-activities-panel.js"></script>
   <link rel="stylesheet" href="assets/css/activities.css">
   <script src="assets/js/member-club-issues-panel.js"></script>
+  <script src="assets/js/member-roadmap.js"></script>
   <script defer src="/assets/js/umami-analytics.js"></script>
 </head>
 <body>
@@ -102,9 +104,14 @@
           <li>
             <button type="button" class="members-sidebar-link" data-member-panel="club-issues" id="member-nav-club-issues" aria-controls="member-panel-club-issues">Notes</button>
           </li>
+          <li hidden>
+            <button type="button" class="members-sidebar-link" data-member-panel="website-roadmap" id="member-nav-website-roadmap" aria-controls="member-panel-website-roadmap">Roadmap</button>
+          </li>
           <li>
             <button type="button" class="members-sidebar-link" data-member-panel="executive" id="member-nav-executive" aria-controls="member-panel-executive">Executive</button>
           </li>
+          <li id="bring-a-game-entry" hidden><a class="members-sidebar-link" href="bring-a-game.html">Bring a Game</a></li>
+          <li id="rotation-entry" hidden><a class="members-sidebar-link" href="bring-a-game.html?view=rotation">Game Rotation</a></li>
         </ul>
         <div class="members-sidebar-group" id="member-volunteer-nav" hidden>
           <p class="members-sidebar-title" id="member-volunteer-nav-title">Volunteer tools</p>
@@ -764,6 +771,12 @@
           <div id="member-games-app" class="member-games-app" aria-live="polite"></div>
         </div>
 
+        <div id="member-panel-website-roadmap" class="member-panel" role="region" aria-labelledby="member-roadmap-heading" tabindex="-1" aria-hidden="true">
+          <h2 id="member-roadmap-heading">Club App Roadmap</h2>
+          <p>Help shape what we build next for the Southern New Hampshire Pinball Club. What would make it easier to find a game, plan a visit, or pitch in? Suggest an idea or vote for one you’d use. The volunteers who build the app use your feedback to decide what to work on next.</p>
+          <p id="member-roadmap-status" role="status"></p>
+          <div id="member-roadmap-content"></div>
+        </div>
         <div id="member-panel-club-issues" class="member-panel" role="region" aria-labelledby="member-nav-club-issues" tabindex="-1" aria-hidden="true">
           <h2>Notes</h2>
           <p class="member-panel-intro">Report a machine issue or club task, then follow updates through to resolution. Signed-in members can read and add notes; volunteers with assigned website roles can update notes and statuses. Some machine reports also come from <a href="https://pinballmap.com/" target="_blank" rel="noopener noreferrer">Pinball Map</a>.</p>
@@ -1086,6 +1099,7 @@
       if (id === "club-issues" && typeof onClubIssuesPanelShown === "function") {
         onClubIssuesPanelShown();
       }
+      if (id === "website-roadmap" && window.SNHMemberRoadmap) void window.SNHMemberRoadmap.load();
     }
 
     function getActiveMemberPanelId() {
@@ -1438,6 +1452,9 @@
     var rolePresentation = window.SNHMemberRolePresentation;
     rolePresentation.renderProfile(document.getElementById("member-role-profile-content"), userRoles, rolesLoadFailed);
     applyRbacNav(userRoles);
+    if (!recoveryMode && window.SNHMemberRoadmap) {
+      try { await window.SNHMemberRoadmap.init(); } catch (error) { console.warn("Roadmap navigation unavailable.", error); }
+    }
     if (window.SNHMemberOperationsPanel) window.SNHMemberOperationsPanel.init(userRoles);
     if (window.SNHMemberAuditPanel) window.SNHMemberAuditPanel.init(userRoles);
     setMemberAdminPanelIntro(userRoles);
