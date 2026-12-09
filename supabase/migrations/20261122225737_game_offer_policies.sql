@@ -1,11 +1,13 @@
 begin;
 
+-- Club Inbox is already installed in some environments receiving Game Rotation.
+-- Preserve its persisted role and effective access when updating the role catalog.
 alter table public.member_roles
   drop constraint member_roles_canonical_role,
   add constraint member_roles_canonical_role check (role_slug in (
     'club_admin', 'membership_editor', 'membership_admin',
     'events_editor', 'events_admin', 'photos_editor', 'photos_admin',
-    'games_editor', 'games_admin', 'publishing_editor', 'publishing_admin', 'game_coordinator'
+    'games_editor', 'games_admin', 'publishing_editor', 'publishing_admin', 'game_coordinator', 'inbox_member'
   ));
 
 create or replace function public.snh_is_assignable_member_role(p_role_slug text)
@@ -13,7 +15,7 @@ returns boolean language sql stable set search_path = public as $$
   select coalesce(btrim(lower(p_role_slug)), '') = any (array[
     'club_admin', 'membership_editor', 'membership_admin',
     'events_editor', 'events_admin', 'photos_editor', 'photos_admin',
-    'games_editor', 'games_admin', 'publishing_editor', 'publishing_admin', 'game_coordinator'
+    'games_editor', 'games_admin', 'publishing_editor', 'publishing_admin', 'game_coordinator', 'inbox_member'
   ]::text[]);
 $$;
 revoke all on function public.snh_is_assignable_member_role(text) from public;
@@ -37,7 +39,8 @@ returns boolean language sql stable security definer set search_path = '' as $$
       ('games_editor', 'games_admin'),
       ('publishing_admin', 'club_admin'),
       ('publishing_editor', 'publishing_admin'),
-      ('game_coordinator', 'club_admin')
+      ('game_coordinator', 'club_admin'),
+      ('inbox_member', 'club_admin')
   ), effective_roles(role_slug) as (
     select catalog.role_slug
     from public.members m

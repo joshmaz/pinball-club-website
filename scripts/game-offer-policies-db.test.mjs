@@ -67,7 +67,19 @@ try {
   '20260921121000_audit_member_admin_changes.sql',
   '20261014180000_account_deletion.sql',
   '20261016120000_require_verified_access_grants.sql',
-  '20261017180000_publishing_role_domain.sql',
+  '20261017180000_publishing_role_domain.sql'
+]) await migration(name);
+  for (let n = 1; n <= 14; n++) {
+    await query('insert into auth.users (id,email_confirmed_at) values ($1,$2)', [uid(100+n), n === 14 ? null : new Date()]);
+    await query('insert into public.members(id,user_id) values ($1,$2)', [uid(n),uid(100+n)]);
+  }
+  // Reproduce production's order: Club Inbox authorization exists before Game Rotation.
+  const inbox = await readFile(new URL('../supabase/migrations/20261204013623_club_inbox_alerts.sql', import.meta.url), 'utf8');
+  const inboxAuthorizationEnd = inbox.indexOf('alter table public.notification_outbox');
+  assert.ok(inboxAuthorizationEnd > 0);
+  await db.exec(inbox.slice(0, inboxAuthorizationEnd) + 'commit;');
+  await query("insert into public.member_roles(member_id,role_slug) values ($1,'inbox_member')", [uid(12)]);
+  for (const name of [
   '20261122225245_game_rotation_cabinets_and_loans.sql',
   '20261122225737_game_offer_policies.sql',
   '20261122233621_game_rotation_plans.sql',
@@ -79,10 +91,6 @@ try {
   '20261204190100_rotation_map_observations.sql',
   '20261204190200_plan_from_offer.sql'
 ]) await migration(name);
-  for (let n = 1; n <= 14; n++) {
-    await query('insert into auth.users (id,email_confirmed_at) values ($1,$2)', [uid(100+n), n === 14 ? null : new Date()]);
-    await query('insert into public.members(id,user_id) values ($1,$2)', [uid(n),uid(100+n)]);
-  }
   for (const [index, role] of oldRoles.entries()) {
     await query('insert into public.member_roles(member_id,role_slug) values ($1,$2)', [uid(index+1), role]);
   }
@@ -94,9 +102,13 @@ try {
   const published = () => query('select * from public.snh_published_game_offers()');
 
   await actor(1);
+  assert.deepEqual(await query("select public.snh_member_has_effective_role('inbox_member') as inbox"), [{ inbox: true }]);
+  await grant(11, 'inbox_member');
+  await revoke(11, 'inbox_member');
   await grant(10, 'game_coordinator');
   await revoke(10, 'game_coordinator');
   await actor(3);
+  await assert.rejects(revoke(12, 'inbox_member'), denied);
   await grant(10, 'game_coordinator');
   await assert.rejects(grant(14, 'game_coordinator'), denied);
   await actor(11);
@@ -105,6 +117,9 @@ try {
   await actor(10);
   assert.deepEqual(await query(`select public.snh_member_has_effective_role('game_coordinator') as coordinator,
     public.snh_member_has_effective_role('games_editor') as editor`), [{ coordinator: true, editor: false }]);
+  await actor(12);
+  assert.deepEqual(await query(`select public.snh_member_has_effective_role('inbox_member') as inbox,
+    public.snh_member_has_effective_role('game_coordinator') as coordinator`), [{ inbox: true, coordinator: false }]);
   for (const n of [13, 14, 99]) {
     await actor(n);
     await assert.rejects(save(), denied);
