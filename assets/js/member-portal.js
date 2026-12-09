@@ -455,13 +455,15 @@
     var client = getClient();
     if (!client) throw new Error("Supabase is not available.");
     options = options || {};
-    var result = await client.rpc("snh_audit_history_for_admin", {
-      p_module: options.module || null,
-      p_show_automated: options.showAutomated === true,
-      p_limit: 50,
+    var paging = {
       p_before_created_at: options.beforeCreatedAt || null,
       p_before_id: options.beforeId || null
-    });
+    };
+    var result = options.flagKey
+      ? await client.rpc("snh_feature_flag_audit_history", Object.assign({ p_key: options.flagKey }, paging))
+      : await client.rpc("snh_audit_history_for_admin", Object.assign({
+        p_module: options.module || null, p_show_automated: options.showAutomated === true, p_limit: 50
+      }, paging));
     if (result.error) throw result.error;
     var data = result.data;
     if (typeof data === "string") data = JSON.parse(data);

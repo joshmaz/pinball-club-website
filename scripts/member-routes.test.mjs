@@ -253,3 +253,11 @@ test("switching to Match Play closes a clean event editor and confirms before di
   assert.equal(editor.hidden, true);
   assert.equal(importer.hidden, false);
 });
+
+test("Feature Flags is a deep link and flag Audit filters stay scoped to Audit", () => {
+  const section = loadRoutes({ search: "?panel=operations&section=feature-flags" });
+  assert.equal(section.routes.read().operationsSection, "feature-flags");
+  const audit = loadRoutes({ search: "?panel=operations&section=audit&flagKey=demo_flag" });
+  assert.match(audit.routes.build("operations"), /flagKey=demo_flag/);
+  assert.doesNotMatch(audit.routes.build("operations", { section: "feature-flags" }), /flagKey/);
+});

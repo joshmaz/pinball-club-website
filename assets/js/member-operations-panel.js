@@ -10,6 +10,7 @@
   };
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
+  var featureFlags;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
   var messagingView = 'outbound', inboundRows = [], inboundCursor = null, inboundCount = 0, inboundAttention = true, canSendInboundSample = false;
   var inboxes = ['info', 'support', 'webmaster'].map(function (name) { return name + '@snhpinballclub.com'; });
@@ -32,15 +33,21 @@
     params.set('panel', 'operations'); params.set('section', current);
     if (current === 'messaging' && messagingView === 'outbound' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
     if (current === 'messaging' && messagingView !== 'outbound') params.set('mail', messagingView); else params.delete('mail');
+    if (current !== 'audit') params.delete('flagKey');
     params.delete('game'); params.delete('event');
     window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
   }
-  async function selectSection(section, messageStatus) {
+  async function selectSection(section, messageStatus, flagKey) {
     if (busy) return;
     current = section;
     if (messageStatus !== undefined) { filter = messageStatus; messagingView = 'outbound'; }
     route();
-    if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); }
+    if (current === 'audit') {
+      render();
+      if (window.SNHMemberAuditPanel.setFlag) window.SNHMemberAuditPanel.setFlag(flagKey || '');
+      await window.SNHMemberAuditPanel.load(false);
+    }
+    else if (current === 'feature-flags') render();
     else if (current === 'messaging') {
       if (!snapshot) await load();
       else if (messagingView === 'inbound') await loadInbound(false);
@@ -61,7 +68,12 @@
   }
   async function rpc(name, args) {
     var result = await window.snhSupabase.rpc(name, args || {});
-    if (result.error) throw new Error(result.error.message || 'Request failed');
+    if (result.error) {
+      var error = new Error(result.error.message || 'Request failed');
+      error.code = result.error.code;
+      error.status = result.status;
+      throw error;
+    }
     return result.data;
   }
   async function edge(action, extra) {
@@ -490,11 +502,16 @@
     document.getElementById('operations-audit').hidden = current !== 'audit';
     content.hidden = current === 'audit';
     if (current === 'audit') return;
+    if (current === 'feature-flags') {
+      if (featureFlags) featureFlags.render(content);
+      return;
+    }
     if (!snapshot) return;
     var sectionTitles = { 'ai-usage': 'AI Usage' };
     el('h3', sectionTitles[current] || current.charAt(0).toUpperCase() + current.slice(1), content);
     if (current === 'overview') {
       var cards = el('div', null, content); cards.className = 'operations-cards';
+      if (featureFlags) featureFlags.renderHealth(cards, function () { void selectSection('feature-flags'); });
       var integrationsCard = el('section', null, cards); el('h4', 'Integrations', integrationsCard);
       Object.keys(names).forEach(function (p) { el('p', names[p] + ': ' + health(providerRows(p)), integrationsCard); });
       button('View integrations', integrationsCard, function () { selectSection('integrations'); });
@@ -942,6 +959,12 @@
   }
   async function refresh() {
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); return; }
+    if (current === 'feature-flags') {
+      render();
+      if (featureFlags) await featureFlags.load(true);
+      return;
+    }
+    if (current === 'overview' && featureFlags) void featureFlags.load(true);
     snapshot = await rpc('snh_operations_snapshot');
     try { forwardUsage = await rpc('snh_operations_forward_usage'); } catch { forwardUsage = null; }
     if (current === 'overview') {
@@ -966,7 +989,11 @@
   }
   async function load() {
     if (!allowed || busy) return; route(); busy=true; setBusy(); status.textContent='Loading Operations...';
-    try { await refresh(); status.textContent='Updated ' + new Date().toLocaleTimeString() + (configuration ? '' : '. Configuration service unavailable.'); }
+    try {
+      await refresh();
+      status.textContent = current === 'feature-flags' ? '' :
+        'Updated ' + new Date().toLocaleTimeString() + (configuration ? '' : '. Configuration service unavailable.');
+    }
     catch (error) { snapshot=null; content.replaceChildren(); status.textContent='Operations could not load: ' + (error.message || 'Check your administrator access and deployment.'); }
     finally { busy=false; setBusy(); }
   }
@@ -982,8 +1009,11 @@
     }
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');
     tabs=document.getElementById('operations-sections');
-    ['overview','integrations','ai-usage','cache','messaging','jobs','audit'].forEach(function (section) {
-      var label = section === 'audit' ? 'Audit log' : section === 'ai-usage' ? 'AI Usage' : section.charAt(0).toUpperCase()+section.slice(1);
+    if (window.SNHMemberFeatureFlagsPanel) {
+      featureFlags = window.SNHMemberFeatureFlagsPanel.create(rpc, function (key) { void selectSection('audit', undefined, key); });
+    }
+    ['overview','integrations','ai-usage','cache','messaging','jobs','feature-flags','audit'].forEach(function (section) {
+      var label = section === 'audit' ? 'Audit log' : section === 'ai-usage' ? 'AI Usage' : section === 'feature-flags' ? 'Feature Flags' : section.charAt(0).toUpperCase()+section.slice(1);
       var b=button(label,tabs,async function () {
         await selectSection(section);
       }); b.dataset.section=section; b.setAttribute('aria-controls','operations-content');

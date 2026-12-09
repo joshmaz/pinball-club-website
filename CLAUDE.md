@@ -256,4 +256,5 @@ credentials: billing integration is not implemented.
 - Prefer simple solutions
 - Avoid new infrastructure
 - Extend existing patterns
+- Consider feature flags when deployment and release need to happen separately or an operation needs a Boolean control. Follow [feature management](docs/feature-flags.md) for registration, enforcement, review, and retirement.
 - Games catalog **propose-only** enrichment (Edge Function, portal UI, audit): see `docs/games-ai-assistant.md`
