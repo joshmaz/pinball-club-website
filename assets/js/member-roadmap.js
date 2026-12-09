@@ -220,7 +220,7 @@
   async function load(message = '', focusId) {
     const request = ++loadId;
     root().replaceChildren();
-    status().textContent = 'Loading Website Roadmap…';
+    status().textContent = 'Loading Club App Roadmap…';
     try {
       const data = await rpc('list');
       if (request !== loadId) return;
@@ -229,7 +229,7 @@
       if (focusId) document.getElementById(focusId)?.focus();
     } catch (error) {
       if (request !== loadId) return;
-      status().textContent = error.code === '42501' ? 'Website Roadmap is unavailable.' : 'Could not load Website Roadmap.';
+      status().textContent = error.code === '42501' ? 'Club App Roadmap is unavailable.' : 'Could not load Club App Roadmap.';
     }
   }
 
