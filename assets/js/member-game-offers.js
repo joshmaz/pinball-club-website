@@ -1,3 +1,5 @@
+import { isFeatureEnabled } from './feature-flags.mjs';
+
 (function () {
   "use strict";
 
@@ -866,6 +868,10 @@
 
   async function init() {
     if (!client || !auth) throw new Error("Account service unavailable");
+    if (!await isFeatureEnabled(client, "bring_a_game")) {
+      showStatus("Bring a Game is not available yet.");
+      return;
+    }
     const session = await auth.requireAuth({ redirectToSignin: true, next: "bring-a-game.html" + location.search + location.hash });
     if (!session) return;
     auth.onAuthStateChange((_event, next) => {

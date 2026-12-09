@@ -105,7 +105,7 @@
           <li>
             <button type="button" class="members-sidebar-link" data-member-panel="executive" id="member-nav-executive" aria-controls="member-panel-executive">Executive</button>
           </li>
-          <li><a class="members-sidebar-link" href="bring-a-game.html">Bring a Game</a></li>
+          <li id="bring-a-game-entry" hidden><a class="members-sidebar-link" href="bring-a-game.html">Bring a Game</a></li>
           <li id="rotation-entry" hidden><a class="members-sidebar-link" href="bring-a-game.html?view=rotation">Game Rotation</a></li>
         </ul>
         <div class="members-sidebar-group" id="member-volunteer-nav" hidden>
@@ -1440,14 +1440,6 @@
     var rolePresentation = window.SNHMemberRolePresentation;
     rolePresentation.renderProfile(document.getElementById("member-role-profile-content"), userRoles, rolesLoadFailed);
     applyRbacNav(userRoles);
-    if (window.SNHSiteAuth.memberHasAnyRole(userRoles, "game_coordinator,games_admin")) {
-      document.getElementById("rotation-entry").hidden = false;
-    } else {
-      window.snhSupabase.from("members").select("club_designation").eq("user_id", session.user.id)
-        .maybeSingle().then(function (result) {
-          document.getElementById("rotation-entry").hidden = result.data?.club_designation !== "board";
-        });
-    }
     if (window.SNHMemberOperationsPanel) window.SNHMemberOperationsPanel.init(userRoles);
     if (window.SNHMemberAuditPanel) window.SNHMemberAuditPanel.init(userRoles);
     setMemberAdminPanelIntro(userRoles);
