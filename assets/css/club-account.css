@@ -836,3 +836,36 @@
   .club-inbox-mail, .club-inbox-route { grid-template-columns: minmax(0, 1fr); }
   .club-inbox-mail-details { justify-content: flex-start; }
 }
+
+.feature-flag-filters, .feature-flag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin: 1rem 0;
+}
+.feature-flag-filters[hidden], #member-audit-flag-clear[hidden] { display: none; }
+.feature-flag-filters label, .feature-flag-dialog label {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+}
+.feature-flag-filters label:first-child { flex: 1 1 14rem; }
+.feature-flag-filters :is(input, select), .feature-flag-dialog :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: .55rem;
+  font: inherit;
+  color: var(--club-ink);
+  background: var(--club-surface);
+  border: 1px solid var(--club-control-line);
+  border-radius: var(--club-radius);
+}
+.feature-flag-dialog {
+  margin: auto;
+  max-width: min(28rem, calc(100% - 2rem));
+  color: var(--club-ink);
+  background: var(--club-surface);
+}
+.feature-flag-dialog label { margin-top: .75rem; }
+.feature-flag-dialog::backdrop { background: rgb(0 0 0 / 55%); }
