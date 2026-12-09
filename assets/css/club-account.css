@@ -889,11 +889,12 @@
 .club-account #executive-sections,
 .club-account .executive-calendar-links { display: flex; flex-wrap: wrap; gap: .75rem 1rem; margin-block: 1rem; }
 .club-account #executive-sections[hidden] { display: none; }
-.club-account #executive-sections a { display: inline-block; width: auto; text-decoration: none; }
-.club-account #executive-sections a[aria-current="page"] { outline: 2px solid currentColor; outline-offset: 2px; }
+.club-account #executive-sections a { flex: 0 0 auto; width: auto; min-width: 0; text-decoration: none; }
+.club-account #executive-sections a[aria-current="page"] { background: var(--club-soft); border-color: var(--club-line); color: var(--club-teal); font-weight: 700; }
 .club-account #executive-calendar-agenda {
   display: block;
   width: 100%;
+  box-sizing: border-box;
   height: clamp(32rem, 72dvh, 48rem);
   border: 1px solid var(--club-line);
   border-radius: .5rem;
