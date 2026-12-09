@@ -7,6 +7,12 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = await readFile(path.join(root, "assets", "js", "member-routes.js"), "utf8");
+
+test("Website Roadmap has a standalone Members panel route", () => {
+  const { routes } = loadRoutes({ search: "?panel=website-roadmap" });
+  assert.equal(routes.read().panel, "website-roadmap");
+  assert.equal(routes.build("website-roadmap"), "/members.html?panel=website-roadmap");
+});
 const GAME_ID = "123e4567-e89b-42d3-a456-426614174000";
 const EVENT_ID = "223e4567-e89b-42d3-a456-426614174001";
 
