@@ -34,6 +34,7 @@
   </script>
   <script src="assets/js/supabase-init.js"></script>
   <script src="assets/js/site-auth.js"></script>
+  <script type="module" src="assets/js/member-feature-navigation.mjs"></script>
   <script src="assets/js/member-routes.js"></script>
   <script src="assets/js/member-club-documents.js"></script>
   <script src="assets/js/event-links.js"></script>
@@ -109,6 +110,8 @@
           <li>
             <button type="button" class="members-sidebar-link" data-member-panel="executive" id="member-nav-executive" aria-controls="member-panel-executive">Executive</button>
           </li>
+          <li id="bring-a-game-entry" hidden><a class="members-sidebar-link" href="bring-a-game.html">Bring a Game</a></li>
+          <li id="rotation-entry" hidden><a class="members-sidebar-link" href="bring-a-game.html?view=rotation">Game Rotation</a></li>
         </ul>
         <div class="members-sidebar-group" id="member-volunteer-nav" hidden>
           <p class="members-sidebar-title" id="member-volunteer-nav-title">Volunteer tools</p>
