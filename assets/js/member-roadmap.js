@@ -169,11 +169,12 @@
       const article = card(idea, 'roadmap-idea-');
       article.append(element('p', idea.votes + (idea.votes === 1 ? ' vote' : ' votes')));
       if (idea.votable) {
-        const vote = button('I’d use this', () => void save(vote, 'vote',
+        const voteLabel = idea.voted ? 'Remove my vote' : 'I’d use this';
+        const vote = button(voteLabel, () => void save(vote, 'vote',
           { p_id: idea.id, p_voted: !idea.voted }, vote.id));
         vote.id = 'roadmap-vote-' + idea.id;
-        vote.setAttribute('aria-pressed', String(idea.voted));
-        vote.setAttribute('aria-label', 'I’d use this: ' + idea.title);
+        vote.setAttribute('aria-label', voteLabel + ' for ' + idea.title);
+        if (idea.voted) article.append(element('p', 'You voted for this idea.'));
         article.append(vote);
       }
       if (idea.released_at) {
