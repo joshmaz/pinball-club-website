@@ -269,6 +269,60 @@ The original **Operations → Messaging → Inbound** view also links to Club In
 3. Subscribe the production endpoint (`/functions/v1/inbound-email`) to `email.received`. Use an isolated receiving setup and separate webhook credentials in staging to keep production correspondence out of staging.
 4. Verify delivery to Info, Support, Webmaster, and another club address. Check that a retried webhook produces a single row, the worker classifies new rows, a Club Administrator can preview and mark a message reviewed, and other users cannot access the data.
 
+### Forwarding aliases
+
+Use **Club Inbox → Address Directory** to see active forwarding aliases and the
+three locked Resend inbox addresses. Website Administrators can manage verified member aliases and external club mailboxes. Save an external
+destination, send a test, and confirm receipt from the directory after someone
+checks the mailbox. A destination change requires a new test and confirmation.
+Members with an active alias see the subject-line access notice in My Account.
+Give external mailbox owners the same notice when setting up their alias.
+
+The worker uses the original Resend receiving ID. It sends the text and HTML
+parts and the original attachments with their content IDs to one resolved
+destination. Replies use the original Reply-To when supplied, otherwise the
+original sender. Destinations on the club domain, its subdomains, and Resend
+inbound domains are blocked. The worker also blocks re-forwarding mail with
+the club forwarding marker or the configured forwarding From address. Check
+that a legacy external mailbox has no rule that routes mail back to the club domain.
+
+**Operations → Messaging → Outbound** shows provider-accepted forwards over
+30 days and includes them in the displayed outbound total. Bounces and failed
+attempts with a final failure have separate counts. Resend's account limits
+still apply. The existing live notification dispatcher has its own limit of
+100 per rolling day and 10 per run. Shared inbox notifications and forwarding
+failure alerts use that queue. Failure alerts go to the Webmaster's verified
+external account address, avoiding another trip through Club Inbox. Forward jobs use the inbound worker and Resend
+idempotency, with a five-attempt limit and a cutoff inside Resend's 24-hour
+idempotency window.
+
+In **Operations → Overview → Recent system activity**, select **Email forwards**
+or **Unassigned email**. The admin-only log includes recipient address, subject,
+arrival time and outcome for up to 30 days. Forwarded content and attachments
+stay in Resend and in memory during forwarding.
+
+**Club Inbox → Unassigned** lists visible messages whose recipients have no
+shared mailbox or alias route. A Website Administrator can confirm one external destination
+and forward a message while Resend retains the original. The original stays in
+Club Inbox with a Forwarded marker after provider acceptance. Audit history records
+the operator and outcome. If acceptance is unconfirmed, retry with the same
+destination within 23 hours. In staging, choose **Operations → Messaging → Inbound → Unassigned**
+in the sample generator, then find the sample in **Club Inbox → Unassigned**.
+Forwarding the sample records a simulated result.
+
+For staging verification, apply the alias migration and use the staging
+versions of the two existing Edge Functions. Set `EMAIL_FORWARD_WEBMASTER_USER_ID`
+to the Auth user ID of the Webmaster's club admin account in that project.
+That account needs a verified external email for the failure alerts.
+Set `EMAIL_FORWARD_FROM` to a verified club address in the test Resend account.
+Use receiving read access through `RESEND_INBOUND_API_KEY` and sending access
+through `RESEND_API_KEY`. The existing staging inbound sample path records
+fixture outcomes without contacting Resend. An external test send in staging
+is limited to the address in `NOTIFICATION_TEST_EMAIL`. For bounce tracking,
+subscribe the same signed endpoint to `email.bounced` in the isolated provider
+setup and verify acceptance and bounce reporting with synthetic mail. Use an
+isolated provider integration check for attachment and Reply-To rendering.
+
 ## Secrets checklist
 
 | Secret | Local `.env` | Supabase Edge secrets | Supabase Auth SMTP |

@@ -68,3 +68,36 @@ test("record labels resolve after pagination without changing the RPC gate or si
   assert.ok(sql.indexOf("limit p_limit") < sql.indexOf(") page;"));
   assert.match(sql, /to_jsonb\(page\) \|\| jsonb_build_object\('record_label'/);
 });
+
+test("flag Audit deep links and filter changes stay scoped to the selected key", async () => {
+  const nodes = new Map();
+  for (const id of ["section", "table-body", "status", "module", "automated", "older", "refresh", "flag-key", "flag-form", "flag-clear"]) {
+    nodes.set("member-audit-" + id, {
+      listeners: {}, children: [], value: "", checked: false,
+      addEventListener(name, callback) { this.listeners[name] = callback; },
+      replaceChildren() { this.children = []; }
+    });
+  }
+  const calls = [];
+  const window = {
+    location: new URL("https://staging.example/members.html?panel=operations&section=audit&flagKey=release_fixture"),
+    history: { replaceState(_state, _title, next) { window.location = new URL(next, window.location); } },
+    SNHMemberPortal: { async listAuditHistoryForAdmin(options) { calls.push(options); return []; } }
+  };
+  vm.runInNewContext(await readFile(new URL("assets/js/member-audit-panel.js", root), "utf8"), {
+    window, URL, URLSearchParams, document: { getElementById: id => nodes.get(id) }
+  });
+  const panel = window.SNHMemberAuditPanel;
+  panel.init(["club_admin"]);
+  await panel.load(false);
+  assert.equal(calls[0].flagKey, "release_fixture");
+  assert.equal(nodes.get("member-audit-module").disabled, true);
+  nodes.get("member-audit-flag-clear").listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls[1].flagKey, "");
+  assert.equal(window.location.searchParams.has("flagKey"), false);
+  panel.setFlag("another_flag");
+  await panel.load(false);
+  assert.equal(calls[2].flagKey, "another_flag");
+  assert.equal(window.location.searchParams.get("flagKey"), "another_flag");
+});

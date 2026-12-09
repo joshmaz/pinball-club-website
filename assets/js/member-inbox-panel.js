@@ -7,7 +7,7 @@
     suspected_spam: 'Suspected spam', unknown: 'Unclassified'
   };
   var mailboxNames = { info: 'Info', support: 'Support', webmaster: 'Webmaster' };
-  var attentionOnly = true;
+  var mailFilter = 'attention';
   var loading = false;
   var settingsLoaded = false;
   var cursor = null;
@@ -20,8 +20,8 @@
     return node;
   }
 
-  function button(parent, label, action) {
-    var control = element(parent, 'button', label, 'btn btn-secondary');
+  function button(parent, label, action, className) {
+    var control = element(parent, 'button', label, className || 'btn btn-secondary');
     control.type = 'button';
     control.addEventListener('click', action);
     return control;
@@ -87,7 +87,46 @@
     }
   }
 
-  function renderMail(list, mail, status) {
+  function forward(mail) {
+    var dialog = element(document.body, 'dialog', null, 'club-inbox-preview');
+    var title = element(dialog, 'h2', 'Forward unassigned message');
+    title.id = 'club-inbox-forward-title';
+    dialog.setAttribute('aria-labelledby', title.id);
+    element(dialog, 'p', mail.subject || '(No subject)');
+    var form = element(dialog, 'form');
+    var destination = field(form, 'External destination email', 'email');
+    destination.required = true;
+    destination.autofocus = true;
+    var confirmation = field(form, 'I confirm this destination', 'checkbox');
+    confirmation.required = true;
+    var status = element(form, 'p');
+    status.setAttribute('role', 'status');
+    var submit = element(form, 'button', 'Forward message', 'btn btn-primary');
+    submit.type = 'submit';
+    var cancel = button(form, 'Cancel', function () { dialog.close(); });
+    dialog.addEventListener('cancel', function (event) {
+      if (submit.disabled) event.preventDefault();
+    });
+    dialog.addEventListener('close', function () { dialog.remove(); }, { once: true });
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      submit.disabled = cancel.disabled = destination.disabled = confirmation.disabled = true;
+      status.textContent = 'Forwarding…';
+      try {
+        var result = await request('inbound_forward_unassigned', {
+          id: mail.id, destination: destination.value.trim(), confirmed: confirmation.checked
+        });
+        dialog.close();
+        await loadPage(false, result.fixture ? 'Synthetic forward recorded.' : 'Resend accepted the forward.', true);
+      } catch (error) {
+        status.textContent = error.message;
+        submit.disabled = cancel.disabled = destination.disabled = confirmation.disabled = false;
+      }
+    });
+    dialog.showModal();
+  }
+
+  function renderMail(list, mail, status, canForward) {
     var row = element(list, 'li', null, 'club-inbox-mail');
     var summary = element(row, 'div');
     var subject = mail.subject || '(No subject)';
@@ -104,6 +143,9 @@
     element(details, 'span', labels[mail.classification] || 'Unclassified', 'club-inbox-label');
     button(details, 'Preview', function () { void preview(mail); })
       .setAttribute('aria-label', 'Preview message: ' + subject);
+    if (mail.forwarded_at) element(details, 'span', 'Forwarded', 'club-inbox-label');
+    else if (canForward) button(details, 'Forward', function () { forward(mail); })
+      .setAttribute('aria-label', 'Forward message: ' + subject);
     if (mail.reviewed_at) {
       element(details, 'span', 'Reviewed', 'club-inbox-reviewed');
       return;
@@ -134,13 +176,13 @@
       count.id = 'club-inbox-count';
       count.tabIndex = -1;
       var controls = element(toolbar, 'div', null, 'club-inbox-controls');
-      [['Needs attention', true], ['All mail', false]].forEach(function (filter) {
+      [['Needs attention', 'attention'], ['All mail', 'all'], ['Unassigned', 'unassigned']].forEach(function (filter) {
         var control = button(controls, filter[0], function () {
-          if (loading || attentionOnly === filter[1]) return;
-          attentionOnly = filter[1];
+          if (loading || mailFilter === filter[1]) return;
+          mailFilter = filter[1];
           void loadPage(false, '', true);
         });
-        control.setAttribute('aria-pressed', String(attentionOnly === filter[1]));
+        control.setAttribute('aria-pressed', String(mailFilter === filter[1]));
       });
       button(controls, 'Refresh', function () { void loadPage(false, 'Inbox refreshed.', true); });
       var statusRegion = element(content, 'p', 'Loading mail…', 'club-inbox-status');
@@ -155,12 +197,12 @@
     var counter = document.getElementById('club-inbox-count');
     content.setAttribute('aria-busy', 'true');
     try {
-      var page = await request('inbound_list', { attention: attentionOnly, before: append ? cursor : null });
+      var page = await request('inbound_list', { attention: mailFilter === 'attention', unassigned: mailFilter === 'unassigned', before: append ? cursor : null });
       counter.textContent = page.attention + (page.attention === 1 ? ' needs attention' : ' need attention');
-      page.rows.forEach(function (mail) { renderMail(list, mail, status); });
+      page.rows.forEach(function (mail) { renderMail(list, mail, status, page.canForward); });
       status.textContent = success || '';
       if (!append && !page.rows.length) {
-        element(list, 'li', attentionOnly ? 'You’re all caught up.' : 'No incoming mail yet.', 'club-inbox-empty');
+        element(list, 'li', { attention: 'You’re all caught up.', all: 'No incoming mail yet.', unassigned: 'No unassigned mail.' }[mailFilter], 'club-inbox-empty');
       }
       cursor = page.more ? page.rows[page.rows.length - 1].id : null;
       pagination.replaceChildren();
@@ -236,9 +278,152 @@
     }
   }
 
+  function field(form, title, type) {
+    var label = element(form, 'label', title + ' ');
+    var input = element(label, type === 'select' ? 'select' : 'input');
+    if (type !== 'select') input.type = type;
+    return input;
+  }
+
+  function editAlias(directory, data, alias) {
+    var form = element(directory, 'form', null, 'club-inbox-route');
+    var address = field(form, 'Mailbox name', 'text');
+    var domain = '@snhpinballclub.com';
+    address.id = 'club-alias-mailbox-name';
+    address.setAttribute('aria-describedby', 'club-alias-domain');
+    var suffix = element(address.parentNode, 'small', domain + ' is added automatically.');
+    suffix.id = 'club-alias-domain';
+    address.required = true;
+    address.placeholder = 'e.g. board';
+    address.maxLength = 64;
+    address.pattern = '[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}';
+    address.autocomplete = 'off';
+    address.spellcheck = false;
+    address.value = alias ? alias.address.slice(0, -domain.length) : '';
+    address.readOnly = Boolean(alias);
+    var external = data.webmaster ? field(form, 'External mailbox', 'checkbox') : null;
+    var member = field(form, 'Member', 'select');
+    element(member, 'option', 'Choose a member').value = '';
+    data.members.forEach(function (candidate) {
+      element(member, 'option', candidate.name).value = candidate.id;
+    });
+    if (alias && alias.member_id && !data.members.some(function (candidate) { return candidate.id === alias.member_id; })) {
+      element(member, 'option', 'Ineligible member').value = alias.member_id;
+    }
+    member.value = alias && alias.member_id || '';
+    var destination = data.webmaster ? field(form, 'Destination address', 'email') : null;
+    var label = data.webmaster ? field(form, 'Directory label', 'text') : null;
+    var enabled = field(form, 'Enabled', 'checkbox');
+    enabled.checked = alias ? alias.enabled : true;
+    member.required = !external && enabled.checked;
+    if (!external) enabled.addEventListener('change', function () { member.required = enabled.checked; });
+    if (external) {
+      external.checked = Boolean(alias && alias.external);
+      label.value = external.checked ? alias.name : '';
+      label.maxLength = 80;
+      destination.placeholder = external.checked ? 'Leave blank to keep address' : '';
+      function updateFields() {
+        member.parentNode.hidden = external.checked;
+        member.required = !external.checked && enabled.checked;
+        destination.parentNode.hidden = label.parentNode.hidden = !external.checked;
+        destination.required = external.checked && !(alias && alias.external);
+        label.required = external.checked;
+      }
+      external.addEventListener('change', updateFields);
+      enabled.addEventListener('change', updateFields);
+      updateFields();
+    }
+    var actions = element(form, 'div', null, 'club-inbox-alias-actions');
+    var status = element(actions, 'p', null, 'club-inbox-alias-status');
+    status.setAttribute('role', 'status');
+    var save = element(actions, 'button', 'Save alias', 'btn btn-primary');
+    save.type = 'submit';
+    button(actions, 'Cancel', function () { form.remove(); });
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      save.disabled = true;
+      var isExternal = external && external.checked;
+      try {
+        await request('alias_save', {
+          address: address.value.trim() + domain,
+          revision: alias ? alias.revision : null,
+          member_id: isExternal ? null : member.value || null,
+          destination: isExternal ? destination.value.trim() : null,
+          label: isExternal ? label.value : null,
+          enabled: enabled.checked
+        });
+        await loadDirectory(directory, 'Alias saved.');
+      } catch (error) {
+        status.textContent = error.message;
+        save.disabled = false;
+      }
+    });
+    address.focus();
+  }
+
+  async function loadDirectory(directory, message) {
+    directory.replaceChildren();
+    var status = element(directory, 'p', 'Loading Address Directory…');
+    status.setAttribute('role', 'status');
+    try {
+      var data = await request('alias_directory');
+      directory.replaceChildren(status);
+      status.textContent = message || '';
+      element(directory, 'p', 'Authorized Operations admins can see subject lines for mail sent to forwarding aliases.');
+      var entries = element(directory, 'ul');
+      data.shared.forEach(function (address) {
+        element(entries, 'li', address + ' · Shared inbox in Resend');
+      });
+      data.aliases.forEach(function (alias) {
+        var row = element(entries, 'li', alias.address + ' · ' + alias.name);
+        if (!data.editable || (alias.external && !data.webmaster)) return;
+        if (!alias.enabled) element(row, 'span', ' · Disabled');
+        button(row, '(edit)', function () {
+          var existing = directory.querySelector('form');
+          if (existing) existing.remove();
+          editAlias(directory, data, alias);
+        }, 'club-inbox-alias-edit').setAttribute('aria-label', 'Edit alias ' + alias.address);
+        if (alias.external && !alias.enabled) {
+          async function change(control, action, fields, success) {
+            control.disabled = true;
+            try {
+              await request(action, Object.assign({ address: alias.address, revision: alias.revision }, fields));
+              await loadDirectory(directory, success);
+            } catch (error) {
+              status.textContent = error.message;
+              control.disabled = false;
+            }
+          }
+          button(row, 'Send test', function (event) {
+            void change(event.currentTarget, 'alias_test', {}, 'Resend accepted the test. Confirm after the destination receives it.');
+          });
+          if (alias.tested && !alias.confirmed) button(row, 'Confirm receipt and enable', function (event) {
+            if (!window.confirm('Did the test email arrive in the destination mailbox?')) return;
+            void change(event.currentTarget, 'alias_save', {
+              destination: '', label: alias.name, enabled: true, confirm: true
+            }, 'Alias enabled.');
+          });
+        }
+      });
+      if (data.editable) button(directory, 'Add alias', function () {
+        var existing = directory.querySelector('form');
+        if (existing) existing.remove();
+        editAlias(directory, data);
+      });
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+
   window.SNHClubInbox = {
     load: function () {
       var settings = document.getElementById('club-inbox-settings');
+      var details = document.getElementById('club-inbox-directory');
+      var directory = document.getElementById('club-inbox-directory-content');
+      if (details && directory) {
+        details.ontoggle = function () { if (details.open) void loadDirectory(directory); };
+        if (details.open && !directory.children.length) void loadDirectory(directory);
+      }
       settings.ontoggle = function () { if (settings.open) void loadSettings(); };
       if (settings.open) void loadSettings();
       return loadPage(false);

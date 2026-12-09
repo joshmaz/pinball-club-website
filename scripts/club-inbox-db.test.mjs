@@ -9,36 +9,40 @@ const support = 'support@snhpinballclub.com';
 const info = 'info@snhpinballclub.com';
 const uid = number => '00000000-0000-4000-8000-' + String(number).padStart(12, '0');
 
+async function installInbox(db) {
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth; create schema private;
+    create table auth.users (
+      id uuid primary key, email text, email_confirmed_at timestamptz,
+      deleted_at timestamptz, is_anonymous boolean default false, banned_until timestamptz
+    );
+    create function auth.uid() returns uuid language sql as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    create table public.members (
+      id uuid primary key, user_id uuid, first_name text, last_name text, display_name text
+    );
+    create table public.member_roles (
+      member_id uuid references public.members(id),
+      role_slug text,
+      constraint member_roles_canonical_role check (role_slug in ('club_admin', 'membership_admin'))
+    );
+  `);
+  await db.exec((await readMigration('20260924130000_notification_foundation.sql'))
+    .split('create or replace function')[0]);
+  await db.exec((await readMigration('20261129160157_inbound_email.sql'))
+    .split('create function private.snh_inbound_email_cron_invoke')[0]);
+  await db.exec('alter table public.notification_outbox add column template_variables jsonb');
+  await db.exec(await readMigration('20261204013623_club_inbox_alerts.sql'));
+  await db.exec(await readMigration('20261204030839_club_inbox_mailbox_template.sql'));
+}
+
 test('Club Inbox routes only new human mail to eligible assigned accounts', async () => {
   const db = new PGlite();
   const query = async (sql, params = []) => (await db.query(sql, params)).rows;
   try {
-    await db.exec(`
-      create role anon; create role authenticated; create role service_role;
-      create schema auth; create schema private;
-      create table auth.users (
-        id uuid primary key, email text, email_confirmed_at timestamptz,
-        deleted_at timestamptz, is_anonymous boolean default false, banned_until timestamptz
-      );
-      create function auth.uid() returns uuid language sql as $$
-        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-      $$;
-      create table public.members (
-        id uuid primary key, user_id uuid, first_name text, last_name text, display_name text
-      );
-      create table public.member_roles (
-        member_id uuid references public.members(id),
-        role_slug text,
-        constraint member_roles_canonical_role check (role_slug in ('club_admin', 'membership_admin'))
-      );
-    `);
-    await db.exec((await readMigration('20260924130000_notification_foundation.sql'))
-      .split('create or replace function')[0]);
-    await db.exec((await readMigration('20261129160157_inbound_email.sql'))
-      .split('create function private.snh_inbound_email_cron_invoke')[0]);
-    await db.exec('alter table public.notification_outbox add column template_variables jsonb');
-    await db.exec(await readMigration('20261204013623_club_inbox_alerts.sql'));
-    await db.exec(await readMigration('20261204030839_club_inbox_mailbox_template.sql'));
+    await installInbox(db);
 
     for (const [id, role, email] of [
       [1, 'club_admin', 'admin@example.com'], [2, 'inbox_member', 'inbox@example.com'],
@@ -107,6 +111,181 @@ test('Club Inbox routes only new human mail to eligible assigned accounts', asyn
     await query("delete from public.member_roles where member_id=$1 and role_slug='inbox_member'", [uid(2)]);
     assert.equal((await settings(true)).routes.find(route => route.address === info).name, null);
     assert.equal(await save(info, null), true);
+  } finally {
+    await db.close();
+  }
+});
+
+test('alias routing isolates private mail and tracks one accepted forward across retries', async () => {
+  const db = new PGlite();
+  const query = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const value = async (sql, params) => Object.values((await query(sql, params))[0])[0];
+  const member = uid(5), actor = uid(105), webmaster = uid(107), alias = 'fixture@snhpinballclub.com', board = 'board@snhpinballclub.com';
+  try {
+    await installInbox(db);
+    await db.exec(`
+      create table public.operations_job_runs (
+        id uuid primary key default gen_random_uuid(), job text not null,
+        started_at timestamptz not null default now(), finished_at timestamptz, status text not null default 'running',
+        result jsonb not null default '{}', error text
+      );
+      create table public.audit_log (
+        module text, action text, actor_user_id uuid, entity_type text, entity_id text,
+        new_data jsonb, id uuid primary key default gen_random_uuid(), created_at timestamptz default now()
+      );
+      create function private.snh_require_operations_admin() returns void language plpgsql as $$
+      begin
+        if not exists(select 1 from public.members m join public.member_roles r on r.member_id=m.id
+          where m.user_id=auth.uid() and r.role_slug='club_admin') then
+          raise exception 'access denied' using errcode='42501';
+        end if;
+      end $$;
+    `);
+    await db.exec(`
+      alter table public.notification_outbox
+        add column manual_retry_allowance boolean not null default false,
+        add column delivery_deadline_at timestamptz not null default 'infinity';
+      create function private.snh_notification_rolling_limit() returns integer language sql as $$ select 100 $$;
+    `);
+    const budget = await readMigration('20261127163333_notification_dispatch_readiness.sql');
+    await db.exec(budget.slice(budget.indexOf('create or replace function public.snh_notification_live_status'),
+      budget.indexOf('-- Retain just the latest incident')));
+    await db.exec(await readMigration('20261205155951_email_forwarding_aliases.sql'));
+    await db.exec(await readMigration('20261205223934_rescue_unassigned_mail.sql'));
+    await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
+    await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
+    await query("insert into public.member_roles values ($1,'club_admin')", [member]);
+    await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [webmaster, 'operator@example.org']);
+    await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Webmaster')", [uid(7), webmaster]);
+    await query("insert into public.member_roles values ($1,'club_admin')", [uid(7)]);
+
+    const directory = (edit, webmaster) => value('select public.snh_alias_directory($1,$2)', [edit, webmaster]);
+    const save = (address, options = {}) => value(
+      'select public.snh_save_alias($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [address, options.member ?? null, options.destination ?? null, options.label ?? null,
+        options.enabled ?? true, options.confirm ?? false, options.revision ?? null, actor, options.webmaster ?? false]);
+    const revision = async address => (await directory(true, true)).aliases.find(route => route.address === address).revision;
+    const receive = (id, recipients) => query(
+      "select public.snh_route_inbound_email($1,null,'sender@example.org',$2,'fixture subject',now())",
+      [uid(id), recipients]);
+    const claim = () => value('select public.snh_claim_email_forward()');
+    const finish = (job, outcome, provider = null) => query('select public.snh_finish_email_forward($1,$2,$3,$4,$5)',
+      [job.id, job.attempt, outcome, provider, webmaster]);
+    const ageLease = job => query("update public.operations_job_runs set result=result-'available_at' where id=$1", [job.id]);
+
+    await db.exec('set role authenticated');
+    await assert.rejects(directory(true, true), { code: '42501' });
+    await assert.rejects(value('select public.snh_operations_forward_usage()'), { code: '42501' });
+    await assert.rejects(save(alias, { member }), { code: '42501' });
+    await db.exec('reset role');
+
+    assert.equal(await save(alias, { member }), true);
+    assert.deepEqual((await directory(false, false)).aliases, [{ address: alias, name: 'Fixture Member' }]);
+    assert.deepEqual((await directory(false, false)).members, []);
+    assert.equal((await directory(false, false)).shared.length, 3);
+    await query("select set_config('request.jwt.claim.sub',$1,false)", [actor]);
+    assert.equal(await value('select public.snh_has_my_email_alias()'), true);
+    await query("select set_config('request.jwt.claim.sub',$1,false)", [uid(106)]);
+    assert.equal(await value('select public.snh_has_my_email_alias()'), false);
+    assert.equal(await save(board, { destination: 'board@example.org', label: 'Board mailbox' }), false);
+    assert.equal(await save(board, { destination: alias, label: 'Board mailbox', webmaster: true }), false);
+    assert.equal(await save(board, { destination: 'team@where.resend.app', label: 'Board mailbox', webmaster: true }), false);
+    assert.equal(await save(board, { destination: 'board@example.org', label: 'Board mailbox', webmaster: true }), true);
+    assert.equal((await directory(false, false)).aliases.length, 1);
+    const boardRevision = await revision(board);
+    const confirm = { destination: '', label: 'Board mailbox', webmaster: true, confirm: true, revision: boardRevision };
+    assert.equal(await save(board, confirm), false);
+    assert.equal(await value('select public.snh_alias_test($1,$2,$3,true)', [board, boardRevision, actor]), 'board@example.org');
+    assert.equal(await save(board, confirm), true);
+    assert.equal(await save(board, { destination: 'new-board@example.org', label: 'Board mailbox', webmaster: true,
+      revision: await revision(board) }), true);
+    const updated = (await directory(true, true)).aliases.find(route => route.address === board);
+    assert.equal(updated.enabled || updated.tested || updated.confirmed, false);
+    assert.equal(await save(board, confirm), false);
+
+    await query('select public.snh_set_inbox_alert_recipient($1,$2)', [support, member]);
+    await receive(30, [alias, support, 'Name <FIXTURE+extra@snhpinballclub.com>']);
+    await receive(30, [alias, support]);
+    await receive(31, [board]);
+    await receive(32, ['stranded@snhpinballclub.com']);
+    await receive(33, [board, 'other@snhpinballclub.com']);
+    assert.deepEqual(await query('select recipients from public.snh_inbound_email order by id'), [
+      { recipients: [support] },
+      { recipients: ['stranded@snhpinballclub.com'] },
+    ]);
+    await query("update public.snh_inbound_email set classification='message' where resend_id=$1", [uid(30)]);
+    assert.equal(await value("select count(*)::integer from public.notification_outbox where kind='inbound_email'"), 1);
+
+    const inboundId = async (providerId) => value('select id from public.snh_inbound_email where resend_id=$1', [providerId]);
+    const stranded = await inboundId(uid(32));
+    const sharedId = await inboundId(uid(30));
+    const rescue = (id, destination = 'rescued@example.org') =>
+      value('select public.snh_claim_inbox_rescue($1,$2,$3)', [id, webmaster, destination]);
+    const finishRescue = (lease, outcome, provider = null) =>
+      value('select public.snh_finish_inbox_rescue($1,$2,$3,$4)', [stranded, lease, outcome, provider]);
+    assert.deepEqual(await query('select id from public.snh_unassigned_inbox()'), [{ id: stranded }]);
+    await db.exec('set role authenticated');
+    await assert.rejects(rescue(stranded), { code: '42501' });
+    await assert.rejects(query('select * from public.snh_unassigned_inbox()'), { code: '42501' });
+    await db.exec('reset role');
+    assert.equal((await rescue(sharedId)).outcome, 'unavailable');
+    assert.equal((await rescue(stranded, support)).outcome, 'invalid_destination');
+    const rescueClaim = await rescue(stranded);
+    assert.equal(rescueClaim.outcome, 'claimed');
+    assert.equal(rescueClaim.resend_id, uid(32));
+    assert.equal((await rescue(stranded)).outcome, 'in_progress');
+    assert.equal(await finishRescue(uid(123), 'accepted', 'stale-provider'), false);
+    assert.equal(await finishRescue(rescueClaim.lease, 'retrying'), true);
+    assert.equal((await rescue(stranded, 'changed@example.org')).outcome, 'destination_changed');
+    const rescueRetry = await rescue(stranded);
+    assert.equal(await finishRescue(rescueRetry.lease, 'accepted', 'rescue-provider'), true);
+    assert.equal((await rescue(stranded)).outcome, 'already_forwarded');
+    assert.equal(await value('select forwarded_at is not null from public.snh_unassigned_inbox() where id=$1', [stranded]), true);
+    assert.deepEqual(await query("select actor_user_id,new_data from public.audit_log where action='inbox_rescue_finished' order by created_at"),
+      [{ actor_user_id: webmaster, new_data: { outcome: 'retrying' } },
+       { actor_user_id: webmaster, new_data: { outcome: 'accepted' } }]);
+
+    const first = await claim();
+    assert.equal(first.destination, 'verified@example.org');
+    assert.equal(await claim(), null);
+    assert.equal(await value('select public.snh_prepare_email_forward($1,$2,$3)', [first.id, first.attempt, first.destination]), 'ready');
+    await finish(first, 'retrying');
+    await ageLease(first);
+    const retry = await claim();
+    assert.equal(retry.id, first.id);
+    assert.equal(retry.attempt, 2);
+    await finish(first, 'accepted', 'stale-id');
+    await finish(retry, 'accepted', 'provider-1');
+    assert.equal(await value("select public.snh_record_forward_bounce('provider-1',$1)", [webmaster]), true);
+    assert.equal(await value("select public.snh_record_forward_bounce('provider-1',$1)", [webmaster]), true);
+    const alerts = await query("select recipient_email,subject,body from public.notification_outbox where kind='email_forward_failure'");
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].recipient_email, 'operator@example.org');
+    assert.match(alerts[0].body, new RegExp(first.id));
+    assert.doesNotMatch(JSON.stringify(alerts), /fixture subject/);
+
+    await receive(34, [alias]);
+    const next = await claim();
+    await query('update auth.users set email_confirmed_at=null where id=$1', [actor]);
+    assert.equal(await value('select public.snh_prepare_email_forward($1,$2,$3)', [next.id, next.attempt, next.destination]), 'ineligible');
+    await ageLease(next);
+    const ineligible = await claim();
+    assert.equal(ineligible.outcome, 'ineligible');
+    await finish(ineligible, 'ineligible');
+    assert.equal(await value("select count(*)::integer from public.notification_outbox where kind='email_forward_failure'"), 2);
+    assert.deepEqual((await directory(false, false)).aliases, []);
+    assert.equal(await save(alias, { member, enabled: false, revision: await revision(alias) }), true);
+
+    await query("select set_config('request.jwt.claim.sub',$1,false)", [actor]);
+    const usage = await value('select public.snh_operations_forward_usage()');
+    assert.equal(usage.forwards_24h, 1);
+    assert.deepEqual(usage.aliases.find(item => item.address === alias),
+      { address: alias, enabled: false, accepted: 1, bounces: 1, failures: 1 });
+    const log = await value("select public.snh_operations_system_log('email_unassigned')");
+    assert.equal(log.length, 2);
+    assert.ok(log.every(run => run.outcome === 'unassigned' && run.subject === 'fixture subject'));
+    assert.equal((await value('select public.snh_operations_email_event($1)', [first.id])).alias, alias);
+    assert.doesNotMatch(JSON.stringify(await query('select * from public.audit_log')), /fixture subject|board@example/);
   } finally {
     await db.close();
   }

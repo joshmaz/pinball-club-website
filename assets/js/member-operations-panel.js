@@ -1,6 +1,8 @@
 (function () {
+  var forwardUsage, selectedEmailEvent;
   var systemLog = null, systemLogSource = '', systemLogExpanded = false;
   var systemSourceNames = {
+    email_forward: 'Email forwards', email_unassigned: 'Unassigned email',
     cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
     membership_snapshot: 'Membership snapshots', notification_dispatch: 'Notification dispatch',
     opdb_reference_sync: 'OPDB reference archive', pinballmap_ingest: 'Pinball Map ingest',
@@ -8,6 +10,7 @@
   };
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
+  var featureFlags;
   var root, content, status, tabs, messages = [], cursor = null, filter = '';
   var messagingView = 'outbound', inboundRows = [], inboundCursor = null, inboundCount = 0, inboundAttention = true, canSendInboundSample = false;
   var inboxes = ['info', 'support', 'webmaster'].map(function (name) { return name + '@snhpinballclub.com'; });
@@ -30,15 +33,21 @@
     params.set('panel', 'operations'); params.set('section', current);
     if (current === 'messaging' && messagingView === 'outbound' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
     if (current === 'messaging' && messagingView !== 'outbound') params.set('mail', messagingView); else params.delete('mail');
+    if (current !== 'audit') params.delete('flagKey');
     params.delete('game'); params.delete('event');
     window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
   }
-  async function selectSection(section, messageStatus) {
+  async function selectSection(section, messageStatus, flagKey) {
     if (busy) return;
     current = section;
     if (messageStatus !== undefined) { filter = messageStatus; messagingView = 'outbound'; }
     route();
-    if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); }
+    if (current === 'audit') {
+      render();
+      if (window.SNHMemberAuditPanel.setFlag) window.SNHMemberAuditPanel.setFlag(flagKey || '');
+      await window.SNHMemberAuditPanel.load(false);
+    }
+    else if (current === 'feature-flags') render();
     else if (current === 'messaging') {
       if (!snapshot) await load();
       else if (messagingView === 'inbound') await loadInbound(false);
@@ -59,7 +68,12 @@
   }
   async function rpc(name, args) {
     var result = await window.snhSupabase.rpc(name, args || {});
-    if (result.error) throw new Error(result.error.message || 'Request failed');
+    if (result.error) {
+      var error = new Error(result.error.message || 'Request failed');
+      error.code = result.error.code;
+      error.status = result.status;
+      throw error;
+    }
     return result.data;
   }
   async function edge(action, extra) {
@@ -399,6 +413,33 @@
     } catch { return null; }
   }
 
+  function emailOutcome(run) {
+    return run.outcome.replace(/_/g, ' ') + (run.bounced_at ? ' · bounced' : '');
+  }
+
+  function renderForwardUsage(parent) {
+    el('h4', 'Forwarding usage', parent);
+    if (!forwardUsage) {
+      el('p', 'Forwarding usage unavailable.', parent);
+      return;
+    }
+    el('p', (forwardUsage.notifications_24h + forwardUsage.forwards_24h) +
+      ' outbound messages accepted in the last 24 hours, including ' + forwardUsage.forwards_24h + ' forwards.', parent);
+    el('p', 'Alias activity in the last 30 days. Provider acceptance does not guarantee delivery.', parent);
+    if (!forwardUsage.aliases.length) {
+      el('p', 'No active aliases or recent forward activity.', parent);
+      return;
+    }
+    var rows = table(['Alias', 'Accepted', 'Bounced', 'Failed'], parent);
+    forwardUsage.aliases.forEach(function (alias) {
+      var row = el('tr', null, rows);
+      cell(row, alias.address + (alias.enabled ? '' : ' · Disabled'));
+      cell(row, alias.accepted);
+      cell(row, alias.bounces);
+      cell(row, alias.failures);
+    });
+  }
+
   function renderSystemActivity(parent) {
     var recent = el('details', null, parent);
     recent.open = systemLogExpanded;
@@ -408,7 +449,7 @@
     var label = el('label', 'Source ', recent);
     var source = el('select', null, label);
     el('option', 'All sources', source).value = '';
-    var jobs = [...new Set(snapshot.jobs.map(function (run) { return run.job; }))];
+    var jobs = [...new Set(['email_forward', 'email_unassigned'].concat(snapshot.jobs.map(function (run) { return run.job; })))];
     if (systemLogSource && !jobs.includes(systemLogSource)) jobs.push(systemLogSource);
     jobs.sort(function (a, b) { return systemSourceName(a).localeCompare(systemSourceName(b)); });
     jobs.forEach(function (job) { el('option', systemSourceName(job), source).value = job; });
@@ -433,7 +474,9 @@
           var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
           if (run.change_count === 0) result += ' · No changes';
           else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
-          el('td', result, row);
+          if (run.outcome) result = emailOutcome(run);
+          var details = el('td', result, row);
+          if (run.alias) el('p', run.alias + ' · ' + (run.subject || '(No subject)'), details);
         });
       }
     }
@@ -459,11 +502,16 @@
     document.getElementById('operations-audit').hidden = current !== 'audit';
     content.hidden = current === 'audit';
     if (current === 'audit') return;
+    if (current === 'feature-flags') {
+      if (featureFlags) featureFlags.render(content);
+      return;
+    }
     if (!snapshot) return;
     var sectionTitles = { 'ai-usage': 'AI Usage' };
     el('h3', sectionTitles[current] || current.charAt(0).toUpperCase() + current.slice(1), content);
     if (current === 'overview') {
       var cards = el('div', null, content); cards.className = 'operations-cards';
+      if (featureFlags) featureFlags.renderHealth(cards, function () { void selectSection('feature-flags'); });
       var integrationsCard = el('section', null, cards); el('h4', 'Integrations', integrationsCard);
       Object.keys(names).forEach(function (p) { el('p', names[p] + ': ' + health(providerRows(p)), integrationsCard); });
       button('View integrations', integrationsCard, function () { selectSection('integrations'); });
@@ -577,6 +625,13 @@
       button('View cache', cacheCard, function () { selectSection('cache'); });
       var activityCard = el('section', null, cards);
       activityCard.className = 'operations-system-activity';
+      if (selectedEmailEvent) {
+        var entry = el('section', null, activityCard);
+        el('h4', 'Forward event', entry);
+        el('p', date(selectedEmailEvent.started_at) + ' · ' + selectedEmailEvent.alias, entry);
+        el('p', emailOutcome(selectedEmailEvent), entry);
+        el('p', selectedEmailEvent.subject || '(No subject)', entry);
+      }
       renderSystemActivity(activityCard);
 
       el('p', 'Health reflects the latest recorded requests, not continuous monitoring.', content);
@@ -647,6 +702,7 @@
       renderMessagingTabs();
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
+      renderForwardUsage(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
       select.value = filter; select.addEventListener('change', async function () {
@@ -800,7 +856,7 @@
       controls.className = 'operations-inbound-sample';
       var label = el('label', 'Sample email', controls);
       var sample = el('select', null, label);
-      Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam' })
+      Object.entries({ message: 'Regular message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam', unassigned: 'Unassigned' })
         .forEach(function (entry) { el('option', entry[1], sample).value = entry[0]; });
       button('Send synthetic email', controls, function () {
         mutate(async function () {
@@ -903,8 +959,20 @@
   }
   async function refresh() {
     if (current === 'audit') { render(); await window.SNHMemberAuditPanel.load(false); return; }
+    if (current === 'feature-flags') {
+      render();
+      if (featureFlags) await featureFlags.load(true);
+      return;
+    }
+    if (current === 'overview' && featureFlags) void featureFlags.load(true);
     snapshot = await rpc('snh_operations_snapshot');
+    try { forwardUsage = await rpc('snh_operations_forward_usage'); } catch { forwardUsage = null; }
     if (current === 'overview') {
+      var eventId = new URLSearchParams(window.location?.search).get('forward');
+      selectedEmailEvent = null;
+      if (eventId && /^[0-9a-f-]{36}$/i.test(eventId)) {
+        try { selectedEmailEvent = await rpc('snh_operations_email_event', { p_id: eventId }); } catch { /* expired or unavailable */ }
+      }
       var source = systemLogSource;
       var runs = await loadSystemLog(source);
       if (source === systemLogSource) systemLog = runs;
@@ -921,7 +989,11 @@
   }
   async function load() {
     if (!allowed || busy) return; route(); busy=true; setBusy(); status.textContent='Loading Operations...';
-    try { await refresh(); status.textContent='Updated ' + new Date().toLocaleTimeString() + (configuration ? '' : '. Configuration service unavailable.'); }
+    try {
+      await refresh();
+      status.textContent = current === 'feature-flags' ? '' :
+        'Updated ' + new Date().toLocaleTimeString() + (configuration ? '' : '. Configuration service unavailable.');
+    }
     catch (error) { snapshot=null; content.replaceChildren(); status.textContent='Operations could not load: ' + (error.message || 'Check your administrator access and deployment.'); }
     finally { busy=false; setBusy(); }
   }
@@ -937,8 +1009,11 @@
     }
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');
     tabs=document.getElementById('operations-sections');
-    ['overview','integrations','ai-usage','cache','messaging','jobs','audit'].forEach(function (section) {
-      var label = section === 'audit' ? 'Audit log' : section === 'ai-usage' ? 'AI Usage' : section.charAt(0).toUpperCase()+section.slice(1);
+    if (window.SNHMemberFeatureFlagsPanel) {
+      featureFlags = window.SNHMemberFeatureFlagsPanel.create(rpc, function (key) { void selectSection('audit', undefined, key); });
+    }
+    ['overview','integrations','ai-usage','cache','messaging','jobs','feature-flags','audit'].forEach(function (section) {
+      var label = section === 'audit' ? 'Audit log' : section === 'ai-usage' ? 'AI Usage' : section === 'feature-flags' ? 'Feature Flags' : section.charAt(0).toUpperCase()+section.slice(1);
       var b=button(label,tabs,async function () {
         await selectSection(section);
       }); b.dataset.section=section; b.setAttribute('aria-controls','operations-content');
