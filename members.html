@@ -328,6 +328,11 @@
 
         <div id="member-panel-executive" class="member-panel" role="region" aria-labelledby="member-nav-executive" tabindex="-1" aria-hidden="true">
           <h2>Executive</h2>
+          <nav id="executive-sections" aria-label="Executive" hidden>
+            <a class="members-sidebar-link" id="executive-overview-tab" href="?panel=executive">Overview</a>
+            <a class="members-sidebar-link" id="executive-calendar-tab" href="?panel=executive&amp;section=calendar">Calendar</a>
+          </nav>
+          <div id="executive-overview">
           <section id="club-documents-tools" class="executive-section" aria-labelledby="club-documents-tools-heading" hidden>
             <h3 id="club-documents-tools-heading">Board &amp; Staff tools</h3>
             <div class="executive-tools">
@@ -385,6 +390,22 @@
             <h3 id="executive-roster-heading">Board &amp; Staff</h3>
             <p id="board-staff-status" class="members-page-status" role="status"></p>
             <div id="board-staff-roster"></div>
+          </section>
+          </div>
+          <section id="executive-calendar" class="executive-section" aria-labelledby="executive-calendar-heading" hidden>
+            <h3 id="executive-calendar-heading">Calendar</h3>
+            <p>Keep the club schedule in play. Anyone with the link can view this calendar. Subscribe to see club events alongside your own. Need edit access? Ask the Board Secretary.</p>
+            <div class="executive-calendar-links">
+              <label class="executive-calendar-view" for="executive-calendar-view">View
+                <select id="executive-calendar-view">
+                  <option value="AGENDA">Agenda</option>
+                  <option value="MONTH">Month</option>
+                </select>
+              </label>
+              <a id="executive-calendar-open" target="_blank" rel="noopener">Open in Google Calendar</a>
+              <a id="executive-calendar-subscribe" target="_blank" rel="noopener">Subscribe</a>
+            </div>
+            <iframe id="executive-calendar-frame" title="Club calendar" referrerpolicy="strict-origin-when-cross-origin"></iframe>
           </section>
         </div>
 
@@ -1041,6 +1062,36 @@
       profileSubmitButton.textContent = hasChanges ? "Save profile (unsaved changes)" : "Save profile";
     }
 
+    var executiveCalendarId = null;
+
+    function showExecutiveSection(section) {
+      var showCalendar = executiveCalendarId && section === "calendar";
+      var overviewTab = document.getElementById("executive-overview-tab");
+      var calendarTab = document.getElementById("executive-calendar-tab");
+      document.getElementById("executive-overview").hidden = !!showCalendar;
+      document.getElementById("executive-calendar").hidden = !showCalendar;
+      (showCalendar ? overviewTab : calendarTab).removeAttribute("aria-current");
+      (showCalendar ? calendarTab : overviewTab).setAttribute("aria-current", "page");
+
+      if (!showCalendar) return;
+      var frame = document.getElementById("executive-calendar-frame");
+      if (frame.hasAttribute("src")) return;
+      var view = document.getElementById("executive-calendar-view");
+      var google = "https://calendar.google.com/calendar/";
+      view.addEventListener("change", renderCalendarView);
+      renderCalendarView();
+      document.getElementById("executive-calendar-subscribe").href =
+        google + "r?cid=" + encodeURIComponent(btoa(executiveCalendarId));
+
+      function renderCalendarView() {
+        var mode = view.value;
+        var params = new URLSearchParams({ src: executiveCalendarId, mode: mode, ctz: "America/New_York", showTabs: "0", showPrint: "0" });
+        frame.title = mode === "MONTH" ? "Club calendar month view" : "Club calendar agenda";
+        frame.src = google + "embed?" + params;
+        document.getElementById("executive-calendar-open").href = frame.src;
+      }
+    }
+
     function showMemberPanel(panelId, options) {
       options = options || {};
       var id = String(panelId || "profile");
@@ -1072,7 +1123,9 @@
 
       if (!options.skipHistory) {
         try {
-          window.SNHMemberRoutes.replacePanel(id);
+          window.SNHMemberRoutes.replacePanel(id, {
+            section: id === "executive" && executiveCalendarId && options.executiveSection
+          });
         } catch (e) {
           // ignore
         }
@@ -1083,7 +1136,10 @@
       if (id === "member-admin" && typeof onMemberAdminPanelShown === "function") {
         onMemberAdminPanelShown();
       }
-      if (id === "executive" && window.SNHMemberClubDocuments) void window.SNHMemberClubDocuments.load();
+      if (id === "executive") {
+        showExecutiveSection(options.executiveSection);
+        if (window.SNHMemberClubDocuments) void window.SNHMemberClubDocuments.load();
+      }
       if (id === "publishing" && window.SNHMemberPublishingPanel) void window.SNHMemberPublishingPanel.load(userRoles);
       if (id === "inbox" && window.SNHClubInbox) void window.SNHClubInbox.load();
       if (id === "operations" && window.SNHMemberOperationsPanel) void window.SNHMemberOperationsPanel.load();
@@ -2749,11 +2805,24 @@
       });
     }
 
+    if (!recoveryMode) {
+      try {
+        var calendarAccess = await window.snhSupabase.rpc("snh_executive_calendar");
+        if (!calendarAccess.error && calendarAccess.data) {
+          executiveCalendarId = calendarAccess.data;
+          document.getElementById("executive-sections").hidden = false;
+        }
+      } catch (error) {
+        console.warn("Executive calendar unavailable.", error);
+      }
+    }
+
     wirePanelNav();
     var initialRoute = recoveryMode ? { panel: "profile", gameId: "", eventId: "" } : window.SNHMemberRoutes.read();
     var startPanel = initialRoute.panel;
     if (!isPanelNavAvailable(startPanel)) startPanel = "profile";
     showMemberPanel(startPanel, {
+      executiveSection: initialRoute.executiveSection,
       skipPanelLoad: startPanel === "events" && !!initialRoute.eventId
     });
     if (startPanel === "games" && initialRoute.gameId && window.snhNavigateToMemberGameEditor) {
