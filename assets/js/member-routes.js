@@ -30,6 +30,7 @@
       gameId: panel === "games" ? validUuid(params.get("game")) : "",
       eventId: panel === "events" ? validUuid(params.get("event")) : ""
     };
+    if (panel === "executive" && params.get("section") === "calendar") route.executiveSection = "calendar";
     if (panel === "events" && params.get("event") === "new") route.newEvent = true;
     if (panel === "club-issues") route.issueGameId = validUuid(params.get("issueGame"));
     if (panel === "photos") route.albumId = validUuid(params.get("album"));
@@ -49,6 +50,7 @@
     if (panel === "audit-log") panel = "operations";
     if (panel === "operations") params.set("section", legacyAudit ? "audit" : operationsSection(options.section || params.get("section")));
     else { params.delete("section"); params.delete("messageStatus"); params.delete("mail"); }
+    if (panel === "executive" && options.section === "calendar") params.set("section", "calendar");
     if (panel !== "operations" || params.get("section") !== "audit") params.delete("flagKey");
     if (panel === "membership") params.delete("panel");
     else params.set("panel", panel);
