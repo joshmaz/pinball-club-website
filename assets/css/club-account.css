@@ -885,3 +885,18 @@
 }
 .feature-flag-dialog label { margin-top: .75rem; }
 .feature-flag-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+
+.club-account #executive-sections,
+.club-account .executive-calendar-links { display: flex; flex-wrap: wrap; gap: .75rem 1rem; margin-block: 1rem; }
+.club-account #executive-sections[hidden] { display: none; }
+.club-account #executive-sections a { display: inline-block; width: auto; text-decoration: none; }
+.club-account #executive-sections a[aria-current="page"] { outline: 2px solid currentColor; outline-offset: 2px; }
+.club-account #executive-calendar-agenda {
+  display: block;
+  width: 100%;
+  height: clamp(32rem, 72dvh, 48rem);
+  border: 1px solid var(--club-line);
+  border-radius: .5rem;
+  background: white;
+  color-scheme: light;
+}
