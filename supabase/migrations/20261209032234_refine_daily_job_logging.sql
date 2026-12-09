@@ -55,6 +55,10 @@ begin
  return v_result;
 end; $$;
 
+-- Restore the service-only grant on hosted databases with older default privileges.
+revoke execute on function public.snh_pintips_finish(uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.snh_pintips_finish(uuid,jsonb) to service_role;
+
 create or replace function private.snh_capture_membership_snapshot() returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_run uuid; v_day date := (now() at time zone 'America/New_York')::date;

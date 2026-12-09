@@ -55,7 +55,13 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec(await source('20261007130000_pintips.sql'));
   await db.exec(await source('20261204013940_separate_audit_and_system_logging.sql'));
   await db.exec(await source('20261204025508_filter_operations_system_log_by_source.sql'));
+  await db.exec('grant execute on function public.snh_pintips_finish(uuid,jsonb) to anon,authenticated');
   await db.exec(await source('20261209032234_refine_daily_job_logging.sql'));
+  assert.deepEqual(await q(`select
+    has_function_privilege('anon','public.snh_pintips_finish(uuid,jsonb)','execute') as anon,
+    has_function_privilege('authenticated','public.snh_pintips_finish(uuid,jsonb)','execute') as authenticated,
+    has_function_privilege('service_role','public.snh_pintips_finish(uuid,jsonb)','execute') as service_role`),
+    [{anon:false,authenticated:false,service_role:true}]);
   for(const role of ['anon','authenticated']) {
    await db.exec(`set role ${role}; set request.jwt.claim.sub='${uid(2)}'`);
    for(const sql of ['select snh_operations_pinballmap()','select snh_operations_system_log()', "select snh_operations_system_log('pinballmap_ingest')",'select private.snh_enforce_log_retention()','select snh_pinballmap_begin()',`select snh_pinballmap_finish('${uid(9)}')`,
