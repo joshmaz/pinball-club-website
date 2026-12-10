@@ -36,6 +36,9 @@ function setup(t,name,options={}) {
   }
   if(url.pathname==='/rest/v1/rpc/snh_set_inbox_alert_recipient') return Response.json(true);
   if(url.pathname==='/rest/v1/rpc/snh_notification_live_status') return Response.json({rolling_limit:100,per_run_limit:10,sent_last_24h:0,in_flight:0,used:0,remaining:100,eligible_pending:1,waiting_pending:0,expired_pending:0});
+  if(url.pathname==='/rest/v1/rpc/snh_expire_notification_jobs') return Response.json(0);
+  if(url.pathname==='/rest/v1/rpc/snh_claim_notification') return Response.json((options.claims || []).splice(0, 1));
+  if(url.pathname==='/rest/v1/rpc/snh_inbox_alert_still_needed' || url.pathname==='/rest/v1/rpc/snh_finish_notification') return Response.json(true);
   if(url.pathname==='/rest/v1/rpc/snh_observe_notification_backlog') return Response.json(null);
   if(url.pathname==='/rest/v1/integration_status') return new Response(null,{status:201});
   if(url.pathname==='/rest/v1/rpc/snh_operations_dispatch_request') {
@@ -244,7 +247,7 @@ test('club inbox staging preview names the mailbox and links to the staging site
  const f = setup(t, 'notification-dispatch', {
   env: {SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co', NOTIFICATION_DELIVERY_MODE:'queue_test',
    NOTIFICATION_TEST_EMAIL:'test@example.com', RESEND_API_KEY:'private-provider', NOTIFICATION_FROM:'club@example.com'},
-  queue: [{id,kind:'inbound_email',subject:'Inbox alert',body:'Body',status:'pending',
+  queue: [{id,kind:'inbound_email',subject:'Club Info, Support: Question about visiting the club',body:'Body',status:'pending',
    template_variables:{MAILBOX_NAMES:'Info, Support'}}],
  });
  const result = await f.request({action:'send_preview',notification_id:id}, {'x-notification-secret':'private-dispatch'});
@@ -252,8 +255,29 @@ test('club inbox staging preview names the mailbox and links to the staging site
  const email = JSON.parse(f.calls.find(call => call.url.hostname === 'api.resend.com').init.body);
  assert.deepEqual(email.to,['test@example.com']);
  assert.equal(email.template.id,'snhpc-club-inbox-alert-v1');
+ assert.equal(email.subject,'[STAGING PREVIEW] Club Info, Support: Question about visiting the club');
  assert.equal(email.template.variables.MAILBOX_NAMES,'Info, Support');
  assert.equal(email.template.variables.CLUB_INBOX_URL,'https://staging.snhpinballclub.com/members.html?panel=inbox');
+});
+
+for (const mode of ['queue_test', 'live']) test('club inbox ' + mode + ' sends the queued subject with the template', async t => {
+ const staging = mode === 'queue_test';
+ const subject = 'Club Support: New message (no subject)';
+ const f = setup(t, 'notification-dispatch', {
+  env: {SUPABASE_URL: staging ? 'https://eptbdrwmcwogxcjleudv.supabase.co' : 'https://test.supabase.co',
+   NOTIFICATION_DELIVERY_MODE:mode, NOTIFICATION_TEST_EMAIL:'test@example.com',
+   RESEND_API_KEY:'private-provider', NOTIFICATION_FROM:'club@example.com'},
+  claims: [{id:'job',kind:'inbound_email',recipient_email:'manager@example.com',subject,body:'Body',
+   template_variables:{MAILBOX_NAMES:'Support'}}],
+ });
+ const result = await f.request({}, {'x-notification-secret':'private-dispatch'});
+ assert.equal(result.status,200);
+ assert.equal((await result.json()).sent,1);
+ const email = JSON.parse(f.calls.find(call => call.url.hostname === 'api.resend.com').init.body);
+ assert.deepEqual(email.to,[staging ? 'test@example.com' : 'manager@example.com']);
+ assert.equal(email.subject,staging ? '[STAGING TEST] ' + subject : subject);
+ assert.equal(email.template.id,'snhpc-club-inbox-alert-v1');
+ assert.equal(email.text,undefined);
 });
 
 test('Address Directory roles are enforced at the Edge Function', async t => {

@@ -36,6 +36,7 @@ async function installInbox(db) {
   await db.exec('alter table public.notification_outbox add column template_variables jsonb');
   await db.exec(await readMigration('20261204013623_club_inbox_alerts.sql'));
   await db.exec(await readMigration('20261204030839_club_inbox_mailbox_template.sql'));
+  await db.exec(await readMigration('20261210014057_club_inbox_alert_subject.sql'));
 }
 
 test('Club Inbox routes only new human mail to eligible assigned accounts', async () => {
@@ -75,14 +76,14 @@ test('Club Inbox routes only new human mail to eligible assigned accounts', asyn
     assert.equal(await save(info, uid(2)), true);
     await db.exec('reset role');
 
-    const addMail = async (classification, { old = false, reviewed = false } = {}) => {
+    const addMail = async (classification, { old = false, reviewed = false, subject = "  Question about\r\n visiting the club  " } = {}) => {
       const [mail] = await query(`
         insert into public.snh_inbound_email (resend_id,sender,recipients,subject,received_at,reviewed_at)
-        values (gen_random_uuid(),'sender@example.com',$1,'Sensitive subject',
+        values (gen_random_uuid(),'sender@example.com',$1,$4,
           case when $2 then now() - interval '1 day' else clock_timestamp() end,
           case when $3 then now() end)
         returning id
-      `, [[`Support <${support.toUpperCase()}>`, info], old, reviewed]);
+      `, [[`Support <${support.toUpperCase()}>`, info], old, reviewed, subject]);
       await query('update public.snh_inbound_email set classification=$1 where id=$2', [classification, mail.id]);
       return mail.id;
     };
@@ -98,7 +99,19 @@ test('Club Inbox routes only new human mail to eligible assigned accounts', asyn
     assert.equal(jobs[0].kind, 'inbound_email');
     assert.deepEqual(jobs[0].template_variables, { MAILBOX_NAMES: 'Info, Support' });
     assert.match(jobs[0].body, /Mailbox: Info, Support/);
-    assert.doesNotMatch(jobs[0].subject + jobs[0].body, /Sensitive subject|sender@example.com/);
+    assert.equal(jobs[0].subject, 'Club Info, Support: Question about visiting the club');
+    assert.doesNotMatch(jobs[0].body, /Question about visiting|sender@example.com/);
+
+    for (const [incoming, expected] of [
+      [null, 'New message (no subject)'],
+      [' \r\n\t ', 'New message (no subject)'],
+      ['🎱'.repeat(121), '🎱'.repeat(120)],
+    ]) {
+      const id = await addMail('message', { subject: incoming });
+      const [job] = await query('select subject from public.notification_outbox where event_key = $1',
+        ['inbound_email:' + id + ':' + uid(2)]);
+      assert.equal(job.subject, 'Club Info, Support: ' + expected);
+    }
 
     const needed = async () => (await query(
       'select public.snh_inbox_alert_still_needed($1) needed', [jobs[0].id]

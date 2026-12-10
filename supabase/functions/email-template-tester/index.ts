@@ -368,6 +368,9 @@ Deno.serve(async (req: Request) => {
       if (audit.error) return json({ error: "Could not record the email test request." }, 503);
       const isStaging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
       const template = buildTemplate(definition, values, isStaging);
+      const subject = alias === "snhpc-club-inbox-alert-v1"
+        ? template.variables.SUBJECT_PREFIX + "Club " + values.MAILBOX_NAMES + ": Question about visiting the club"
+        : undefined;
       try {
         const response = await fetch("https://api.resend.com/emails", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
@@ -376,7 +379,7 @@ Deno.serve(async (req: Request) => {
             "Content-Type": "application/json",
             "Idempotency-Key": "template-test-" + crypto.randomUUID(),
           },
-          body: JSON.stringify({ from, to: [testEmail], reply_to: "support@snhpinballclub.com", template }),
+          body: JSON.stringify({ from, to: [testEmail], reply_to: "support@snhpinballclub.com", subject, template }),
         });
         if (!response.ok) return json({ error: "Resend could not accept this template test. Check the template and sender configuration." }, 502);
         return json({ ok: true, message: "Template test sent to the configured test inbox. No notification was queued." });
