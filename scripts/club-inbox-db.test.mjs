@@ -36,7 +36,7 @@ async function installInbox(db) {
   await db.exec('alter table public.notification_outbox add column template_variables jsonb');
   await db.exec(await readMigration('20261204013623_club_inbox_alerts.sql'));
   await db.exec(await readMigration('20261204030839_club_inbox_mailbox_template.sql'));
-  await db.exec(await readMigration('20261210013036_club_inbox_alert_subject.sql'));
+  await db.exec(await readMigration('20261210014057_club_inbox_alert_subject.sql'));
 }
 
 test('Club Inbox routes only new human mail to eligible assigned accounts', async () => {
