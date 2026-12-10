@@ -32,7 +32,7 @@ test("generic labels and values remain readable", () => {
   assert.equal(valueText("2026-09-20", "start_date"), "Sep 20, 2026");
 });
 
-test("expanded details show resolved names and end with only the audit ID", async () => {
+test("audit rows preview meaningful changes and expand to show the record and reason", async () => {
   function element() {
     return {
       children: [], textContent: "", hidden: false, value: "", checked: false,
@@ -50,7 +50,11 @@ test("expanded details show resolved names and end with only the audit ID", asyn
   const browser = { window: { SNHMemberPortal: { async listAuditHistoryForAdmin() {
     return [
       { id: "audit-1", created_at: "2026-09-21T12:00:00Z", module: "events", entity_type: "event", entity_id: eventId, record_label: "Open House", action: "update" },
-      { id: "audit-2", created_at: "2026-09-21T11:00:00Z", module: "games", entity_type: "game_image", entity_id: gameId, record_label: "Medieval Madness", action: "update" }
+      { id: "audit-2", created_at: "2026-09-21T11:00:00Z", module: "games", entity_type: "game_image", entity_id: gameId, record_label: "Medieval Madness", action: "update" },
+      { id: "audit-3", module: "operations", entity_type: "website_roadmap_feature", entity_id: eventId,
+        action: "approved", old_data: { status: "draft" }, new_data: { status: "approved", survivor_id: null } },
+      { id: "audit-4", module: "operations", entity_type: "feature_flag", entity_id: "website_roadmap_enabled",
+        action: "update", old_data: { enabled: false }, new_data: { enabled: true }, metadata: { reason: "Taking another look" } }
     ];
   } } }, document: { getElementById: id => nodes.get(id), createElement: element }, navigator: {} };
   vm.runInNewContext(fs.readFileSync(new URL("../assets/js/member-audit-panel.js", import.meta.url), "utf8"), browser);
@@ -61,6 +65,12 @@ test("expanded details show resolved names and end with only the audit ID", asyn
   assert.equal(rows[1].children[0].children.at(-1).textContent, "Audit entry ID: audit-1");
   assert.equal(rows[3].children[0].children[0].textContent, "Game image: Medieval Madness");
   assert.equal(rows[3].children[0].children.at(-1).textContent, "Audit entry ID: audit-2");
+  assert.equal(rows[0].children[4].textContent, "Open House");
+  assert.equal(rows[4].children[3].children[0].textContent, "Status · draft → approved");
+  assert.equal(rows[5].children[0].children[1].children.length, 1);
+  assert.equal(rows[6].children[3].children[0].textContent, "Enabled · No → Yes");
+  assert.equal(rows[6].children[4].textContent, "website_roadmap_enabled");
+  assert.equal(rows[7].children[0].children[2].textContent, "Reason: Taking another look");
 });
 
 test("Games history shows the owner change and drops legacy boolean and timestamp noise", () => {
