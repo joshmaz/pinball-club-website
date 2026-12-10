@@ -36,10 +36,11 @@ test("defaults to Membership and keeps explicit Profile links", () => {
   assert.equal(loadRoutes({ search: "?panel=door" }).routes.read().panel, "membership");
 });
 
-test("preserves the Executive Calendar section only when requested", () => {
+test("uses one Executive route for both sections", () => {
   const { routes } = loadRoutes({ search: "?panel=executive&section=calendar" });
-  assert.equal(routes.read().executiveSection, "calendar");
-  assert.equal(routes.build("executive", { section: "calendar" }), "/members.html?panel=executive&section=calendar");
+  assert.equal(routes.read().panel, "executive");
+  assert.equal(routes.read().executiveSection, undefined);
+  assert.equal(routes.build("executive", { section: "calendar" }), "/members.html?panel=executive");
   assert.equal(routes.build("executive"), "/members.html?panel=executive");
   assert.equal(routes.build("profile"), "/members.html?panel=profile");
 });

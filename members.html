@@ -329,8 +329,8 @@
         <div id="member-panel-executive" class="member-panel" role="region" aria-labelledby="member-nav-executive" tabindex="-1" aria-hidden="true">
           <h2>Executive</h2>
           <nav id="executive-sections" aria-label="Executive" hidden>
-            <a class="members-sidebar-link" id="executive-overview-tab" href="?panel=executive">Overview</a>
-            <a class="members-sidebar-link" id="executive-calendar-tab" href="?panel=executive&amp;section=calendar">Calendar</a>
+            <button type="button" class="members-sidebar-link" id="executive-overview-tab" aria-controls="executive-overview" aria-pressed="true">Overview</button>
+            <button type="button" class="members-sidebar-link" id="executive-calendar-tab" aria-controls="executive-calendar" aria-pressed="false">Calendar</button>
           </nav>
           <div id="executive-overview">
           <section id="club-documents-tools" class="executive-section" aria-labelledby="club-documents-tools-heading" hidden>
@@ -1065,13 +1065,13 @@
     var executiveCalendarId = null;
 
     function showExecutiveSection(section) {
-      var showCalendar = executiveCalendarId && section === "calendar";
+      var showCalendar = Boolean(executiveCalendarId) && section === "calendar";
       var overviewTab = document.getElementById("executive-overview-tab");
       var calendarTab = document.getElementById("executive-calendar-tab");
-      document.getElementById("executive-overview").hidden = !!showCalendar;
+      document.getElementById("executive-overview").hidden = showCalendar;
       document.getElementById("executive-calendar").hidden = !showCalendar;
-      (showCalendar ? overviewTab : calendarTab).removeAttribute("aria-current");
-      (showCalendar ? calendarTab : overviewTab).setAttribute("aria-current", "page");
+      overviewTab.setAttribute("aria-pressed", String(!showCalendar));
+      calendarTab.setAttribute("aria-pressed", String(showCalendar));
 
       if (!showCalendar) return;
       var frame = document.getElementById("executive-calendar-frame");
@@ -1091,6 +1091,13 @@
         document.getElementById("executive-calendar-open").href = frame.src;
       }
     }
+
+    document.getElementById("executive-overview-tab").addEventListener("click", function () {
+      showExecutiveSection("overview");
+    });
+    document.getElementById("executive-calendar-tab").addEventListener("click", function () {
+      showExecutiveSection("calendar");
+    });
 
     function showMemberPanel(panelId, options) {
       options = options || {};
@@ -1123,9 +1130,7 @@
 
       if (!options.skipHistory) {
         try {
-          window.SNHMemberRoutes.replacePanel(id, {
-            section: id === "executive" && executiveCalendarId && options.executiveSection
-          });
+          window.SNHMemberRoutes.replacePanel(id);
         } catch (e) {
           // ignore
         }
@@ -1137,7 +1142,7 @@
         onMemberAdminPanelShown();
       }
       if (id === "executive") {
-        showExecutiveSection(options.executiveSection);
+        showExecutiveSection("overview");
         if (window.SNHMemberClubDocuments) void window.SNHMemberClubDocuments.load();
       }
       if (id === "publishing" && window.SNHMemberPublishingPanel) void window.SNHMemberPublishingPanel.load(userRoles);
@@ -2822,7 +2827,6 @@
     var startPanel = initialRoute.panel;
     if (!isPanelNavAvailable(startPanel)) startPanel = "profile";
     showMemberPanel(startPanel, {
-      executiveSection: initialRoute.executiveSection,
       skipPanelLoad: startPanel === "events" && !!initialRoute.eventId
     });
     if (startPanel === "games" && initialRoute.gameId && window.snhNavigateToMemberGameEditor) {
