@@ -339,7 +339,8 @@ async function sendPreview(db: SupabaseClient, notificationId: unknown): Promise
     .eq("id", notificationId).eq("status", "pending").maybeSingle();
   if (queued.error) return response({ error: "Could not load pending notification" }, 503);
   if (!queued.data) return response({ error: "Pending notification was not found" }, 404);
-  const subject = "[STAGING PREVIEW] " + String(queued.data.subject || "Notification");
+  const queuedSubject = String(queued.data.subject || "Notification");
+  const subject = "[STAGING PREVIEW] " + queuedSubject;
   const text = [
     "STAGING PREVIEW — this copy was sent only to the configured test inbox.",
     "The queued message remains pending; its intended recipient was not contacted.",
@@ -348,7 +349,8 @@ async function sendPreview(db: SupabaseClient, notificationId: unknown): Promise
   ].join("\n");
   const template = notificationTemplate(String(queued.data.kind || ""), queued.data.template_variables, true);
   const result = await send(apiKey, from, testEmail, subject, text,
-    "staging-preview-" + notificationId + "-" + crypto.randomUUID(), template || undefined);
+    "staging-preview-" + notificationId + "-" + crypto.randomUUID(), template || undefined,
+    queued.data.kind === "inbound_email" && queuedSubject.startsWith("Club "));
   return response({ sent: result.ok, preview: true, error: result.ok ? undefined : result.error }, result.ok ? 200 : 502);
 }
 
@@ -501,14 +503,16 @@ type QueueDeliveryRoute = { mode: "queue_test"; inbox: string } | { mode: "live"
 
 function sendQueued(apiKey: string, from: string, job: Job, template: ResendTemplatePayload | undefined,
   route: QueueDeliveryRoute) {
+  const useQueuedSubject = job.kind === "inbound_email" && job.subject.startsWith("Club ");
   if (route.mode === "queue_test") {
-    return send(apiKey, from, route.inbox, job.subject, job.body, `staging-queue-test/${job.id}`, template);
+    const subject = useQueuedSubject ? "[STAGING TEST] " + job.subject : job.subject;
+    return send(apiKey, from, route.inbox, subject, job.body, `staging-queue-test/${job.id}`, template, useQueuedSubject);
   }
-  return send(apiKey, from, job.recipient_email, job.subject, job.body, job.id, template);
+  return send(apiKey, from, job.recipient_email, job.subject, job.body, job.id, template, useQueuedSubject);
 }
 
 async function send(apiKey: string, from: string, to: string, subject: string,
-  text: string, idempotencyKey: string, template?: ResendTemplatePayload): Promise<{ ok: boolean; id?: string; error?: string }> {
+  text: string, idempotencyKey: string, template?: ResendTemplatePayload, useQueuedSubject = false): Promise<{ ok: boolean; id?: string; error?: string }> {
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -521,7 +525,7 @@ async function send(apiKey: string, from: string, to: string, subject: string,
         from,
         to: [to],
         reply_to: "support@snhpinballclub.com",
-        ...(template ? { template } : { subject, text }),
+        ...(template ? { template, ...(useQueuedSubject ? { subject } : {}) } : { subject, text }),
       }),
     });
     if (!res.ok) return { ok: false, error: `Resend HTTP ${res.status}` };
