@@ -38,8 +38,10 @@
   }
 
   function label(key) {
-    var special = { id: "ID", url: "URL", external_url: "External URL", matchplay_url: "Match Play URL" };
-    return special[key] || String(key).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
+    var special = { id: "ID", url: "URL", external_url: "External URL", matchplay_url: "Match Play URL",
+      website_roadmap_feature: "Website roadmap feature" };
+    return Object.prototype.hasOwnProperty.call(special, key) ? special[key] :
+      String(key).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
       .replace(/\b(id|url|uuid)\b/gi, function (word) { return word.toUpperCase(); })
       .replace(/^./, function (letter) { return letter.toUpperCase(); });
   }
@@ -85,18 +87,41 @@
     var keys = Array.from(new Set(Object.keys(before).concat(Object.keys(after))));
     if (entry.module === "games") keys = keys.filter(function (key) { return key !== "updated_at"; });
     if (mode === "compare") keys = keys.filter(function (key) {
-      if (entry.module === "games") {
-        if (key === "hideOwnerPublic") return String(before[key]) !== String(after[key]);
-        if (before[key] == null && after[key] == null) return false;
-      }
-      return !Object.prototype.hasOwnProperty.call(before, key) ||
-        !Object.prototype.hasOwnProperty.call(after, key) || !same(before[key], after[key]);
+      if (entry.module === "games" && key === "hideOwnerPublic") return String(before[key]) !== String(after[key]);
+      var previous = Object.prototype.hasOwnProperty.call(before, key) ? before[key] : null;
+      var current = Object.prototype.hasOwnProperty.call(after, key) ? after[key] : null;
+      return !same(previous, current);
     });
     return { mode: mode, fields: keys.map(function (key) {
       return entry.module === "games"
         ? { key: key, before: gameFieldValue(entry, key, "before", before[key]), after: gameFieldValue(entry, key, "after", after[key]) }
         : { key: key, before: before[key], after: after[key] };
     }) };
+  }
+
+  function recordName(entry) {
+    var after = object(entry.new_data), before = object(entry.old_data), context = object(entry.metadata);
+    if (entry.entity_type === "feature_flag" && entry.entity_id) return entry.entity_id;
+    var name = [context.record_label, after.title, before.title, entry.record_label, after.name, before.name]
+      .find(function (value) { return typeof value === "string" && value.trim(); });
+    return name || "";
+  }
+
+  function changeSummary(entry, change) {
+    if (change.mode !== "compare") return "";
+    if (!change.fields.length) {
+      var listed = object(entry.metadata).changed_fields;
+      return Array.isArray(listed) ? listed.map(label).join(", ") : "";
+    }
+    var preview = change.fields.slice(0, 2).map(function (field) {
+      var name = entry.module === "games" ? gameFieldLabel(field.key) : label(field.key);
+      if ((field.before && typeof field.before === "object") || (field.after && typeof field.after === "object")) return name;
+      var before = valueText(field.before, field.key), after = valueText(field.after, field.key);
+      return before.length <= 40 && after.length <= 40 && before !== after
+        ? name + " · " + before + " → " + after : name;
+    });
+    if (change.fields.length > preview.length) preview.push("+" + (change.fields.length - preview.length) + " more");
+    return preview.join("; ");
   }
 
   function addCell(row, value) {
@@ -130,14 +155,13 @@
     parent.appendChild(span);
   }
 
-  function renderDetails(cell, entry) {
-    if (entry.record_label) {
-      var recordName = document.createElement("p");
-      recordName.className = "member-audit-record-name";
-      recordName.textContent = label(entry.entity_type || "record") + ": " + entry.record_label;
-      cell.appendChild(recordName);
+  function renderDetails(cell, entry, change, recordType, name) {
+    if (name || entry.entity_id) {
+      var record = document.createElement("p");
+      record.className = "member-audit-record-name";
+      record.textContent = recordType + ": " + (name || entry.entity_id);
+      cell.appendChild(record);
     }
-    var change = changes(entry);
     var fields = change.fields;
     if (fields.length) {
       var grid = document.createElement("div");
@@ -175,10 +199,12 @@
           : "No field values were recorded for this change.";
       cell.appendChild(note);
     }
-    if (entry.entity_type === "feature_flag" && object(entry.metadata).reason) {
-      var reason = document.createElement("p");
-      reason.textContent = "Reason: " + entry.metadata.reason;
-      cell.appendChild(reason);
+    var reason = object(entry.metadata).reason;
+    if (typeof reason === "string" && reason.trim()) {
+      var reasonLine = document.createElement("p");
+      reasonLine.className = "member-audit-reason";
+      reasonLine.textContent = "Reason: " + reason;
+      cell.appendChild(reasonLine);
     }
     var raw = document.createElement("details");
     raw.className = "member-audit-raw";
@@ -187,7 +213,7 @@
     var pre = document.createElement("pre");
     pre.className = "member-audit-details";
     try {
-      pre.textContent = JSON.stringify({ before: entry.old_data, after: entry.new_data, context: entry.metadata }, null, 2) || "{}";
+      pre.textContent = JSON.stringify({ record_id: entry.entity_id, before: entry.old_data, after: entry.new_data, context: entry.metadata }, null, 2) || "{}";
     } catch (_) { pre.textContent = "Raw data could not be displayed."; }
     raw.append(summary, pre);
     cell.appendChild(raw);
@@ -205,14 +231,27 @@
     addCell(row, Number.isNaN(date.getTime()) ? "Unknown" :
       date.toLocaleString("en-US", { timeZone: "America/New_York" }));
     addCell(row, entry.actor_label || "System");
-    addCell(row, entry.module || "");
-    addCell(row, entry.action || "");
-    var gameTypes = { game: "Game", game_party_link: "Owner link", game_sale_listing: "Sale listing" };
-    var gameType = entry.module === "games" && gameTypes[entry.entity_type];
-    var recordCell = addCell(row, gameType
-      ? [entry.record_label, gameType].filter(Boolean).join(" · ")
-      : entry.entity_type === "feature_flag" ? entry.record_label || "Feature flag" : entry.entity_type || "");
-    if (entry.entity_id) {
+    addCell(row, label(entry.module || ""));
+    var change = changes(entry);
+    var actionCell = addCell(row, label(entry.action || ""));
+    var summary = changeSummary(entry, change);
+    if (summary) {
+      var preview = document.createElement("span");
+      preview.className = "member-audit-row-note";
+      preview.textContent = summary;
+      actionCell.appendChild(preview);
+    }
+    var gameTypes = { game_party_link: "Owner link", game_sale_listing: "Sale listing" };
+    var recordType = (entry.module === "games" && gameTypes[entry.entity_type]) || label(entry.entity_type || "record");
+    var name = recordName(entry);
+    var recordCell = addCell(row, name || recordType);
+    recordCell.className = "member-audit-record-cell";
+    if (name) {
+      var type = document.createElement("span");
+      type.className = "member-audit-row-note";
+      type.textContent = recordType;
+      recordCell.appendChild(type);
+    } else if (entry.entity_id) {
       var id = String(entry.entity_id);
       var identifier = document.createElement("span");
       identifier.textContent = " · " + (id.length > 12 ? id.slice(0, 8) + "…" : id);
@@ -236,7 +275,7 @@
     detailRow.hidden = true;
     var detailCell = document.createElement("td");
     detailCell.colSpan = 6;
-    renderDetails(detailCell, entry);
+    renderDetails(detailCell, entry, change, recordType, name);
     detailRow.appendChild(detailCell);
     tableBody.appendChild(detailRow);
     function toggle() {
