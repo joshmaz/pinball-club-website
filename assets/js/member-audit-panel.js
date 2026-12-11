@@ -157,7 +157,31 @@
     ].filter(Boolean).join(" · ");
   }
 
+  function pinballMapSummary(metadata) {
+    var events = {
+      added: metadata.map_at_club ? "Added to club via Pinball Map" : "Added to catalog via Pinball Map",
+      arrived: "Arrived at club via Pinball Map",
+      departed: "Removed from club via Pinball Map",
+      location_corrected: "Location history corrected",
+      catalog_updated: "Catalog updated via Pinball Map"
+    };
+    var summary = events[metadata.catalog_event];
+    if (!summary) return "";
+    if (metadata.catalog_event === "departed") {
+      return summary + " · " + (metadata.departure_date
+        ? valueText(metadata.departure_date, "left_club_date") : "Departure date unknown");
+    }
+    var images = (metadata.images || []).filter(function (image) { return !image.before && image.after; }).length;
+    if ((metadata.catalog_event === "added" || metadata.catalog_event === "arrived") &&
+        (metadata.stints || []).some(function (stint) { return !stint.before && stint.after; })) {
+      summary += " · Location stint recorded";
+    }
+    return images ? summary + " · " + images + (images === 1 ? " image imported" : " images imported") : summary;
+  }
+
   function changeSummary(entry, change) {
+    var catalogSummary = pinballMapSummary(object(entry.metadata));
+    if (catalogSummary) return catalogSummary;
     if (entry.entity_type === "pintips_import" && entry.action === "import") {
       return pinTipsCounts(object(entry.new_data));
     }
@@ -285,6 +309,33 @@
     cell.appendChild(list);
   }
 
+  function renderPinballMapDetails(cell, entry) {
+    var metadata = entry.metadata;
+    addAuditHeading(cell, pinballMapSummary(metadata));
+    var game = changes(entry.action === "insert" ? Object.assign({}, entry, { action: "create" }) : entry);
+    if (game.fields.length) {
+      addAuditHeading(cell, entry.action === "insert" ? "Game at import" : "Game changes");
+      renderFields(cell, entry, game);
+    }
+    [["Location stints", metadata.stints], ["Images", metadata.images]].forEach(function (group) {
+      if (!group[1].length) return;
+      addAuditHeading(cell, group[0]);
+      group[1].forEach(function (item) {
+        var state = item.before ? (item.after ? "update" : "delete") : "create";
+        var record = { module: entry.module, action: state, old_data: item.before, new_data: item.after };
+        var reference = document.createElement("p");
+        reference.className = "member-audit-reference";
+        reference.textContent = (group[0] === "Images" ? "Image ID " : "Stint ID ") + item.id;
+        cell.appendChild(reference);
+        renderFields(cell, entry, changes(record));
+      });
+    });
+    var reference = document.createElement("p");
+    reference.className = "member-audit-reference";
+    reference.textContent = "Game ID " + entry.entity_id + (metadata.run_id ? " · Import run ID " + metadata.run_id : "");
+    cell.appendChild(reference);
+  }
+
   function renderDetails(cell, entry, change, recordType, name) {
     if (name || (entry.entity_id && entry.entity_type !== "pintips_import")) {
       var record = document.createElement("p");
@@ -306,7 +357,9 @@
       legacyNote.textContent = "This entry stored the form submission. The saved values were not captured.";
       cell.appendChild(legacyNote);
     }
-    if (entry.entity_type === "pintips_import" && entry.action === "import") {
+    if (object(entry.metadata).catalog_event) {
+      renderPinballMapDetails(cell, entry);
+    } else if (entry.entity_type === "pintips_import" && entry.action === "import") {
       renderPinTipsDetails(cell, entry);
     } else if (change.fields.length) {
       if (format === "field_changes_v1") addAuditHeading(cell, "Saved changes");

@@ -67,7 +67,11 @@ test("audit rows preview meaningful changes and expand to show the record and re
         metadata: { game_changes: [{ opdb_group: "Gvenom", added: 1, edited: 1, vote_only: 2, removed: 0,
           games: [{ id: gameId, title: "Venom (Premium)" }] }] } },
       { id: "audit-8", module: "games", entity_type: "pintips_import", entity_id: "older-run", action: "import",
-        new_data: { added: 1, changed: 3, removed: 0 } }
+        new_data: { added: 1, changed: 3, removed: 0 } },
+      { id: "audit-9", module: "games", entity_type: "game", entity_id: gameId, action: "update",
+        old_data: { map_at_club: true }, new_data: { map_at_club: false },
+        metadata: { catalog_event: "departed", record_label: "Venom (Premium)", departure_date: null,
+          run_id: eventId, stints: [], images: [] } }
     ];
   } } }, document: { getElementById: id => nodes.get(id), createElement: element }, navigator: {} };
   vm.runInNewContext(fs.readFileSync(new URL("../assets/js/member-audit-panel.js", import.meta.url), "utf8"), browser);
@@ -105,6 +109,10 @@ test("audit rows preview meaningful changes and expand to show the record and re
   assert.equal(totals.textContent, "1 added · 1 updated · 2 vote-only");
   assert.equal(gameRef.textContent, "Venom (Premium) · Game ID " + gameId);
   assert.match(rows[15].children[0].children[2].textContent, /recorded totals only/);
+  assert.equal(rows[16].children[3].children[0].textContent,
+    "Removed from club via Pinball Map · Departure date unknown");
+  assert.ok(rows[17].children[0].children.some(child =>
+    child.textContent === "Game ID " + gameId + " · Import run ID " + eventId));
 });
 
 test("Games history shows the owner change and drops legacy boolean and timestamp noise", () => {

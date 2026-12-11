@@ -85,6 +85,17 @@ and an addition to its new group, with one update in the run totals. Groups with
 no catalog match are identified by their OPDB group. Older imports retain their
 original totals.
 
+## Pinball Map catalog imports
+
+The catalog stage records one audit entry per affected game. Its description
+reflects saved changes to the game and its location status. Linked stint and
+image changes from the same transaction appear in the entry details with their
+record IDs. The existing catalog game remains traceable by its GUID after the
+feed reports a departure. A stint correction with unchanged location status is
+recorded as a correction. Club tickets and later image imports retain separate
+entries with the same import run ID when available. Operations run totals
+still count the individual records changed.
+
 ## Migration verification
 
 After applying the migrations to the intended environment, use a club-admin
