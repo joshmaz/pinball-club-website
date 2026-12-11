@@ -11,7 +11,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <link rel="manifest" href="assets/pwa/manifest.webmanifest">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png">
-  <meta name="description" content="Sign in or create a free SNHPC website account to manage your profile, check membership status, and access member or volunteer tools.">
+  <meta name="description" content="Sign in to SNHPC, create a free website account, plan a visit, or explore Full Access membership.">
   <title>Sign in - SNHPC members</title>
   <script src="assets/js/theme.js"></script>
   <link rel="stylesheet" href="assets/css/styles.css">
@@ -68,8 +68,12 @@
 <section class="club-page-heading club-page-heading--quiet" aria-labelledby="members-hero-title">
   <div class="signin-heading-copy">
     <h1 id="members-hero-title">Member sign-in</h1>
-    <p class="club-lead">Your club account brings your profile, membership details, and member access together in one place.</p>
-    <p class="club-page-note">New to the site? Create a free account below, confirm your email, and sign in. A website account is separate from paid Full Access membership.</p>
+    <p class="club-lead">New to the club? Come play at a public event, make a free website account, or join for 24/7 access.</p>
+    <div class="signin-paths" aria-label="Ways to get started">
+      <a href="about.html#visit">Plan a visit</a>
+      <button id="signup-toggle" type="button" aria-controls="auth-form">Create a free website account</button>
+      <a href="about.html#full-access">Explore paid Full Access</a>
+    </div>
   </div>
 </section>
 
@@ -77,18 +81,21 @@
 <section class="signin-access" aria-label="Sign in or create a free account">
   <p class="club-signin-status" id="status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>
   <form id="auth-form" class="members-auth-form">
+    <p id="signup-help" hidden>Choose an email and password, then follow the confirmation link we send you before signing in.</p>
     <div class="club-field">
       <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="email" placeholder="Email" />
+    <input id="email" name="email" type="email" autocomplete="username" />
     </div>
     <div class="club-field">
       <label for="password">Password</label>
-    <input id="password" type="password" autocomplete="current-password" placeholder="Password" />
+    <input id="password" name="password" type="password" autocomplete="current-password" />
     </div>
-    <button id="login-btn" type="submit">Login</button>
-    <button id="signup-btn" type="button">Sign Up</button>
-    <button id="forgot-password-btn" type="button">Forgot Password</button>
-    <button id="resend-confirmation-btn" type="button" hidden>Resend Confirmation Email</button>
+    <button id="login-btn" type="submit">Sign in</button>
+    <button id="signup-btn" type="submit" hidden>Create account</button>
+    <div id="signin-help" class="signin-help">
+      <button id="forgot-password-btn" type="button">Forgot password?</button>
+      <button id="resend-confirmation-btn" type="button">Resend confirmation email</button>
+    </div>
   </form>
   <form id="password-reset-form" class="members-auth-form" hidden>
     <div class="club-field">
@@ -117,24 +124,19 @@
   </form>
   <div id="account-deletion-recovery"></div>
 </section>
-<section class="content signin-prose">
-  <h2>Coming to an event?</h2>
-  <p>Non-members can attend for $10 per day. You can pay without signing in to the club website.</p>
-  <p><a class="club-button" href="https://www.paypal.com/ncp/payment/5579CX4JWHAEY" target="_blank" rel="noopener noreferrer">Pay $10 with PayPal</a></p>
-
-  <h2>Welcome to the club</h2>
-  <p>Already have an account? Enter your email and password and choose <strong>Login</strong>. New here? Enter an email and password, choose <strong>Sign Up</strong>, and follow the email confirmation link before signing in.</p>
-
-  <h3>What you can do when you sign in</h3>
-  <p>Keep your profile up to date, connect optional IFPA and Match Play player IDs, check your membership status, and manage your password. Full Access Members can also securely view the club door code. Volunteers with assigned website roles can access the tools they need to help manage games, events, photos, and club operations.</p>
-  <p>Everyone can browse the public <a href="games.html">games library</a>, <a href="events.html">events</a>, and <a href="resources.html">resources</a> without signing in.</p>
-
-  <h3>Free account or Full Access membership?</h3>
-  <p class="members-signin-callout"><strong>Creating a website account is free.</strong> New accounts start with Basic Member access. Full Access membership is a separate paid club membership that includes 24/7 access to the pinball room, with games on free play.</p>
-  <p>Full Access memberships are currently coordinated through the club, not purchased or renewed through this website. For details or to join, <a href="mailto:info@snhpinballclub.com">contact the club</a>.</p>
-
-  <h3>Questions or want to help?</h3>
-  <p>SNHPC is a nonprofit, volunteer-run community. If you need account help or would like to get involved, <a href="mailto:info@snhpinballclub.com">get in touch</a> or talk with a club volunteer at an event.</p>
+<section class="content signin-prose" aria-labelledby="account-guide">
+  <h2 id="account-guide">What your website account does</h2>
+  <ul>
+    <li>Report a pinball machine issue in Notes and follow updates as the club works on it.</li>
+    <li>Set your display name and connect your IFPA and Match Play player profiles if you compete.</li>
+    <li>Check your membership status and manage your sign-in password.</li>
+    <li>When we launch club updates by email, website members will be able to opt in.</li>
+  </ul>
+  <p>Want to help with game descriptions, curate club photos, or pitch in with club operations? <a href="mailto:info@snhpinballclub.com?subject=Website%20volunteering">Ask about becoming a website volunteer</a>. Volunteer tools are available once the club assigns you a role.</p>
+  <p>Club room access comes with paid Full Access membership.</p>
+  <p>You can browse <a href="events.html">events</a>, <a href="games.html">games</a>, and <a href="resources.html">resources</a> without an account.</p>
+  <h2>Already paying for Full Access?</h2>
+  <p>Sign in and open <a href="members.html?panel=membership">Membership</a> for your status and key lockbox information. In <a href="members.html?panel=profile">Profile</a>, you can add the PayPal email used for your dues, even if someone else pays for you. This helps the membership team match the payment to your website account. If Full Access is still missing after you confirm your website email, <a href="mailto:info@snhpinballclub.com?subject=Full%20Access%20help">email the club for help</a>. Include your website account email and the PayPal email used for dues.</p>
 </section>
 </div>
 
@@ -142,7 +144,7 @@
 
 <footer>
   <a href="#page-top" aria-label="Back to top of this page"><img src="assets/images/snhpc_logo_small_cropped.png" alt="SNH Pinball Club Logo" class="footer-logo"></a>
-  <p>©2026 Southern New Hampshire Pinball Club</p>
+  <p>&copy;2026 Southern New Hampshire Pinball Club</p>
 </footer>
 
 <script>
@@ -159,6 +161,7 @@
     if (passwordEl) passwordEl.disabled = !enabled;
     if (loginBtn) loginBtn.disabled = !enabled;
     if (signupBtn) signupBtn.disabled = !enabled;
+    document.getElementById("signup-toggle").disabled = !enabled;
     if (forgotPasswordBtn) forgotPasswordBtn.disabled = !enabled;
     if (resendConfirmationBtn) resendConfirmationBtn.disabled = !enabled;
     if (status && message) setStatusMessage(message, "error");
@@ -220,19 +223,22 @@
 
   function setRecoveryMode(enabled) {
     var authForm = document.getElementById("auth-form");
-    var resendConfirmationBtn = document.getElementById("resend-confirmation-btn");
-  if (resendConfirmationBtn) {
-    resendConfirmationBtn.addEventListener("click", function () {
-      resendConfirmation();
-    });
-  }
-  if (new URLSearchParams(window.location.search).get("resendConfirmation") === "1") {
-    if (resendConfirmationBtn) resendConfirmationBtn.hidden = false;
-    setStatusMessage("Enter the email address you used to sign up, then choose Resend Confirmation Email.");
-  }
-  var passwordResetForm = document.getElementById("password-reset-form");
+    var passwordResetForm = document.getElementById("password-reset-form");
+    if (enabled) setSignupMode(false);
+    document.getElementById("signup-toggle").hidden = enabled;
     if (authForm) authForm.hidden = enabled;
     if (passwordResetForm) passwordResetForm.hidden = !enabled;
+  }
+
+  function setSignupMode(enabled) {
+    document.getElementById("signup-toggle").textContent = enabled ? "Back to sign in" : "Create a free website account";
+    document.getElementById("signup-help").hidden = !enabled;
+    document.getElementById("login-btn").hidden = enabled;
+    document.getElementById("signup-btn").hidden = !enabled;
+    document.getElementById("signin-help").hidden = enabled;
+    var password = document.getElementById("password");
+    password.value = "";
+    password.autocomplete = enabled ? "new-password" : "current-password";
   }
 
   async function runAuthAction(action, onError) {
@@ -274,12 +280,14 @@
     }
 
     var signupBtn = document.getElementById("signup-btn");
+    if (signupBtn.disabled) return;
+    document.getElementById("signup-toggle").disabled = true;
     if (signupBtn) {
       signupBtn.disabled = true;
       signupBtn.setAttribute("aria-busy", "true");
-      signupBtn.textContent = "Creating account…";
+      signupBtn.textContent = "Creating account\u2026";
     }
-    setStatusMessage("Creating your account…", "pending");
+    setStatusMessage("Creating your account\u2026", "pending");
 
     try {
       await runAuthAction(async function () {
@@ -300,19 +308,18 @@
           window.location.href = getRedirectTarget();
           return;
         }
-        var resendConfirmationBtn = document.getElementById("resend-confirmation-btn");
-        if (resendConfirmationBtn) resendConfirmationBtn.hidden = false;
+        setSignupMode(false);
+        document.getElementById("email").focus();
         setStatusMessage(
-          "Check your email to confirm your account, then sign in here. Need another link? Choose Resend Confirmation Email.",
+          "Check your email to confirm your account, then sign in here. Need another link? Choose Resend confirmation email.",
           "confirmation"
         );
       });
     } finally {
-      if (signupBtn) {
-        signupBtn.disabled = false;
-        signupBtn.removeAttribute("aria-busy");
-        signupBtn.textContent = "Sign Up";
-      }
+      document.getElementById("signup-toggle").disabled = false;
+      signupBtn.disabled = false;
+      signupBtn.removeAttribute("aria-busy");
+      signupBtn.textContent = "Create account";
     }
   }
 
@@ -337,7 +344,7 @@
     if (loginBtn) {
       loginBtn.disabled = true;
       loginBtn.setAttribute("aria-busy", "true");
-      loginBtn.textContent = "Signing in…";
+      loginBtn.textContent = "Signing in\u2026";
     }
 
     try {
@@ -362,7 +369,7 @@
       if (loginBtn) {
         loginBtn.disabled = false;
         loginBtn.removeAttribute("aria-busy");
-        loginBtn.textContent = "Login";
+        loginBtn.textContent = "Sign in";
       }
     }
   }
@@ -375,7 +382,7 @@
     }
     var email = document.getElementById("email").value.trim();
     if (!email) {
-      setStatusMessage("Enter the email address you used to sign up, then choose Resend Confirmation Email.", "error");
+      setStatusMessage("Enter the email address you used to sign up, then choose Resend confirmation email.", "error");
       return;
     }
 
@@ -383,7 +390,7 @@
     if (button) {
       button.disabled = true;
       button.setAttribute("aria-busy", "true");
-      button.textContent = "Sending…";
+      button.textContent = "Sending\u2026";
     }
     try {
       var result = await window.snhSupabase.auth.resend({
@@ -402,7 +409,7 @@
       if (button) {
         button.disabled = false;
         button.removeAttribute("aria-busy");
-        button.textContent = "Resend Confirmation Email";
+        button.textContent = "Resend confirmation email";
       }
     }
   }
@@ -415,7 +422,7 @@
     }
     var email = document.getElementById("email").value.trim();
     if (!email) {
-      setStatusMessage("Enter your email first, then click Forgot Password.", "error");
+      setStatusMessage("Enter your email first, then choose Forgot password?", "error");
       return;
     }
 
@@ -476,18 +483,23 @@
   if (authForm) {
     authForm.addEventListener("submit", function (event) {
       event.preventDefault();
-      login();
+      if (document.getElementById("signup-btn").hidden) login();
+      else signup();
     });
   }
   ["email", "password"].forEach(function (id) {
     var input = document.getElementById(id);
     if (input) input.addEventListener("input", clearAuthError);
   });
-  var signupBtn = document.getElementById("signup-btn");
-  if (signupBtn) {
-    signupBtn.addEventListener("click", function () {
-      signup();
-    });
+  var signupToggle = document.getElementById("signup-toggle");
+  signupToggle.addEventListener("click", function () {
+    setStatusMessage("");
+    setSignupMode(document.getElementById("signup-btn").hidden);
+    document.getElementById("email").focus();
+  });
+  document.getElementById("resend-confirmation-btn").addEventListener("click", resendConfirmation);
+  if (new URLSearchParams(window.location.search).get("resendConfirmation") === "1") {
+    setStatusMessage("Enter the email address you used to sign up, then choose Resend confirmation email.");
   }
   var forgotPasswordBtn = document.getElementById("forgot-password-btn");
   if (forgotPasswordBtn) {
