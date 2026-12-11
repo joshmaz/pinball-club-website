@@ -46,6 +46,45 @@ same pattern when reviewing another module: compare the values actually stored,
 capture real before and after values, and give those values readable labels in
 the operations dashboard.
 
+## Game ticket audit format
+
+Game ticket writes are the first to use `metadata.audit_format = "field_changes_v1"`.
+The envelope is shared so other audit writers can opt in as they are reviewed.
+
+- Use `entity_id` for the stable record GUID and `metadata.record_label` for
+  its human-readable name at the time of the event.
+- For updates, write actual changes to `old_data` and `new_data` with matching
+  field keys. Compare persisted values after database normalization. An explicit
+  JSON null represents a cleared value. Skip updates with no auditable changes.
+- Put the historical context in `metadata.record_snapshot`. On update and
+  deletion, it comes from the before record. On creation, it comes from the
+  inserted record. Select fields explicitly for the module. Ticket snapshots
+  include the linked game's name when available and omit reporter IDs and
+  routine timestamps.
+- Write the audit entry in the same transaction as the change. For ticket
+  edits, lock the row before reading it and use the write's returned row for
+  the result. The Pinball Map path retains its existing transaction locks and
+  import attribution. It omits imported comment values and can record that a
+  withheld field changed in `metadata.withheld_fields`.
+- Preserve older data. Legacy ticket edits show the historical before record
+  and the submitted values with their own labels, without treating omissions
+  as clears or inferring values from the current ticket.
+
+## PinTips imports
+
+PinTips keeps one audit entry per import with meaningful changes. The database
+classifies additions, edits, removals, and vote-only changes before updating the
+local snapshot. Imports that only refresh source timestamps have no audit entry.
+Run-wide counts still count each changed upstream tip once, including vote-only
+updates. The audit view separates those votes from other updates.
+
+The import stores affected OPDB groups in metadata along with the names and GUIDs
+of all matching catalog games at import time. Editions sharing a group share its
+counts. A tip moved to a different group counts as a removal from its old group
+and an addition to its new group, with one update in the run totals. Groups with
+no catalog match are identified by their OPDB group. Older imports retain their
+original totals.
+
 ## Migration verification
 
 After applying the migrations to the intended environment, use a club-admin

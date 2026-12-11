@@ -39,7 +39,7 @@
 
   function label(key) {
     var special = { id: "ID", url: "URL", external_url: "External URL", matchplay_url: "Match Play URL",
-      website_roadmap_feature: "Website roadmap feature" };
+      website_roadmap_feature: "Website roadmap feature", club_issue: "Game ticket", pintips_import: "PinTips import" };
     return Object.prototype.hasOwnProperty.call(special, key) ? special[key] :
       String(key).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
       .replace(/\b(id|url|uuid)\b/gi, function (word) { return word.toUpperCase(); })
@@ -79,10 +79,43 @@
     return value;
   }
 
+  function auditFormat(entry) {
+    if (object(entry.metadata).audit_format === "field_changes_v1") return "field_changes_v1";
+    if (entry.entity_type === "club_issue" && entry.action === "update" &&
+        entry.entity_id && object(entry.old_data).id === entry.entity_id &&
+        !Object.prototype.hasOwnProperty.call(object(entry.new_data), "id")) return "submitted_fields";
+    if (entry.entity_type === "club_issue" && entry.action === "insert" &&
+        object(entry.new_data).submission_origin === "member_portal") return "legacy_ticket_creation";
+    return "";
+  }
+
+  function fieldName(entry, key) {
+    if (entry.entity_type === "club_issue") {
+      if (key === "body") return "Ticket text";
+      if (key === "game_title") return "Game";
+    }
+    return entry.module === "games" ? gameFieldLabel(key) : label(key);
+  }
+
+  function fieldValue(entry, key, side, value) {
+    if (entry.entity_type === "club_issue" && key === "status") {
+      if (value === "open") return "Incoming";
+      if (value === "in_progress") return "In progress";
+      if (value === "resolved") return "Resolved";
+    }
+    return entry.module === "games" ? gameFieldValue(entry, key, side, value) : value;
+  }
+
   function changes(entry) {
     var before = object(entry.old_data), after = object(entry.new_data);
+    var format = auditFormat(entry);
+    if (format === "submitted_fields") {
+      return { mode: "after", fields: Object.keys(after).map(function (key) {
+        return { key: key, after: fieldValue(entry, key, "after", after[key]) };
+      }) };
+    }
     var action = String(entry.action || "").toLowerCase();
-    var mode = action === "create" || action === "grant" ? "after" :
+    var mode = action === "create" || action === "grant" || format === "legacy_ticket_creation" ? "after" :
       action === "delete" || action === "revoke" ? "before" : "compare";
     var keys = Array.from(new Set(Object.keys(before).concat(Object.keys(after))));
     if (entry.module === "games") keys = keys.filter(function (key) { return key !== "updated_at"; });
@@ -93,28 +126,51 @@
       return !same(previous, current);
     });
     return { mode: mode, fields: keys.map(function (key) {
-      return entry.module === "games"
-        ? { key: key, before: gameFieldValue(entry, key, "before", before[key]), after: gameFieldValue(entry, key, "after", after[key]) }
-        : { key: key, before: before[key], after: after[key] };
+      return { key: key, before: fieldValue(entry, key, "before", before[key]),
+        after: format === "field_changes_v1" && mode === "compare" && after[key] === null
+          ? "Cleared" : fieldValue(entry, key, "after", after[key]) };
     }) };
   }
 
   function recordName(entry) {
     var after = object(entry.new_data), before = object(entry.old_data), context = object(entry.metadata);
     if (entry.entity_type === "feature_flag" && entry.entity_id) return entry.entity_id;
-    var name = [context.record_label, after.title, before.title, entry.record_label, after.name, before.name]
+    if (entry.entity_type === "pintips_import" && entry.action === "import") return "";
+    var historicalTitle = auditFormat(entry) === "submitted_fields" ? before.title : after.title;
+    var name = [context.record_label, historicalTitle, before.title, entry.record_label, after.name, before.name]
       .find(function (value) { return typeof value === "string" && value.trim(); });
     return name || "";
   }
 
+  function withheldFields(entry) {
+    var keys = object(entry.metadata).withheld_fields;
+    return Array.isArray(keys) ? keys.map(function (key) { return fieldName(entry, key); }) : [];
+  }
+
+  function pinTipsCounts(counts) {
+    var updated = counts.edited == null ? counts.changed - (counts.vote_only || 0) : counts.edited;
+    return [
+      counts.added > 0 && counts.added + " added",
+      updated > 0 && updated + " updated",
+      counts.vote_only > 0 && counts.vote_only + " vote-only",
+      counts.removed > 0 && counts.removed + " removed"
+    ].filter(Boolean).join(" · ");
+  }
+
   function changeSummary(entry, change) {
+    if (entry.entity_type === "pintips_import" && entry.action === "import") {
+      return pinTipsCounts(object(entry.new_data));
+    }
+    if (auditFormat(entry) === "submitted_fields") return "Legacy entry · submitted fields";
     if (change.mode !== "compare") return "";
     if (!change.fields.length) {
+      var withheld = withheldFields(entry);
+      if (withheld.length) return withheld.join(", ") + " changed";
       var listed = object(entry.metadata).changed_fields;
       return Array.isArray(listed) ? listed.map(label).join(", ") : "";
     }
     var preview = change.fields.slice(0, 2).map(function (field) {
-      var name = entry.module === "games" ? gameFieldLabel(field.key) : label(field.key);
+      var name = fieldName(entry, field.key);
       if ((field.before && typeof field.before === "object") || (field.after && typeof field.after === "object")) return name;
       var before = valueText(field.before, field.key), after = valueText(field.after, field.key);
       return before.length <= 40 && after.length <= 40 && before !== after
@@ -155,40 +211,106 @@
     parent.appendChild(span);
   }
 
+  function renderFields(cell, entry, change) {
+    var grid = document.createElement("div");
+    grid.className = "member-audit-changes" + (change.mode === "compare" ? " is-comparison" : "");
+    change.fields.forEach(function (field) {
+      var item = document.createElement("div");
+      item.className = "member-audit-change";
+      var name = document.createElement("strong");
+      name.className = "member-audit-field";
+      name.textContent = fieldName(entry, field.key);
+      item.appendChild(name);
+      if (change.mode === "compare") {
+        ["before", "after"].forEach(function (side) {
+          var part = document.createElement("div");
+          part.className = "member-audit-side";
+          var heading = document.createElement("span");
+          heading.className = "member-audit-side-label";
+          heading.textContent = side === "before" ? "Before" : "After";
+          part.appendChild(heading);
+          addValue(part, field[side], field.key);
+          item.appendChild(part);
+        });
+      } else addValue(item, field[change.mode], field.key);
+      grid.appendChild(item);
+    });
+    cell.appendChild(grid);
+  }
+
+  function addAuditHeading(cell, title) {
+    var heading = document.createElement("h4");
+    heading.textContent = title;
+    cell.appendChild(heading);
+  }
+
+  function renderPinTipsDetails(cell, entry) {
+    addAuditHeading(cell, "Import totals");
+    var totals = document.createElement("p");
+    totals.textContent = pinTipsCounts(object(entry.new_data)) || "No change counts were recorded.";
+    cell.appendChild(totals);
+
+    var groups = object(entry.metadata).game_changes;
+    if (!Array.isArray(groups)) {
+      var note = document.createElement("p");
+      note.className = "member-form-hint";
+      note.textContent = "This import recorded totals only. Updates may include vote changes.";
+      cell.appendChild(note);
+      return;
+    }
+
+    addAuditHeading(cell, "Changes by game");
+    var list = document.createElement("ul");
+    groups.forEach(function (group) {
+      var item = document.createElement("li");
+      var games = group.games;
+      var name = document.createElement("strong");
+      name.textContent = games.length ? games.map(function (game) {
+        return game.title || "Untitled game";
+      }).join(" / ") : "No catalog match for " + group.opdb_group;
+      item.appendChild(name);
+      var summary = document.createElement("span");
+      summary.className = "member-audit-row-note";
+      summary.textContent = pinTipsCounts(group);
+      item.appendChild(summary);
+      games.forEach(function (game) {
+        var id = document.createElement("span");
+        id.className = "member-audit-row-note";
+        id.textContent = (game.title || "Untitled game") + " · Game ID " + game.id;
+        item.appendChild(id);
+      });
+      list.appendChild(item);
+    });
+    cell.appendChild(list);
+  }
+
   function renderDetails(cell, entry, change, recordType, name) {
-    if (name || entry.entity_id) {
+    if (name || (entry.entity_id && entry.entity_type !== "pintips_import")) {
       var record = document.createElement("p");
       record.className = "member-audit-record-name";
       record.textContent = recordType + ": " + (name || entry.entity_id);
       cell.appendChild(record);
     }
-    var fields = change.fields;
-    if (fields.length) {
-      var grid = document.createElement("div");
-      grid.className = "member-audit-changes" + (change.mode === "compare" ? " is-comparison" : "");
-      fields.forEach(function (field) {
-        var item = document.createElement("div");
-        item.className = "member-audit-change";
-        var name = document.createElement("strong");
-        name.className = "member-audit-field";
-        name.textContent = entry.module === "games" ? gameFieldLabel(field.key) : label(field.key);
-        item.appendChild(name);
-        if (change.mode === "compare") {
-          ["before", "after"].forEach(function (side) {
-            var part = document.createElement("div");
-            part.className = "member-audit-side";
-            var heading = document.createElement("span");
-            heading.className = "member-audit-side-label";
-            heading.textContent = side === "before" ? "Before" : "After";
-            part.appendChild(heading);
-            addValue(part, field[side], field.key);
-            item.appendChild(part);
-          });
-        } else addValue(item, field[change.mode], field.key);
-        grid.appendChild(item);
-      });
-      cell.appendChild(grid);
-    } else {
+    var format = auditFormat(entry);
+    if (format === "legacy_ticket_creation") {
+      var creationNote = document.createElement("p");
+      creationNote.className = "member-audit-reference";
+      creationNote.textContent = "Legacy creation entry · Game reference: " + entry.entity_id + ". Ticket ID was not recorded.";
+      cell.appendChild(creationNote);
+    }
+    if (format === "submitted_fields") {
+      addAuditHeading(cell, "Submitted fields");
+      var legacyNote = document.createElement("p");
+      legacyNote.className = "member-form-hint";
+      legacyNote.textContent = "This entry stored the form submission. The saved values were not captured.";
+      cell.appendChild(legacyNote);
+    }
+    if (entry.entity_type === "pintips_import" && entry.action === "import") {
+      renderPinTipsDetails(cell, entry);
+    } else if (change.fields.length) {
+      if (format === "field_changes_v1") addAuditHeading(cell, "Saved changes");
+      renderFields(cell, entry, change);
+    } else if (!format) {
       var note = document.createElement("p");
       note.className = "member-form-hint";
       var listed = object(entry.metadata).changed_fields;
@@ -198,6 +320,25 @@
           ? "No game field changes shown. See raw data for the recorded values."
           : "No field values were recorded for this change.";
       cell.appendChild(note);
+    }
+    var withheld = withheldFields(entry);
+    if (withheld.length) {
+      var withheldNote = document.createElement("p");
+      withheldNote.className = "member-form-hint";
+      withheldNote.textContent = withheld.join(", ") + " changed. Values were withheld.";
+      cell.appendChild(withheldNote);
+    }
+    var snapshot = format === "submitted_fields" ? object(entry.old_data) : object(object(entry.metadata).record_snapshot);
+    if (Object.keys(snapshot).length) {
+      var snapshotTitle = { insert: "Record at creation", create: "Record at creation", delete: "Record before removal" };
+      addAuditHeading(cell, snapshotTitle[entry.action] || "Record before the edit");
+      renderFields(cell, entry, { mode: "before", fields: Object.keys(snapshot).map(function (key) {
+        return { key: key, before: fieldValue(entry, key, "before", snapshot[key]) };
+      }) });
+      var recordId = document.createElement("p");
+      recordId.className = "member-audit-reference";
+      recordId.textContent = "Record ID: " + entry.entity_id;
+      cell.appendChild(recordId);
     }
     var reason = object(entry.metadata).reason;
     if (typeof reason === "string" && reason.trim()) {
@@ -213,7 +354,14 @@
     var pre = document.createElement("pre");
     pre.className = "member-audit-details";
     try {
-      pre.textContent = JSON.stringify({ record_id: entry.entity_id, before: entry.old_data, after: entry.new_data, context: entry.metadata }, null, 2) || "{}";
+      var payload = { record_id: entry.entity_id, before: entry.old_data, context: entry.metadata };
+      if (format === "legacy_ticket_creation") {
+        delete payload.record_id;
+        payload.logged_reference = entry.entity_id;
+      }
+      if (format === "submitted_fields") payload.submitted_fields = entry.new_data;
+      else payload.after = entry.new_data;
+      pre.textContent = JSON.stringify(payload, null, 2) || "{}";
     } catch (_) { pre.textContent = "Raw data could not be displayed."; }
     raw.append(summary, pre);
     cell.appendChild(raw);
@@ -251,7 +399,7 @@
       type.className = "member-audit-row-note";
       type.textContent = recordType;
       recordCell.appendChild(type);
-    } else if (entry.entity_id) {
+    } else if (entry.entity_id && entry.entity_type !== "pintips_import") {
       var id = String(entry.entity_id);
       var identifier = document.createElement("span");
       identifier.textContent = " · " + (id.length > 12 ? id.slice(0, 8) + "…" : id);

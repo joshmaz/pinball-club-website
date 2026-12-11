@@ -38,6 +38,7 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec(schema+`alter table games add column deleted_at timestamptz;
    create unique index stint_key on game_location_stints(game_id,pinball_map_location_id,joined_club_date) where pinball_map_location_id is not null and joined_club_date is not null;
    create table club_issues(id uuid primary key default gen_random_uuid(),game_id uuid,title text,body text,status text,created_at timestamptz,updated_at timestamptz,submitted_at timestamptz,created_by uuid,submission_origin text);
+   alter table club_issues add column public_summary text;
    create table club_issue_import_keys(source text,source_key text,club_issue_id uuid,primary key(source,source_key));
    create function private.snh_pinballmap_resolve_game_for_condition(integer,text,timestamptz) returns uuid language sql as $$select id from games limit 1$$;
    create function private.snh_audit_game(text,text,text,jsonb,jsonb,jsonb) returns void language sql as $$select$$;`);
@@ -57,6 +58,8 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec(await source('20261204025508_filter_operations_system_log_by_source.sql'));
   await db.exec('grant execute on function public.snh_pintips_finish(uuid,jsonb) to anon,authenticated');
   await db.exec(await source('20261209032234_refine_daily_job_logging.sql'));
+  await db.exec(await source('20261211024500_game_ticket_audit_history.sql'));
+  await db.exec(await source('20261211030230_pintips_game_audit_breakdown.sql'));
   assert.deepEqual(await q(`select
     has_function_privilege('anon','public.snh_pintips_finish(uuid,jsonb)','execute') as anon,
     has_function_privilege('authenticated','public.snh_pintips_finish(uuid,jsonb)','execute') as authenticated,
@@ -111,6 +114,10 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   assert.deepEqual(entries.map(row=>row.entity_type).sort(),['club_issue','game','game_image','game_location_stint']);
   assert.ok(entries.every(row=>row.actor_user_id===uid(1)&&row.metadata.trigger==='manual'));
   assert.ok(entries.every(row=>!JSON.stringify(row).includes('Needs repair')));
+  const ticketAudit = entries.find(row => row.entity_type === 'club_issue');
+  assert.equal(ticketAudit.metadata.audit_format, 'field_changes_v1');
+  assert.equal(ticketAudit.metadata.record_snapshot.game_title, 'Rush');
+  assert.equal(ticketAudit.entity_id, (await q('select id from club_issues'))[0].id);
   id=await begin();
   const repeat={...payload,run_id:id,creates:[],updates:[{slug:'rush',title:'Rush',opdbId:'Gtest',mapAtClub:true,stint:{pinballMapLocationId:8908,address:'Club',joinedClubDate:'2026-01-01',leftClubDate:null}}]};
   await q('select snh_pinballmap_upsert_from_activity($1)',[repeat]);
@@ -177,7 +184,11 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
     source_created_at:'2026-01-01',source_updated_at:'2026-01-01'}];
   const tipRun=(await q('select snh_pintips_begin($1) id',[uid(1)]))[0].id;
   await q('select snh_pintips_finish($1,$2)',[tipRun,JSON.stringify(tips)]);
-  assert.equal((await audit(tipRun))[0].actor_user_id,uid(1));
+  const [initialTipAudit]=await audit(tipRun);
+  assert.equal(initialTipAudit.actor_user_id,uid(1));
+  const [rush]=await q("select id,title from games where slug='rush'");
+  assert.deepEqual(initialTipAudit.metadata.game_changes,
+    [{opdb_group:'Gtest',added:1,edited:0,vote_only:0,removed:0,games:[rush]}]);
   await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
   const sameTips=(await q('select snh_pintips_begin() id'))[0].id;
   const [{ctid}]=await q('select ctid::text from pintips where tip_id=1');
@@ -203,6 +214,28 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   assert.equal(content.changed,1);
   assert.equal(content.timestamp_only,0);
   assert.equal((await audit(changedTips))[0].new_data.changed,1);
+  await db.exec("insert into games(id,slug,title,opdb_id) values ('"+uid(81)+"','rush-premium','Rush Premium','Gtest-Mabc')");
+  await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
+  tips[0].vote_total=3;
+  tips.push({...tips[0],tip_id:2,opdb_group:'Gmissing'});
+  const mixedTips=(await q('select snh_pintips_begin() id'))[0].id;
+  await q('select snh_pintips_finish($1,$2)',[mixedTips,JSON.stringify(tips)]);
+  const mixedAudit=await audit(mixedTips);
+  assert.equal(mixedAudit.length,1);
+  assert.deepEqual(mixedAudit[0].new_data,{added:1,changed:1,removed:0,vote_only:1});
+  assert.deepEqual(mixedAudit[0].metadata.game_changes,[
+    {opdb_group:'Gmissing',added:1,edited:0,vote_only:0,removed:0,games:[]},
+    {opdb_group:'Gtest',added:0,edited:0,vote_only:1,removed:0,games:[rush,{id:uid(81),title:'Rush Premium'}]}
+  ]);
+  await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
+  tips[0].opdb_group='Gmissing';
+  tips.pop();
+  const movedTips=(await q('select snh_pintips_begin() id'))[0].id;
+  await q('select snh_pintips_finish($1,$2)',[movedTips,JSON.stringify(tips)]);
+  const [movedAudit]=await audit(movedTips);
+  assert.deepEqual(movedAudit.new_data,{added:0,changed:1,removed:1,vote_only:0});
+  assert.deepEqual(movedAudit.metadata.game_changes.map(({opdb_group,added,removed})=>[opdb_group,added,removed]),
+    [['Gmissing',1,1],['Gtest',0,1]]);
   const announcement=uid(80);
   await q("insert into publishing_discord(entry_id,status,snapshot) values ($1,'pending',jsonb_build_object('starts_at',now()-interval '1 day','ends_at',now()+interval '1 day'))",[announcement]);
   const firstLease=(await q('select snh_claim_publishing_discord() claim'))[0].claim.lease_id;
