@@ -46,9 +46,9 @@ same pattern when reviewing another module: compare the values actually stored,
 capture real before and after values, and give those values readable labels in
 the operations dashboard.
 
-## Game ticket audit format
+## Club ticket audit format
 
-Game ticket writes are the first to use `metadata.audit_format = "field_changes_v1"`.
+Club ticket writes are the first to use `metadata.audit_format = "field_changes_v1"`.
 The envelope is shared so other audit writers can opt in as they are reviewed.
 
 - Use `entity_id` for the stable record GUID and `metadata.record_label` for

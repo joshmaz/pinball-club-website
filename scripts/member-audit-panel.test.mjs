@@ -85,7 +85,7 @@ test("audit rows preview meaningful changes and expand to show the record and re
   assert.equal(rows[6].children[4].textContent, "website_roadmap_enabled");
   assert.equal(rows[7].children[0].children[2].textContent, "Reason: Taking another look");
   assert.equal(rows[8].children[3].children[0].textContent, "Legacy entry · submitted fields");
-  assert.equal(rows[8].children[4].children[0].textContent, "Game ticket");
+  assert.equal(rows[8].children[4].children[0].textContent, "Club ticket");
   const legacy = rows[9].children[0].children;
   assert.equal(legacy[1].textContent, "Submitted fields");
   assert.deepEqual(legacy[3].children.map(field => field.children[0].textContent), ["Title", "Status"]);
@@ -93,7 +93,7 @@ test("audit rows preview meaningful changes and expand to show the record and re
   assert.equal(rows[10].children[3].children[0].textContent, "Status · Incoming → In progress");
   assert.equal(rows[10].children[4].children[0].textContent, "Venom (Premium)");
   const saved = rows[11].children[0].children;
-  assert.equal(saved[0].textContent, "Game ticket: Venom");
+  assert.equal(saved[0].textContent, "Club ticket: Venom");
   assert.equal(saved[1].textContent, "Saved changes");
   assert.equal(saved[2].children.length, 1);
   assert.equal(saved[3].textContent, "Record before the edit");

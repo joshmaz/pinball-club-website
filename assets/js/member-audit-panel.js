@@ -39,7 +39,7 @@
 
   function label(key) {
     var special = { id: "ID", url: "URL", external_url: "External URL", matchplay_url: "Match Play URL",
-      website_roadmap_feature: "Website roadmap feature", club_issue: "Game ticket", pintips_import: "PinTips import" };
+      website_roadmap_feature: "Website roadmap feature", club_issue: "Club ticket", pintips_import: "PinTips import" };
     return Object.prototype.hasOwnProperty.call(special, key) ? special[key] :
       String(key).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
       .replace(/\b(id|url|uuid)\b/gi, function (word) { return word.toUpperCase(); })
