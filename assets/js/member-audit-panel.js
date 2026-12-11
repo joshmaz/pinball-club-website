@@ -193,7 +193,10 @@
   }
 
   function changeSummary(entry, change) {
-    if (isTemplateTest(entry)) return templateOutcome(entry);
+    if (isTemplateTest(entry)) {
+      var outcomes = { submitted: "Accepted", rejected: "Rejected", unknown: "Unconfirmed" };
+      return outcomes[object(entry.metadata).outcome] || "Requested";
+    }
     var catalogSummary = pinballMapSummary(object(entry.metadata));
     if (catalogSummary) return catalogSummary;
     if (entry.entity_type === "pintips_import" && entry.action === "import") {

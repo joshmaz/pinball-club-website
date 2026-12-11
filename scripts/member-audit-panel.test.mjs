@@ -117,8 +117,9 @@ test("audit rows preview meaningful changes and expand to show the record and re
   assert.ok(rows[17].children[0].children.some(child =>
     child.textContent === "Game ID " + gameId + " · Import run ID " + eventId));
   assert.equal(rows[18].children[3].textContent, "Template test");
-  assert.equal(rows[18].children[3].children[0].textContent, "Accepted by Resend");
+  assert.equal(rows[18].children[3].children[0].textContent, "Accepted");
   assert.equal(rows[18].children[4].textContent, "Club Inbox alert");
+  assert.equal(rows[19].children[0].children[1].textContent, "Accepted by Resend");
 });
 
 test("Games history shows the owner change and drops legacy boolean and timestamp noise", () => {
