@@ -15,7 +15,10 @@ function setup(t,name,options={}) {
  MATCHPLAY_API_TOKEN:'private-token',NOTIFICATION_DISPATCH_SECRET:'private-dispatch',...options.env};
  const fakeFetch=async(input,init={})=>{
   const url=new URL(input); calls.push({url,init});
-  if(url.hostname==='api.resend.com') return Response.json({id:'mock-provider-id'});
+  if(url.hostname==='api.resend.com') {
+   if (options.resendTimeout) throw new Error('timeout');
+   return Response.json({id:'mock-provider-id'},{status:options.resendStatus || 200});
+  }
   if(url.pathname==='/auth/v1/user') return Response.json({id:'user'});
   if(url.pathname==='/rest/v1/snh_inbound_email') return Response.json({resend_id:'resend-message'});
   if(url.pathname==='/rest/v1/members') {
@@ -45,9 +48,13 @@ function setup(t,name,options={}) {
    assert.equal(init.headers.get('Authorization'),'Bearer user-session');
    return options.auditError ? Response.json({message:'failed'},{status:500}) : Response.json(null);
   }
-  if(url.pathname==='/rest/v1/rpc/snh_operations_template_test_request') {
+  if(url.pathname==='/rest/v1/rpc/snh_begin_email_template_test') {
    assert.equal(init.headers.get('Authorization'),'Bearer user-session');
-   return options.auditError ? Response.json({message:'failed'},{status:500}) : Response.json(null);
+   return options.auditError ? Response.json({message:'failed'},{status:500}) : Response.json('audit-id');
+  }
+  if(url.pathname==='/rest/v1/rpc/snh_finish_email_template_test') {
+   assert.equal(init.headers.get('Authorization'),'Bearer private-key');
+   return Response.json(true);
   }
   if(url.pathname==='/functions/v1/notification-dispatch') return Response.json(options.dispatchResult || {next:{body:'private-message'}});
   if(url.pathname==='/rest/v1/operations_job_runs') return init.method==='POST' ? Response.json({id:'run'}) : new Response(null,{status:204});
@@ -102,9 +109,28 @@ test('Template tests validate sample data and send only to the staging test inbo
  assert.deepEqual(email.to,[config.test_email]);
  assert.equal(email.template.id,alias);
  assert.match(email.template.variables.SUBJECT_PREFIX,/STAGING TEMPLATE TEST/);
- const audit=f.calls.find(c=>c.url.pathname.endsWith('/snh_operations_template_test_request'));
+ const audit=f.calls.find(c=>c.url.pathname.endsWith('/snh_begin_email_template_test'));
  assert.ok(audit && f.calls.indexOf(audit)<f.calls.indexOf(send));
+ const completion=f.calls.find(c=>c.url.pathname.endsWith('/snh_finish_email_template_test'));
+ assert.ok(f.calls.indexOf(completion)>f.calls.indexOf(send));
+ assert.deepEqual(JSON.parse(completion.init.body),{p_id:'audit-id',p_outcome:'submitted',p_provider_id:'mock-provider-id'});
  assert.ok(!f.calls.some(c=>c.url.pathname.endsWith('/notification_outbox')));
+});
+test('Template tests distinguish rejection from an unconfirmed submission',async t=>{
+ const env={NOTIFICATION_TEST_EMAIL:'test@example.com',RESEND_API_KEY:'key',NOTIFICATION_FROM:'Club <sender@example.com>'};
+ const request={action:'send_test',alias:'snhpc-member-signup-alert-v1',
+  variables:{NEW_USER_NAME:'Mina',NEW_USER_EMAIL:'mina@example.com'}};
+ for(const [outcome,status,options] of [
+  ['rejected',502,{resendStatus:422}],['unknown',503,{resendTimeout:true}],['unknown',503,{resendStatus:500}]
+ ]) {
+  const f=setup(t,'email-template-tester',{env,...options});
+  assert.equal((await f.request(request)).status,status);
+  const completion=f.calls.find(c=>c.url.pathname.endsWith('/snh_finish_email_template_test'));
+  assert.deepEqual(JSON.parse(completion.init.body),{p_id:'audit-id',p_outcome:outcome,p_provider_id:null});
+ }
+ const blocked=setup(t,'email-template-tester',{env,auditError:true});
+ assert.equal((await blocked.request(request)).status,503);
+ assert.ok(!blocked.calls.some(c=>c.url.hostname==='api.resend.com'));
 });
 test('configuration contains booleans, no credentials',async t=>{
  const f=setup(t,'operations'); const response=await f.request({action:'configuration'});

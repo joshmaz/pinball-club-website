@@ -27,9 +27,9 @@ test('gallery and public issues expose approved curated data; existing member/he
       create table game_images(id uuid primary key,game_id uuid,location_type text,location_value text,source_type text,
         image_type text,alt_text text,source_url text,attribution_text text,attribution_url text,license_name text,
         license_url text,metadata jsonb default '{}',is_primary boolean default false,usage_status text,created_at timestamptz default now());
-      create table audit_log(action text,entity_type text,entity_id text,old_data jsonb,new_data jsonb,metadata jsonb);
+      create table audit_log(module text,actor_user_id uuid,action text,entity_type text,entity_id text,old_data jsonb,new_data jsonb,metadata jsonb);
       create function private.snh_audit_game(text,text,text,jsonb,jsonb,jsonb) returns void language sql as
-        $$insert into audit_log values($1,$2,$3,$4,$5,$6)$$;
+        $$insert into audit_log(action,entity_type,entity_id,old_data,new_data,metadata) values($1,$2,$3,$4,$5,$6)$$;
       insert into games(id,title,slug) values('${uid(1)}','Machine','machine'),('${uid(2)}','Other','other');
       insert into auth.users values('${uid(10)}');
       insert into members values('${uid(10)}','${uid(10)}','PRIVATE REPORTER','Private','Name');
@@ -45,6 +45,7 @@ test('gallery and public issues expose approved curated data; existing member/he
       ('8483f5b4-8434-4ede-9443-8ae0d78c9883','G2Lkd-M0ope-A9dNy','editor-choice'),
       ('9b288f52-126e-4cfb-aa2c-3c658961116f','changed-opdb-id',null)`);
     await db.exec(migration);
+    await db.exec(await read('20261211024500_game_ticket_audit_history.sql'));
     assert.equal(await value("select display_type value from games where id='692669b7-984a-4c4d-ac9f-ee232c875737'"),'lcd');
     assert.equal(await value("select display_type value from games where id='8483f5b4-8434-4ede-9443-8ae0d78c9883'"),'editor-choice');
     assert.equal(await value("select display_type value from games where id='9b288f52-126e-4cfb-aa2c-3c658961116f'"),null);
@@ -59,11 +60,36 @@ test('gallery and public issues expose approved curated data; existing member/he
     const id=reports[0].id;
     await assert.rejects(upsert(id,{title:'Changed'}),/not authorized/);
     await assert.rejects(upsert(null,{gameId:uid(1),title:'Publish',publicSummary:'Not allowed'}),/not authorized/);
+    await db.exec('reset role');
+    assert.equal(await value("select entity_id value from audit_log where action='insert'"), id);
+    assert.equal(await value("select metadata->'record_snapshot'->>'status' value from audit_log where action='insert'"), 'open');
     await as(0,'anon');
     assert.deepEqual(await publicIssues(uid(1)),[]);
     await assert.rejects(value('select snh_club_issues_list() value'),/permission denied/);
     await assert.rejects(upsert(null,{gameId:uid(1),title:'Anonymous'}),/permission denied/);
     await assert.rejects(value('select * from club_issues'),/permission denied/);
+    await db.exec(`reset role; insert into member_roles values('${uid(10)}','games_editor')`);
+    await as(10);
+    await upsert(id,{title:' PRIVATE TITLE ',status:' IN_PROGRESS '});
+    await upsert(id,{title:'PRIVATE TITLE',status:'in_progress'});
+    await db.exec('reset role');
+    const audits = (await db.query("select * from audit_log where entity_type='club_issue' and action='update'")).rows;
+    assert.equal(audits.length, 1, 'a repeat save adds no audit entry');
+    const [edit] = audits;
+    assert.equal(edit.entity_id, id);
+    assert.equal(edit.actor_user_id, uid(10));
+    assert.deepEqual(edit.old_data, {status:'open'});
+    assert.deepEqual(edit.new_data, {status:'in_progress'});
+    assert.equal(edit.metadata.audit_format, 'field_changes_v1');
+    assert.equal(edit.metadata.record_label, 'PRIVATE TITLE');
+    assert.equal(edit.metadata.record_snapshot.status, 'open');
+    assert.equal(edit.metadata.record_snapshot.body, 'PRIVATE EMAIL AND BODY');
+    assert.equal(edit.metadata.record_snapshot.game_title, 'Machine');
+    assert.ok(!('created_by' in edit.metadata.record_snapshot));
+    await as(10);
+    await upsert(id,{title:'PRIVATE TITLE',body:' '});
+    await db.exec('reset role');
+    assert.deepEqual(await value("select new_data value from audit_log where new_data ? 'body'"), {body:null});
     // Every existing helper family retains publication and resolution access.
     for (const role of ['events_editor','photos_editor','membership_editor','games_editor','games_admin','club_admin']) {
       await db.exec(`reset role; delete from member_roles; insert into member_roles values('${uid(10)}','${role}')`);

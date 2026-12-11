@@ -362,30 +362,53 @@ Deno.serve(async (req: Request) => {
       const userDb = createClient(url, key, {
         global: { headers: { Authorization: bearer } }, auth: { persistSession: false, autoRefreshToken: false },
       });
-      const audit = await userDb.rpc("snh_operations_template_test_request", {
-        p_template_alias: alias, p_ai_sample_used: body.aiSampleUsed === true,
+      const audit = await userDb.rpc("snh_begin_email_template_test", {
+        p_alias: alias, p_name: definition.name, p_ai_sample_used: body.aiSampleUsed === true,
       });
-      if (audit.error) return json({ error: "Could not record the email test request." }, 503);
+      if (audit.error || !audit.data) return json({ error: "Could not record the email test request." }, 503);
       const isStaging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
       const template = buildTemplate(definition, values, isStaging);
       const subject = alias === "snhpc-club-inbox-alert-v1"
         ? template.variables.SUBJECT_PREFIX + "Club " + values.MAILBOX_NAMES + ": Question about visiting the club"
         : undefined;
+      let outcome: "submitted" | "rejected" | "unknown" = "unknown";
+      let providerId: string | null = null;
       try {
         const response = await fetch("https://api.resend.com/emails", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(30_000),
           headers: {
             Authorization: "Bearer " + resendKey,
             "Content-Type": "application/json",
-            "Idempotency-Key": "template-test-" + crypto.randomUUID(),
+            "Idempotency-Key": "template-test-" + audit.data,
           },
           body: JSON.stringify({ from, to: [testEmail], reply_to: "support@snhpinballclub.com", subject, template }),
         });
-        if (!response.ok) return json({ error: "Resend could not accept this template test. Check the template and sender configuration." }, 502);
-        return json({ ok: true, message: "Template test sent to the configured test inbox. No notification was queued." });
+        if (response.ok) {
+          outcome = "submitted";
+          const receipt = await response.json().catch(() => null);
+          if (typeof receipt?.id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(receipt.id)) {
+            providerId = receipt.id;
+          }
+        } else if (response.status >= 400 && response.status < 500) {
+          outcome = "rejected";
+        }
       } catch {
-        return json({ error: "Template test timed out or could not be reached. Check Resend logs before retrying." }, 503);
+        // A network failure does not establish whether Resend accepted the request.
       }
+
+      const result = await db.rpc("snh_finish_email_template_test", {
+        p_id: audit.data, p_outcome: outcome, p_provider_id: providerId,
+      });
+      if (outcome === "submitted") {
+        const message = result.error || result.data !== true
+          ? "Resend accepted the test, but the audit outcome could not be recorded."
+          : "Resend accepted the test for the configured test inbox.";
+        return json({ ok: true, message });
+      }
+      if (outcome === "rejected") {
+        return json({ error: "Resend rejected the template test. Check the template and sender configuration." }, 502);
+      }
+      return json({ error: "The submission outcome is unknown. Check Resend logs before retrying." }, 503);
     }
     return json({ error: "Unknown template tester action." }, 400);
   } catch {
