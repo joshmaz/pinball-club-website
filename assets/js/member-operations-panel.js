@@ -628,6 +628,21 @@
       var stagingLogs = el('a', 'Logs & errors ↗', stagingLinks);
       stagingLogs.href = 'https://supabase.com/dashboard/project/eptbdrwmcwogxcjleudv/logs/explorer';
       stagingLogs.target = '_blank'; stagingLogs.rel = 'noopener noreferrer';
+
+      var awsCard = el('section', null, cards); el('h4', 'AWS usage & costs', awsCard);
+      [
+        ['CloudFront distributions', 'https://console.aws.amazon.com/cloudfront/v4/home#/distributions'],
+        ['CloudWatch alarms', 'https://console.aws.amazon.com/cloudwatch/home?region=us-east-1#alarmsV2:'],
+        ['S3 buckets', 'https://s3.console.aws.amazon.com/s3/buckets?region=us-east-1'],
+        ['Cost Explorer', 'https://console.aws.amazon.com/cost-management/home#/custom'],
+        ['AWS Budgets', 'https://console.aws.amazon.com/billing/home#/budgets']
+      ].forEach(function (entry) {
+        var link = el('a', entry[0] + ' ↗', el('p', null, awsCard));
+        link.href = entry[1];
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      });
+
       var cacheCard = el('section', null, cards); el('h4', 'Cache', cacheCard);
       el('p', snapshot.cache.total + ' resources | ' + snapshot.cache.expired + ' expired | ' + snapshot.cache.cleanup_eligible + ' eligible for cleanup', cacheCard);
       el('p', snapshot.integrations.filter(function (r) { return r.resource_type !== 'connection_test' && r.last_error_at && (!r.last_success_at || r.last_error_at >= r.last_success_at); }).length + ' resources with an unresolved request error', cacheCard);
