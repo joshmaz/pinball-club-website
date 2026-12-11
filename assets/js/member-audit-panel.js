@@ -132,8 +132,21 @@
     }) };
   }
 
+  function isTemplateTest(entry) {
+    return entry.entity_type === "email_template" && entry.action === "template_test_requested";
+  }
+
+  function templateOutcome(entry) {
+    var outcomes = { submitted: "Accepted by Resend", rejected: "Rejected by Resend",
+      unknown: "Submission outcome unknown", requested: "Requested · Awaiting outcome" };
+    return outcomes[object(entry.metadata).outcome] || "Requested · Outcome not recorded";
+  }
+
   function recordName(entry) {
     var after = object(entry.new_data), before = object(entry.old_data), context = object(entry.metadata);
+    if (isTemplateTest(entry)) {
+      return context.record_label || label(String(entry.entity_id || "").replace(/^snhpc-|-v\d+$/g, ""));
+    }
     if (entry.entity_type === "feature_flag" && entry.entity_id) return entry.entity_id;
     if (entry.entity_type === "pintips_import" && entry.action === "import") return "";
     var historicalTitle = auditFormat(entry) === "submitted_fields" ? before.title : after.title;
@@ -180,6 +193,7 @@
   }
 
   function changeSummary(entry, change) {
+    if (isTemplateTest(entry)) return templateOutcome(entry);
     var catalogSummary = pinballMapSummary(object(entry.metadata));
     if (catalogSummary) return catalogSummary;
     if (entry.entity_type === "pintips_import" && entry.action === "import") {
@@ -357,7 +371,18 @@
       legacyNote.textContent = "This entry stored the form submission. The saved values were not captured.";
       cell.appendChild(legacyNote);
     }
-    if (object(entry.metadata).catalog_event) {
+    if (isTemplateTest(entry)) {
+      addAuditHeading(cell, templateOutcome(entry));
+      var result = object(entry.metadata);
+      var testData = object(entry.new_data);
+      var fields = { template_alias: entry.entity_id, destination: "Configured test inbox",
+        ai_sample_used: testData.ai_sample_used };
+      if (result.finished_at) fields.finished_at = result.finished_at;
+      if (result.provider_id) fields.provider_id = result.provider_id;
+      renderFields(cell, entry, { mode: "after", fields: Object.keys(fields).map(function (key) {
+        return { key: key, after: fields[key] };
+      }) });
+    } else if (object(entry.metadata).catalog_event) {
       renderPinballMapDetails(cell, entry);
     } else if (entry.entity_type === "pintips_import" && entry.action === "import") {
       renderPinTipsDetails(cell, entry);
@@ -435,7 +460,7 @@
     addCell(row, entry.actor_label || "System");
     addCell(row, label(entry.module || ""));
     var change = changes(entry);
-    var actionCell = addCell(row, label(entry.action || ""));
+    var actionCell = addCell(row, isTemplateTest(entry) ? "Template test" : label(entry.action || ""));
     var summary = changeSummary(entry, change);
     if (summary) {
       var preview = document.createElement("span");

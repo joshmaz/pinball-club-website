@@ -71,7 +71,10 @@ test("audit rows preview meaningful changes and expand to show the record and re
       { id: "audit-9", module: "games", entity_type: "game", entity_id: gameId, action: "update",
         old_data: { map_at_club: true }, new_data: { map_at_club: false },
         metadata: { catalog_event: "departed", record_label: "Venom (Premium)", departure_date: null,
-          run_id: eventId, stints: [], images: [] } }
+          run_id: eventId, stints: [], images: [] } },
+      { id: "audit-10", module: "operations", entity_type: "email_template", entity_id: "snhpc-club-inbox-alert-v1",
+        action: "template_test_requested", new_data: { ai_sample_used: false, recipient: "configured_test_inbox" },
+        metadata: { record_label: "Club Inbox alert", outcome: "submitted", provider_id: "provider-1" } }
     ];
   } } }, document: { getElementById: id => nodes.get(id), createElement: element }, navigator: {} };
   vm.runInNewContext(fs.readFileSync(new URL("../assets/js/member-audit-panel.js", import.meta.url), "utf8"), browser);
@@ -113,6 +116,9 @@ test("audit rows preview meaningful changes and expand to show the record and re
     "Removed from club via Pinball Map · Departure date unknown");
   assert.ok(rows[17].children[0].children.some(child =>
     child.textContent === "Game ID " + gameId + " · Import run ID " + eventId));
+  assert.equal(rows[18].children[3].textContent, "Template test");
+  assert.equal(rows[18].children[3].children[0].textContent, "Accepted by Resend");
+  assert.equal(rows[18].children[4].textContent, "Club Inbox alert");
 });
 
 test("Games history shows the owner change and drops legacy boolean and timestamp noise", () => {
