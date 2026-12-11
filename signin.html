@@ -144,7 +144,7 @@
 
 <footer>
   <a href="#page-top" aria-label="Back to top of this page"><img src="assets/images/snhpc_logo_small_cropped.png" alt="SNH Pinball Club Logo" class="footer-logo"></a>
-  <p>Â©2026 Southern New Hampshire Pinball Club</p>
+  <p>&copy;2026 Southern New Hampshire Pinball Club</p>
 </footer>
 
 <script>
@@ -285,9 +285,9 @@
     if (signupBtn) {
       signupBtn.disabled = true;
       signupBtn.setAttribute("aria-busy", "true");
-      signupBtn.textContent = "Creating accountâ€¦";
+      signupBtn.textContent = "Creating account\u2026";
     }
-    setStatusMessage("Creating your accountâ€¦", "pending");
+    setStatusMessage("Creating your account\u2026", "pending");
 
     try {
       await runAuthAction(async function () {
@@ -344,7 +344,7 @@
     if (loginBtn) {
       loginBtn.disabled = true;
       loginBtn.setAttribute("aria-busy", "true");
-      loginBtn.textContent = "Signing inâ€¦";
+      loginBtn.textContent = "Signing in\u2026";
     }
 
     try {
@@ -390,7 +390,7 @@
     if (button) {
       button.disabled = true;
       button.setAttribute("aria-busy", "true");
-      button.textContent = "Sendingâ€¦";
+      button.textContent = "Sending\u2026";
     }
     try {
       var result = await window.snhSupabase.auth.resend({
