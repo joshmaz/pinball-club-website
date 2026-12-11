@@ -171,6 +171,7 @@
     }
     var preview = change.fields.slice(0, 2).map(function (field) {
       var name = fieldName(entry, field.key);
+      if (entry.entity_type === "club_issue" && field.key === "title") return name;
       if ((field.before && typeof field.before === "object") || (field.after && typeof field.after === "object")) return name;
       var before = valueText(field.before, field.key), after = valueText(field.after, field.key);
       return before.length <= 40 && after.length <= 40 && before !== after
@@ -392,9 +393,17 @@
     var gameTypes = { game_party_link: "Owner link", game_sale_listing: "Sale listing" };
     var recordType = (entry.module === "games" && gameTypes[entry.entity_type]) || label(entry.entity_type || "record");
     var name = recordName(entry);
-    var recordCell = addCell(row, name || recordType);
+    var isTicket = entry.entity_type === "club_issue";
+    var recordCell = addCell(row, isTicket ? "" : name || recordType);
     recordCell.className = "member-audit-record-cell";
-    if (name) {
+    if (isTicket) {
+      var gameTitle = object(object(entry.metadata).record_snapshot).game_title;
+      var ticketLabel = document.createElement("span");
+      ticketLabel.className = "member-audit-ticket-label";
+      ticketLabel.textContent = gameTitle || recordType;
+      if (gameTitle) ticketLabel.title = gameTitle;
+      recordCell.appendChild(ticketLabel);
+    } else if (name) {
       var type = document.createElement("span");
       type.className = "member-audit-row-note";
       type.textContent = recordType;
