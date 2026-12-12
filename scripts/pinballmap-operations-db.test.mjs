@@ -67,6 +67,7 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec("insert into opdb_reference_snapshots(id,source_url,storage_path,content_sha256,byte_size,entry_count,ipdb_mapping_count,status) values (gen_random_uuid(),'source','path',repeat('a',64),1,1,0,'succeeded')");
   await db.exec("insert into opdb_reference_entries(snapshot_id,opdb_id,opdb_group,name) select id,'Gmissing','Gmissing','Fantasy / Fairy' from opdb_reference_snapshots");
   await db.exec(await source('20261212165021_pintips_catalog_audit_and_system_details.sql'));
+  await db.exec(await source('20261212172158_operations_system_log_filters.sql'));
   assert.deepEqual(await q(`select
     has_function_privilege('anon','public.snh_pintips_finish(uuid,jsonb)','execute') as anon,
     has_function_privilege('authenticated','public.snh_pintips_finish(uuid,jsonb)','execute') as authenticated,
@@ -74,7 +75,7 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
     [{anon:false,authenticated:false,service_role:true}]);
   for(const role of ['anon','authenticated']) {
    await db.exec(`set role ${role}; set request.jwt.claim.sub='${uid(2)}'`);
-   for(const sql of ['select snh_operations_pinballmap()','select snh_operations_system_log()', "select snh_operations_system_log('pinballmap_ingest')",'select private.snh_enforce_log_retention()','select snh_pinballmap_begin()',`select snh_pinballmap_finish('${uid(9)}')`,
+   for(const sql of ['select snh_operations_pinballmap()','select snh_operations_system_log()','select snh_operations_system_log_page()', "select snh_operations_system_log('pinballmap_ingest')",'select private.snh_enforce_log_retention()','select snh_pinballmap_begin()',`select snh_pinballmap_finish('${uid(9)}')`,
     `select snh_pinballmap_upsert_from_activity('{}')`,`select snh_pinballmap_import_conditions('{}')`,
     `select snh_pinballmap_import_images('${uid(9)}','Gtest','[]')`,'select * from operations_job_runs'])
     await assert.rejects(q(sql),/permission denied|not authorized/);
@@ -204,6 +205,25 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   assert.deepEqual(await q("select status,count(*)::int n from operations_job_runs where job='membership_snapshot' group by status order by status"),
     [{status:'failed',n:1},{status:'succeeded',n:2}]);
   assert.deepEqual(await q("select action from audit_log where entity_type='membership_snapshot'"),[]);
+  await db.exec("reset role; insert into operations_job_runs(job,started_at,status) select 'notification_dispatch',now()+interval '1 minute','succeeded' from generate_series(1,22)");
+  await db.exec("insert into operations_job_runs(job,started_at,status) values ('notification_dispatch',now(),'failed'),('fixtures_daily',now()-interval '29 days','succeeded'),('fixtures_expired',now()-interval '31 days','succeeded')");
+  await snapshot();
+  const page=async(args=[]) => (await q('select snh_operations_system_log_page($1,$2,$3,$4) p',
+    [null,[],null,null].map((fallback,i)=>args[i]??fallback)))[0].p;
+  const first=await page();
+  assert.equal(first.rows.length,20);
+  assert.equal(first.has_more,true);
+  assert.ok(first.rows.every(run=>run.job==='notification_dispatch'));
+  assert.ok(first.sources.includes('fixtures_daily'));
+  assert.ok(!first.sources.includes('fixtures_expired'));
+  const cursor=first.rows.at(-1);
+  const older=await page([null,[],cursor.started_at,cursor.id]);
+  assert.ok(older.rows.every(run=>!first.rows.some(newer=>newer.id===run.id)));
+  const quiet=await page([null,['notification_dispatch']]);
+  assert.ok(quiet.rows.every(run=>run.job!=='notification_dispatch'||run.status==='failed'));
+  assert.ok(quiet.rows.some(run=>run.job==='notification_dispatch'&&run.status==='failed'));
+  assert.equal((await page(['fixtures_daily'])).rows.length,1);
+  await db.exec("reset role; delete from operations_job_runs where job in ('notification_dispatch','fixtures_daily','fixtures_expired')");
   const snapshotRuns=(await q("select snh_operations_system_log('membership_snapshot') entries"))[0].entries;
   assert.deepEqual(snapshotRuns.map(run=>run.status).sort(),['failed','succeeded','succeeded']);
   assert.deepEqual(snapshotRuns.filter(run=>run.status==='succeeded').map(run=>run.change_count).sort(),[0,1]);

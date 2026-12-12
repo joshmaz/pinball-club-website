@@ -1,6 +1,7 @@
 (function () {
   var forwardUsage, selectedEmailEvent;
   var systemLog = null, systemLogSource = '', systemLogExpanded = false;
+  var systemLogExclusions = new Set(), systemLogVersion = 0, systemExclusionsExpanded = false;
   var systemSourceNames = {
     email_forward: 'Email forwards', email_unassigned: 'Unassigned email',
     cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
@@ -442,10 +443,15 @@
     });
   }
 
-  async function loadSystemLog(source) {
+  async function loadSystemLog(cursor) {
+    var args = { p_source: systemLogSource || null, p_excluded: Array.from(systemLogExclusions) };
+    if (cursor) {
+      args.p_before_started_at = cursor.started_at;
+      args.p_before_id = cursor.id;
+    }
     try {
-      var rows = await rpc('snh_operations_system_log', source ? { p_source: source } : {});
-      return Array.isArray(rows) ? rows : null;
+      var page = await rpc('snh_operations_system_log_page', args);
+      return Array.isArray(page?.rows) && Array.isArray(page.sources) ? page : null;
     } catch { return null; }
   }
 
@@ -485,20 +491,45 @@
     var label = el('label', 'Source ', recent);
     var source = el('select', null, label);
     el('option', 'All sources', source).value = '';
-    var jobs = [...new Set(['email_forward', 'email_unassigned'].concat(snapshot.jobs.map(function (run) { return run.job; })))];
+    var jobs = (systemLog?.sources || []).slice();
     if (systemLogSource && !jobs.includes(systemLogSource)) jobs.push(systemLogSource);
     jobs.sort(function (a, b) { return systemSourceName(a).localeCompare(systemSourceName(b)); });
     jobs.forEach(function (job) { el('option', systemSourceName(job), source).value = job; });
     source.value = systemLogSource;
 
+    var exclusions = el('details', null, recent);
+    exclusions.open = systemExclusionsExpanded;
+    exclusions.hidden = Boolean(systemLogSource) || !jobs.length;
+    exclusions.addEventListener('toggle', function () { systemExclusionsExpanded = exclusions.open; });
+    el('summary', 'Choose sources to hide', exclusions);
+    el('p', 'Failed runs remain visible from hidden sources.', exclusions);
+    jobs.forEach(function (job) {
+      var option = el('label', null, el('div', null, exclusions));
+      var input = el('input', null, option);
+      input.type = 'checkbox';
+      input.checked = systemLogExclusions.has(job);
+      el('span', ' ' + systemSourceName(job), option);
+      input.addEventListener('change', function () {
+        if (input.checked) systemLogExclusions.add(job);
+        else systemLogExclusions.delete(job);
+        return refreshPage(false);
+      });
+    });
+
     var results = el('div', null, recent);
     results.setAttribute('aria-live', 'polite');
-    function show(runs) {
+    var older = el('button', 'Load older', recent);
+    older.type = 'button';
+    var pageStatus = el('p', null, recent);
+    pageStatus.setAttribute('role', 'status');
+    function show(page) {
+      var runs = page?.rows;
+      older.hidden = !page?.has_more;
       results.replaceChildren();
       if (!runs) {
         el('p', 'System activity unavailable.', results);
       } else if (!runs.length) {
-        el('p', 'No runs recorded in the last 30 days.', results);
+        el('p', 'No runs match these filters in the last 30 days.', results);
       } else {
         var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], results);
         runs.forEach(function (run) {
@@ -518,18 +549,30 @@
       }
     }
     show(systemLog);
-    var request = 0;
-    source.addEventListener('change', async function () {
-      var selected = source.value, requested = ++request;
-      systemLogSource = selected;
-      systemLog = null;
-      results.replaceChildren();
-      el('p', 'Loading system activity…', results);
-      var runs = await loadSystemLog(selected);
-      if (requested === request && systemLogSource === selected) {
-        systemLog = runs;
-        show(runs);
+    async function refreshPage(append) {
+      var version = ++systemLogVersion;
+      var previous = systemLog;
+      var cursor = append ? previous.rows[previous.rows.length - 1] : null;
+      older.disabled = true;
+      pageStatus.textContent = append ? 'Loading older runs…' : 'Loading system activity…';
+      if (!append) results.replaceChildren();
+      var page = await loadSystemLog(cursor);
+      if (version !== systemLogVersion) return;
+      older.disabled = false;
+      if (!page && append) {
+        pageStatus.textContent = 'Older runs could not load. Try again.';
+        return;
       }
+      pageStatus.textContent = '';
+      if (append) page.rows = previous.rows.concat(page.rows);
+      systemLog = page;
+      show(page);
+    }
+    older.addEventListener('click', function () { return refreshPage(true); });
+    source.addEventListener('change', function () {
+      systemLogSource = source.value;
+      exclusions.hidden = Boolean(systemLogSource) || !jobs.length;
+      return refreshPage(false);
     });
   }
 
@@ -1025,9 +1068,9 @@
       if (eventId && /^[0-9a-f-]{36}$/i.test(eventId)) {
         try { selectedEmailEvent = await rpc('snh_operations_email_event', { p_id: eventId }); } catch { /* expired or unavailable */ }
       }
-      var source = systemLogSource;
-      var runs = await loadSystemLog(source);
-      if (source === systemLogSource) systemLog = runs;
+      var version = ++systemLogVersion;
+      var page = await loadSystemLog();
+      if (version === systemLogVersion) systemLog = page;
     }
     try { aiUsage = await rpc('snh_ai_usage_snapshot'); } catch { aiUsage = null; }
     try {var deliveries=await rpc('snh_publishing_discord_status');publishingDeliveries=Array.isArray(deliveries)?deliveries:null;} catch {publishingDeliveries=null;}
