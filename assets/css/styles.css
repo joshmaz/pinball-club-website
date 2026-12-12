@@ -3373,6 +3373,22 @@ footer {
   width: auto;
 }
 
+#member-audit-module,
+#member-audit-flag-key {
+  box-sizing: border-box;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  color: var(--text-main);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-divider);
+  border-radius: 6px;
+}
+
+#member-audit-flag-key { inline-size: 16rem; }
+#member-audit-module:disabled { opacity: 0.65; }
+
 .member-audit-short-label {
   display: block;
   max-inline-size: clamp(7rem, 25vw, 16rem);
