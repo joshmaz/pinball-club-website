@@ -3376,9 +3376,8 @@ footer {
 #member-audit-module,
 #member-audit-flag-key {
   box-sizing: border-box;
-  min-block-size: 44px;
   max-inline-size: 100%;
-  padding: 0.5rem 0.65rem;
+  padding: 0.25rem 0.45rem;
   font: inherit;
   color: var(--text-main);
   background: var(--bg-panel);
@@ -3386,7 +3385,7 @@ footer {
   border-radius: 6px;
 }
 
-#member-audit-flag-key { inline-size: 16rem; }
+#member-audit-flag-key { inline-size: 24ch; }
 #member-audit-module:disabled { opacity: 0.65; }
 
 .member-audit-short-label {
