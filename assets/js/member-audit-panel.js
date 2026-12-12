@@ -381,14 +381,14 @@
       lead = before.external && data.external ? "External forwarding address changed" :
         aliasDestination(before, names.before) + " → " + destination;
     }
-    addAuditHeading(cell, lead);
-    if (typeof data.enabled === "boolean") elAliasStatus(cell, data.enabled ? "Forwarding enabled" : "Forwarding disabled");
+    appendAliasDetail(cell, lead);
+    if (typeof data.enabled === "boolean") appendAliasDetail(cell, data.enabled ? "Forwarding enabled" : "Forwarding disabled");
     if (data.external && typeof data.confirmed === "boolean") {
-      elAliasStatus(cell, data.confirmed ? "External destination confirmed" : "External destination not confirmed");
+      appendAliasDetail(cell, data.confirmed ? "External destination confirmed" : "External destination not confirmed");
     }
   }
 
-  function elAliasStatus(cell, text) {
+  function appendAliasDetail(cell, text) {
     var status = document.createElement("p");
     status.textContent = text;
     cell.appendChild(status);

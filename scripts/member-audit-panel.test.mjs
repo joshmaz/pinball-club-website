@@ -33,9 +33,9 @@ test("generic labels and values remain readable", () => {
 });
 
 test("audit rows preview meaningful changes and expand to show the record and reason", async () => {
-  function element() {
+  function element(tag) {
     return {
-      children: [], textContent: "", hidden: false, value: "", checked: false,
+      tag, children: [], textContent: "", hidden: false, value: "", checked: false,
       classList: { toggle() {} },
       appendChild(child) { this.children.push(child); },
       append(...children) { this.children.push(...children); },
@@ -128,6 +128,7 @@ test("audit rows preview meaningful changes and expand to show the record and re
   assert.equal(rows[20].children[3].textContent, "Alias reassigned");
   assert.equal(rows[20].children[3].children.length, 0);
   assert.equal(rows[20].children[4].children[0].textContent, "club@example.test");
+  assert.equal(rows[21].children[0].children[1].tag, "p");
   assert.equal(rows[21].children[0].children[1].textContent, "Alex → Joshua");
   assert.equal(rows[23].children[0].children[1].textContent, "Forwarding destination: Joshua (current member name)");
 });
