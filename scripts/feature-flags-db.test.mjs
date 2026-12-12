@@ -129,6 +129,7 @@ test('feature flag SQL evaluation, access, registration and atomic audit', async
   await t.test('review and flag Audit extend the administrator surface without changing runtime', async () => {
     await db.exec('reset role');
     await db.exec(await migration('20261205230100_feature_flag_administration'));
+    await db.exec(await migration('20261212183045_feature_flag_audit_search'));
     await db.query("update public.members set display_name = 'Fixture Administrator' where user_id = $1", [admin]);
     const nextDate = await value("((now() at time zone 'America/New_York')::date + 90)::text");
     const reviewFlag = (date, timestamp, reason, key = previous.key) =>
@@ -139,6 +140,7 @@ test('feature flag SQL evaluation, access, registration and atomic audit', async
       await assert.rejects(value('snh_list_feature_flags()'), { code: '42501' });
       await assert.rejects(reviewFlag(nextDate, enabled.updated_at, 'Unauthorized review'), { code: '42501' });
       await assert.rejects(value("snh_feature_flag_audit_history('release_fixture')"), { code: '42501' });
+      await assert.rejects(value("snh_feature_flag_audit_search('fixture')"), { code: '42501' });
     }
     await session('authenticated', admin);
     await assert.rejects(reviewFlag('2000-01-01', enabled.updated_at, 'Invalid date'), { code: '22023' });
@@ -156,6 +158,11 @@ test('feature flag SQL evaluation, access, registration and atomic audit', async
 
     const history = await value("snh_feature_flag_audit_history('release_fixture')");
     assert.deepEqual(history.map(entry => entry.action), ['review', 'update']);
+    assert.deepEqual(await value("snh_feature_flag_audit_history('fixture')"), []);
+    assert.deepEqual(await value("snh_feature_flag_audit_search('LEASE_FIX')"), history);
+    assert.deepEqual(await value("snh_feature_flag_audit_search('%')"), []);
+    assert.deepEqual(await value('snh_feature_flag_audit_search($1, $2, $3)',
+      ['fixture', history[0].created_at, history[0].id]), [history[1]]);
     assert.equal(history[0].actor_label, 'Fixture Administrator');
     assert.equal(history[0].metadata.reason, 'Complete the pilot first');
     assert.deepEqual(history[0].old_data, { review_on: '2000-01-01' });

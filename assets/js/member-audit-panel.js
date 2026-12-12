@@ -1,21 +1,23 @@
 (function () {
   var section, tableBody, status, moduleSelect, automatedCheckbox, olderButton;
-  var flagInput, clearFlag, flagKey = "", queuedRefresh = false;
+  var flagInput, clearFlag, flagKey = "", flagSearch = false, queuedRefresh = false;
   var cursor = null;
 
   function validKey(value) {
     return /^[a-z][a-z0-9_]{0,79}$/.test(value || "") ? value : "";
   }
 
-  function setFlag(value) {
-    flagKey = validKey(value);
+  function setFlag(value, partial) {
+    flagSearch = partial === true;
+    flagKey = flagSearch ? String(value || "").trim().slice(0, 80) : validKey(value);
     if (flagInput) flagInput.value = flagKey;
     if (clearFlag) clearFlag.hidden = !flagKey;
     if (flagKey && moduleSelect) moduleSelect.value = "operations";
     if (!window.location) return;
     var url = new URL(window.location.href);
-    if (flagKey) url.searchParams.set("flagKey", flagKey);
-    else url.searchParams.delete("flagKey");
+    url.searchParams.delete("flagKey");
+    url.searchParams.delete("flagSearch");
+    if (flagKey) url.searchParams.set(flagSearch ? "flagSearch" : "flagKey", flagKey);
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }
   var initialized = false;
@@ -596,23 +598,25 @@
     moduleSelect.disabled = true;
     automatedCheckbox.disabled = true;
     if (olderButton) olderButton.disabled = true;
-    var requestedFlag = flagKey;
+    var requestedFlag = flagKey, requestedSearch = flagSearch;
     try {
       var rows = await window.SNHMemberPortal.listAuditHistoryForAdmin({
         module: moduleSelect.value,
         flagKey: requestedFlag,
+        flagSearch: requestedSearch,
         showAutomated: automatedCheckbox.checked,
         beforeCreatedAt: older && cursor ? cursor.created_at : null,
         beforeId: older && cursor ? cursor.id : null
       });
-      if (requestedFlag !== flagKey) return;
+      if (requestedFlag !== flagKey || requestedSearch !== flagSearch) return;
       rows.forEach(function (entry) { try { showRow(entry || {}); } catch (_) { /* Keep other records visible. */ } });
       if (rows.length) cursor = rows[rows.length - 1];
       else if (!older) cursor = null;
       olderButton.hidden = rows.length < pageSize;
       status.textContent = tableBody.children.length
         ? "Showing " + (tableBody.children.length / 2) + " recent change(s)."
-        : flagKey ? "No changes recorded for " + flagKey + "." : "No changes recorded yet.";
+        : flagKey ? (flagSearch ? 'No flag changes match "' + flagKey + '".' :
+          "No changes recorded for " + flagKey + ".") : "No changes recorded yet.";
     } catch (error) {
       status.textContent = "Could not load change history: " +
         (error && error.message ? error.message : "Please try again.");
@@ -643,7 +647,13 @@
     flagInput = document.getElementById("member-audit-flag-key");
     if (flagInput) {
       var params = new URLSearchParams(window.location.search);
-      if (params.get("section") === "audit") flagKey = validKey(params.get("flagKey"));
+      if (params.get("section") === "audit") {
+        flagKey = validKey(params.get("flagKey"));
+        if (!flagKey && params.has("flagSearch")) {
+          flagKey = params.get("flagSearch").trim().slice(0, 80);
+          flagSearch = Boolean(flagKey);
+        }
+      }
       clearFlag = document.getElementById("member-audit-flag-clear");
       flagInput.value = flagKey;
       clearFlag.hidden = !flagKey;
@@ -654,7 +664,7 @@
       });
       document.getElementById("member-audit-flag-form").addEventListener("submit", function (event) {
         event.preventDefault();
-        setFlag(flagInput.value.trim());
+        setFlag(flagInput.value, true);
         void load(false);
       });
     }

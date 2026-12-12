@@ -100,4 +100,11 @@ test("flag Audit deep links and filter changes stay scoped to the selected key",
   await panel.load(false);
   assert.equal(calls[2].flagKey, "another_flag");
   assert.equal(window.location.searchParams.get("flagKey"), "another_flag");
+  nodes.get("member-audit-flag-key").value = " Roadmap ";
+  nodes.get("member-audit-flag-form").listeners.submit({preventDefault() {}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls[3].flagKey, "Roadmap");
+  assert.equal(calls[3].flagSearch, true);
+  assert.equal(window.location.searchParams.get("flagSearch"), "Roadmap");
+  assert.equal(window.location.searchParams.has("flagKey"), false);
 });

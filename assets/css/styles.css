@@ -3362,6 +3362,17 @@ footer {
 .member-audit-row:hover, .member-audit-row.is-expanded { background: var(--bg-sidebar-hover); }
 .member-audit-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .member-audit-row-note { display: block; margin-top: 0.2rem; color: var(--text-muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+#member-audit-section .members-admin-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#member-audit-section .members-admin-toolbar .members-sidebar-link {
+  width: auto;
+}
+
 .member-audit-short-label {
   display: block;
   max-inline-size: clamp(7rem, 25vw, 16rem);

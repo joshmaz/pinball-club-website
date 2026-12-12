@@ -460,7 +460,9 @@
       p_before_id: options.beforeId || null
     };
     var result = options.flagKey
-      ? await client.rpc("snh_feature_flag_audit_history", Object.assign({ p_key: options.flagKey }, paging))
+      ? options.flagSearch
+        ? await client.rpc("snh_feature_flag_audit_search", Object.assign({ p_query: options.flagKey }, paging))
+        : await client.rpc("snh_feature_flag_audit_history", Object.assign({ p_key: options.flagKey }, paging))
       : await client.rpc("snh_audit_history_for_admin", Object.assign({
         p_module: options.module || null, p_show_automated: options.showAutomated === true, p_limit: 50
       }, paging));
