@@ -740,7 +740,7 @@
         var section = el('section', null, content); section.className = 'operations-provider';
         el('h4', names[p], section);
         var config = configuration && configuration.providers.find(function (x) { return x.provider === p; });
-        el('p', 'Configuration: ' + (!config || config.configured === null ? 'Unknown / not connected' : config.configured ? 'Configured' : 'Not configured') + ' | ' + health(providerRows(p)), section);
+        el('p', (p === 'pintips' ? 'Automatic sync: ' : 'Configuration: ') + (!config || config.configured === null ? 'Unknown / not connected' : config.configured ? 'Configured' : 'Not configured') + ' | ' + health(providerRows(p)), section);
         if (config && config.note) el('p', config.note, section);
         if (p === 'pinballmap') {
           if (config) el('p','Worker scheduler credential: ' + (config.scheduler_configured ? 'Present' : 'Missing'),section);
