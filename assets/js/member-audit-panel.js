@@ -463,7 +463,9 @@
     addCell(row, entry.actor_label || "System");
     addCell(row, label(entry.module || ""));
     var change = changes(entry);
-    var actionCell = addCell(row, isTemplateTest(entry) ? "Template test" : label(entry.action || ""));
+    var isPinTips = entry.entity_type === "pintips_import" && entry.action === "import";
+    var actionCell = addCell(row, isTemplateTest(entry) ? "Template test" :
+      isPinTips ? "PinTips updated" : label(entry.action || ""));
     var summary = changeSummary(entry, change);
     if (summary) {
       var preview = document.createElement("span");

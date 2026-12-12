@@ -61,6 +61,12 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await db.exec(await source('20261211024500_game_ticket_audit_history.sql'));
   await db.exec(await source('20261211030230_pintips_game_audit_breakdown.sql'));
   await db.exec(await source('20261211161614_pinballmap_game_audit_summary.sql'));
+  const reference=await source('20261112224344_game_reference_data.sql');
+  await db.exec(reference.slice(reference.indexOf('create table public.opdb_reference_snapshots'),
+    reference.indexOf('alter table public.opdb_reference_snapshots')));
+  await db.exec("insert into opdb_reference_snapshots(id,source_url,storage_path,content_sha256,byte_size,entry_count,ipdb_mapping_count,status) values (gen_random_uuid(),'source','path',repeat('a',64),1,1,0,'succeeded')");
+  await db.exec("insert into opdb_reference_entries(snapshot_id,opdb_id,opdb_group,name) select id,'Gmissing','Gmissing','Fantasy / Fairy' from opdb_reference_snapshots");
+  await db.exec(await source('20261212165021_pintips_catalog_audit_and_system_details.sql'));
   assert.deepEqual(await q(`select
     has_function_privilege('anon','public.snh_pintips_finish(uuid,jsonb)','execute') as anon,
     has_function_privilege('authenticated','public.snh_pintips_finish(uuid,jsonb)','execute') as authenticated,
@@ -213,7 +219,7 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   assert.equal(initialTipAudit.actor_user_id,uid(1));
   const [rush]=await q("select id,title from games where slug='rush'");
   assert.deepEqual(initialTipAudit.metadata.game_changes,
-    [{opdb_group:'Gtest',added:1,edited:0,vote_only:0,removed:0,games:[rush]}]);
+    [{opdb_group:'Gtest',added:1,edited:0,vote_only:0,removed:0,games:[rush],opdb_name:null}]);
   await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
   const sameTips=(await q('select snh_pintips_begin() id'))[0].id;
   const [{ctid}]=await q('select ctid::text from pintips where tip_id=1');
@@ -247,10 +253,9 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await q('select snh_pintips_finish($1,$2)',[mixedTips,JSON.stringify(tips)]);
   const mixedAudit=await audit(mixedTips);
   assert.equal(mixedAudit.length,1);
-  assert.deepEqual(mixedAudit[0].new_data,{added:1,changed:1,removed:0,vote_only:1});
+  assert.deepEqual(mixedAudit[0].new_data,{added:0,changed:1,removed:0,vote_only:1});
   assert.deepEqual(mixedAudit[0].metadata.game_changes,[
-    {opdb_group:'Gmissing',added:1,edited:0,vote_only:0,removed:0,games:[]},
-    {opdb_group:'Gtest',added:0,edited:0,vote_only:1,removed:0,games:[rush,{id:uid(81),title:'Rush Premium'}]}
+    {opdb_group:'Gtest',added:0,edited:0,vote_only:1,removed:0,games:[rush,{id:uid(81),title:'Rush Premium'}],opdb_name:null}
   ]);
   await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
   tips[0].opdb_group='Gmissing';
@@ -258,9 +263,23 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   const movedTips=(await q('select snh_pintips_begin() id'))[0].id;
   await q('select snh_pintips_finish($1,$2)',[movedTips,JSON.stringify(tips)]);
   const [movedAudit]=await audit(movedTips);
-  assert.deepEqual(movedAudit.new_data,{added:0,changed:1,removed:1,vote_only:0});
+  assert.deepEqual(movedAudit.new_data,{added:0,changed:0,removed:1,vote_only:0});
   assert.deepEqual(movedAudit.metadata.game_changes.map(({opdb_group,added,removed})=>[opdb_group,added,removed]),
-    [['Gmissing',1,1],['Gtest',0,1]]);
+    [['Gtest',0,1]]);
+  const [{entries:tipLog}]=await q("select snh_operations_system_log('pintips_import') entries");
+  const mixedRun=tipLog.find(run=>run.id===mixedTips);
+  assert.equal(mixedRun.pintips_counts.added,1);
+  assert.deepEqual(mixedRun.pintips_game_changes[0],
+    {opdb_group:'Gmissing',added:1,edited:0,vote_only:0,removed:0,games:[],opdb_name:'Fantasy / Fairy'});
+  await db.exec("update operations_job_runs set started_at=now()-interval '1 minute' where job='pintips_import'");
+  tips.push({...tips[0],tip_id:2});
+  const unmatchedTips=(await q('select snh_pintips_begin() id'))[0].id;
+  await q('select snh_pintips_finish($1,$2)',[unmatchedTips,JSON.stringify(tips)]);
+  assert.deepEqual(await audit(unmatchedTips),[]);
+  const [{entries:unmatchedLog}]=await q("select snh_operations_system_log('pintips_import') entries");
+  const unmatchedRun=unmatchedLog.find(run=>run.id===unmatchedTips);
+  assert.equal(unmatchedRun.pintips_counts.added,1);
+  assert.equal(unmatchedRun.pintips_game_changes[0].opdb_name,'Fantasy / Fairy');
   const announcement=uid(80);
   await q("insert into publishing_discord(entry_id,status,snapshot) values ($1,'pending',jsonb_build_object('starts_at',now()-interval '1 day','ends_at',now()+interval '1 day'))",[announcement]);
   const firstLease=(await q('select snh_claim_publishing_discord() claim'))[0].claim.lease_id;

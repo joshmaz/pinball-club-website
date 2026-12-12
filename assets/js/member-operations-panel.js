@@ -6,7 +6,7 @@
     cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
     membership_snapshot: 'Membership snapshots', notification_dispatch: 'Notification dispatch',
     opdb_reference_sync: 'OPDB reference archive', pinballmap_ingest: 'Pinball Map ingest',
-    pintips_import: 'PinTips import', publishing_discord: 'Discord publishing'
+    pintips_import: 'PinTips sync', publishing_discord: 'Discord publishing'
   };
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
@@ -410,8 +410,36 @@
     if (typeof counts.unchanged !== 'number') {
       return counts.added + ' added, ' + counts.changed + ' changed, ' + counts.removed + ' removed.';
     }
-    return counts.added + ' added, ' + counts.changed + ' content changes, ' + counts.removed +
+    return counts.added + ' added, ' + counts.changed + ' changed, ' + counts.removed +
       ' removed, ' + counts.timestamp_only + ' timestamp-only updates, ' + counts.unchanged + ' unchanged.';
+  }
+
+  function renderPinTipsRun(run, parent) {
+    var counts = run.pintips_counts;
+    var details = el('details', null, parent);
+    var summary = el('summary', 'PinTips sync (' + [counts.changed, counts.added, counts.removed].join(', ') + ')', details);
+    summary.setAttribute('aria-label', 'PinTips sync. ' + pinTipsChanges(counts));
+    el('p', pinTipsChanges(counts), details);
+    var groups = run.pintips_game_changes;
+    if (!Array.isArray(groups)) {
+      el('p', 'This run recorded totals only.', details);
+      return;
+    }
+    if (!groups.some(function (group) { return group.games.length; })) {
+      el('p', 'No club catalog games affected.', details);
+    }
+    if (!groups.length) return;
+    var list = el('ul', null, details);
+    groups.forEach(function (group) {
+      var name = group.games.map(function (game) { return game.title; }).join(' / ') ||
+        group.opdb_name || group.opdb_group;
+      var changes = [
+        group.edited && group.edited + ' changed', group.added && group.added + ' added',
+        group.removed && group.removed + ' removed', group.vote_only && group.vote_only + ' vote-only'
+      ].filter(Boolean).join(' · ');
+      var item = el('li', name + ' · ' + changes, list);
+      if (!group.games.length) el('small', ' · No club catalog match', item);
+    });
   }
 
   async function loadSystemLog(source) {
@@ -480,11 +508,11 @@
           el('small', run.id, el('div', null, job));
           el('td', run.severity, row);
           var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
-          if (run.pintips_counts) result += ' · ' + pinTipsChanges(run.pintips_counts);
-          else if (run.change_count === 0) result += ' · No changes';
+          if (run.change_count === 0) result += ' · No changes';
           else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
           if (run.outcome) result = emailOutcome(run);
-          var details = el('td', result, row);
+          var details = el('td', run.pintips_counts ? null : result, row);
+          if (run.pintips_counts) renderPinTipsRun(run, details);
           if (run.alias) el('p', run.alias + ' · ' + (run.subject || '(No subject)'), details);
         });
       }

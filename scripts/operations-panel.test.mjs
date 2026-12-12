@@ -202,7 +202,10 @@ test('Overview shows severity, no-change results and run IDs', async () => {
    severity:'info',trigger:'scheduled',change_count:0};
  const pinTips={...run,id:'pintips-id',job:'pintips_import',
    pintips_counts:{added:0,changed:0,removed:0,timestamp_only:2,unchanged:8}};
- const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null},pinTips]);
+ const unmatched={...pinTips,id:'unmatched',
+   pintips_counts:{added:1,changed:0,removed:0,timestamp_only:0,unchanged:8},
+   pintips_game_changes:[{opdb_group:'Gr8zQ',opdb_name:'Fantasy / Fairy',added:1,edited:0,removed:0,vote_only:0,games:[]}]};
+ const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null},pinTips,unmatched]);
  f.panel.init(['club_admin']);
  await f.panel.load();
  const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
@@ -215,7 +218,11 @@ test('Overview shows severity, no-change results and run IDs', async () => {
  assert.match(overview,/Recent system activity/);
  assert.match(overview,/run-id info succeeded \(scheduled\) · No changes/);
  assert.match(overview,/failed-id error failed/);
- assert.match(overview,/0 content changes, 0 removed, 2 timestamp-only updates, 8 unchanged/);
+ assert.match(overview,/PinTips sync \(0, 0, 0\)/);
+ assert.match(overview,/0 changed, 0 removed, 2 timestamp-only updates, 8 unchanged/);
+ assert.match(overview,/PinTips sync \(0, 1, 0\)/);
+ assert.match(overview,/Fantasy \/ Fairy · 1 added.*No club catalog match/);
+ assert.match(overview,/No club catalog games affected/);
 });
 
 test('Source includes every recorded job and requests filtered history from the server',async()=>{
