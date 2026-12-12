@@ -439,7 +439,7 @@
         group.removed && group.removed + ' removed', group.vote_only && group.vote_only + ' vote-only'
       ].filter(Boolean).join(' · ');
       var item = el('li', name + ' · ' + changes, list);
-      if (!group.games.length) el('small', ' · No club catalog match', item);
+      el('small', group.games.length ? ' · Matched club catalog' : ' · No club catalog match', item);
     });
   }
 

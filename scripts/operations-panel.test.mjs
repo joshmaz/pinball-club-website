@@ -212,7 +212,9 @@ test('Overview shows severity, no-change results and run IDs', async () => {
  const unmatched={...pinTips,id:'unmatched',
    pintips_counts:{added:1,changed:0,removed:0,timestamp_only:0,unchanged:8},
    pintips_game_changes:[{opdb_group:'Gr8zQ',opdb_name:'Fantasy / Fairy',added:1,edited:0,removed:0,vote_only:0,games:[]}]};
- const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null},pinTips,unmatched]);
+ const matched={...unmatched,id:'matched',
+   pintips_game_changes:[{...unmatched.pintips_game_changes[0],games:[{id:'rush',title:'Rush'}]}]};
+ const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null},pinTips,unmatched,matched]);
  f.panel.init(['club_admin']);
  await f.panel.load();
  const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
@@ -230,6 +232,7 @@ test('Overview shows severity, no-change results and run IDs', async () => {
  assert.match(overview,/PinTips sync \(0, 1, 0\)/);
  assert.match(overview,/Fantasy \/ Fairy · 1 added.*No club catalog match/);
  assert.match(overview,/No club catalog games affected/);
+ assert.match(overview,/Rush · 1 added.*Matched club catalog/);
 });
 
 test('System activity finds sources off the first page and excludes routine runs before paging',async()=>{
