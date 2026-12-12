@@ -144,7 +144,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
       );
       create table public.audit_log (
         module text, action text, actor_user_id uuid, entity_type text, entity_id text,
-        new_data jsonb, id uuid primary key default gen_random_uuid(), created_at timestamptz default now()
+        old_data jsonb, new_data jsonb, metadata jsonb, id uuid primary key default gen_random_uuid(), created_at timestamptz default now()
       );
       create function private.snh_require_operations_admin() returns void language plpgsql as $$
       begin
@@ -165,6 +165,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
       budget.indexOf('-- Retain just the latest incident')));
     await db.exec(await readMigration('20261205155951_email_forwarding_aliases.sql'));
     await db.exec(await readMigration('20261205223934_rescue_unassigned_mail.sql'));
+    await db.exec(await readMigration('20261212182107_email_alias_audit_labels.sql'));
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);
@@ -200,6 +201,16 @@ test('alias routing isolates private mail and tracks one accepted forward across
     assert.equal(await value('select public.snh_has_my_email_alias()'), true);
     await query("select set_config('request.jwt.claim.sub',$1,false)", [uid(106)]);
     assert.equal(await value('select public.snh_has_my_email_alias()'), false);
+    const aliasAudit = () => query("select old_data,new_data,metadata from audit_log where action='alias_saved' and entity_id=$1", [alias]);
+    assert.equal((await aliasAudit())[0].metadata.alias_destination_labels.after, 'Fixture Member');
+    assert.equal(await save(alias, { member: uid(7), revision: await revision(alias) }), true);
+    const reassigned = (await aliasAudit()).find(entry => entry.metadata.alias_event === 'reassigned');
+    assert.deepEqual(reassigned.metadata.alias_destination_labels, {before:'Fixture Member',after:'Fixture Webmaster'});
+    assert.equal(reassigned.old_data.member_id, member);
+    assert.equal(reassigned.new_data.member_id, uid(7));
+    assert.equal(await save(alias, { member: uid(7), enabled:false, revision:await revision(alias) }), true);
+    assert.ok((await aliasAudit()).some(entry => entry.metadata.alias_event === 'disabled'));
+    assert.equal(await save(alias, { member, revision: await revision(alias) }), true);
     assert.equal(await save(board, { destination: 'board@example.org', label: 'Board mailbox' }), false);
     assert.equal(await save(board, { destination: alias, label: 'Board mailbox', webmaster: true }), false);
     assert.equal(await save(board, { destination: 'team@where.resend.app', label: 'Board mailbox', webmaster: true }), false);

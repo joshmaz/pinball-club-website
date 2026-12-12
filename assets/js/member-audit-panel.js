@@ -1,21 +1,23 @@
 (function () {
   var section, tableBody, status, moduleSelect, automatedCheckbox, olderButton;
-  var flagInput, clearFlag, flagKey = "", queuedRefresh = false;
+  var flagInput, clearFlag, flagKey = "", flagSearch = false, queuedRefresh = false;
   var cursor = null;
 
   function validKey(value) {
     return /^[a-z][a-z0-9_]{0,79}$/.test(value || "") ? value : "";
   }
 
-  function setFlag(value) {
-    flagKey = validKey(value);
+  function setFlag(value, partial) {
+    flagSearch = partial === true;
+    flagKey = flagSearch ? String(value || "").trim().slice(0, 80) : validKey(value);
     if (flagInput) flagInput.value = flagKey;
     if (clearFlag) clearFlag.hidden = !flagKey;
     if (flagKey && moduleSelect) moduleSelect.value = "operations";
     if (!window.location) return;
     var url = new URL(window.location.href);
-    if (flagKey) url.searchParams.set("flagKey", flagKey);
-    else url.searchParams.delete("flagKey");
+    url.searchParams.delete("flagKey");
+    url.searchParams.delete("flagSearch");
+    if (flagKey) url.searchParams.set(flagSearch ? "flagSearch" : "flagKey", flagKey);
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }
   var initialized = false;
@@ -132,6 +134,22 @@
     }) };
   }
 
+  function isAliasSave(entry) {
+    return entry.entity_type === "email_alias" && entry.action === "alias_saved";
+  }
+
+  function aliasAction(entry) {
+    var actions = { assigned: "Alias assigned", reassigned: "Alias reassigned",
+      unassigned: "Alias unassigned", enabled: "Alias enabled", disabled: "Alias disabled" };
+    return actions[object(entry.metadata).alias_event] || "Alias saved";
+  }
+
+  function aliasDestination(data, name) {
+    if (data.external === true) return "External address";
+    if (data.member_id) return name || "Member name unavailable";
+    return "No forwarding destination";
+  }
+
   function isTemplateTest(entry) {
     return entry.entity_type === "email_template" && entry.action === "template_test_requested";
   }
@@ -144,6 +162,7 @@
 
   function recordName(entry) {
     var after = object(entry.new_data), before = object(entry.old_data), context = object(entry.metadata);
+    if (isAliasSave(entry)) return entry.entity_id;
     if (isTemplateTest(entry)) {
       return context.record_label || label(String(entry.entity_id || "").replace(/^snhpc-|-v\d+$/g, ""));
     }
@@ -193,6 +212,7 @@
   }
 
   function changeSummary(entry, change) {
+    if (isAliasSave(entry)) return "";
     if (isTemplateTest(entry)) {
       var outcomes = { submitted: "Accepted", rejected: "Rejected", unknown: "Unconfirmed" };
       return outcomes[object(entry.metadata).outcome] || "Requested";
@@ -353,6 +373,29 @@
     cell.appendChild(reference);
   }
 
+  function renderAliasDetails(cell, entry) {
+    var data = object(entry.new_data), before = object(entry.old_data);
+    var metadata = object(entry.metadata), names = object(metadata.alias_destination_labels);
+    var destination = aliasDestination(data, metadata.alias_event ? names.after : entry.current_destination_label);
+    if (!metadata.alias_event && entry.current_destination_label) destination += " (current member name)";
+    var lead = "Forwarding destination: " + destination;
+    if (metadata.alias_event === "reassigned" || metadata.alias_event === "unassigned") {
+      lead = before.external && data.external ? "External forwarding address changed" :
+        aliasDestination(before, names.before) + " → " + destination;
+    }
+    appendAliasDetail(cell, lead);
+    if (typeof data.enabled === "boolean") appendAliasDetail(cell, data.enabled ? "Forwarding enabled" : "Forwarding disabled");
+    if (data.external && typeof data.confirmed === "boolean") {
+      appendAliasDetail(cell, data.confirmed ? "External destination confirmed" : "External destination not confirmed");
+    }
+  }
+
+  function appendAliasDetail(cell, text) {
+    var status = document.createElement("p");
+    status.textContent = text;
+    cell.appendChild(status);
+  }
+
   function renderDetails(cell, entry, change, recordType, name) {
     if (name || (entry.entity_id && entry.entity_type !== "pintips_import")) {
       var record = document.createElement("p");
@@ -374,7 +417,9 @@
       legacyNote.textContent = "This entry stored the form submission. The saved values were not captured.";
       cell.appendChild(legacyNote);
     }
-    if (isTemplateTest(entry)) {
+    if (isAliasSave(entry)) {
+      renderAliasDetails(cell, entry);
+    } else if (isTemplateTest(entry)) {
       addAuditHeading(cell, templateOutcome(entry));
       var result = object(entry.metadata);
       var testData = object(entry.new_data);
@@ -463,7 +508,9 @@
     addCell(row, entry.actor_label || "System");
     addCell(row, label(entry.module || ""));
     var change = changes(entry);
-    var actionCell = addCell(row, isTemplateTest(entry) ? "Template test" : label(entry.action || ""));
+    var isPinTips = entry.entity_type === "pintips_import" && entry.action === "import";
+    var actionCell = addCell(row, isAliasSave(entry) ? aliasAction(entry) : isTemplateTest(entry) ? "Template test" :
+      isPinTips ? "PinTips updated" : label(entry.action || ""));
     var summary = changeSummary(entry, change);
     if (summary) {
       var preview = document.createElement("span");
@@ -475,15 +522,16 @@
     var recordType = (entry.module === "games" && gameTypes[entry.entity_type]) || label(entry.entity_type || "record");
     var name = recordName(entry);
     var isTicket = entry.entity_type === "club_issue";
-    var recordCell = addCell(row, isTicket ? "" : name || recordType);
+    var shortLabel = isTicket || isAliasSave(entry);
+    var recordCell = addCell(row, shortLabel ? "" : name || recordType);
     recordCell.className = "member-audit-record-cell";
-    if (isTicket) {
-      var gameTitle = object(object(entry.metadata).record_snapshot).game_title;
-      var ticketLabel = document.createElement("span");
-      ticketLabel.className = "member-audit-ticket-label";
-      ticketLabel.textContent = gameTitle || recordType;
-      if (gameTitle) ticketLabel.title = gameTitle;
-      recordCell.appendChild(ticketLabel);
+    if (shortLabel) {
+      var shortName = isTicket ? object(object(entry.metadata).record_snapshot).game_title : name;
+      var shortRecord = document.createElement("span");
+      shortRecord.className = "member-audit-short-label";
+      shortRecord.textContent = shortName || recordType;
+      if (shortName) shortRecord.title = shortName;
+      recordCell.appendChild(shortRecord);
     } else if (name) {
       var type = document.createElement("span");
       type.className = "member-audit-row-note";
@@ -550,23 +598,25 @@
     moduleSelect.disabled = true;
     automatedCheckbox.disabled = true;
     if (olderButton) olderButton.disabled = true;
-    var requestedFlag = flagKey;
+    var requestedFlag = flagKey, requestedSearch = flagSearch;
     try {
       var rows = await window.SNHMemberPortal.listAuditHistoryForAdmin({
         module: moduleSelect.value,
         flagKey: requestedFlag,
+        flagSearch: requestedSearch,
         showAutomated: automatedCheckbox.checked,
         beforeCreatedAt: older && cursor ? cursor.created_at : null,
         beforeId: older && cursor ? cursor.id : null
       });
-      if (requestedFlag !== flagKey) return;
+      if (requestedFlag !== flagKey || requestedSearch !== flagSearch) return;
       rows.forEach(function (entry) { try { showRow(entry || {}); } catch (_) { /* Keep other records visible. */ } });
       if (rows.length) cursor = rows[rows.length - 1];
       else if (!older) cursor = null;
       olderButton.hidden = rows.length < pageSize;
       status.textContent = tableBody.children.length
         ? "Showing " + (tableBody.children.length / 2) + " recent change(s)."
-        : flagKey ? "No changes recorded for " + flagKey + "." : "No changes recorded yet.";
+        : flagKey ? (flagSearch ? 'No flag changes match "' + flagKey + '".' :
+          "No changes recorded for " + flagKey + ".") : "No changes recorded yet.";
     } catch (error) {
       status.textContent = "Could not load change history: " +
         (error && error.message ? error.message : "Please try again.");
@@ -597,7 +647,13 @@
     flagInput = document.getElementById("member-audit-flag-key");
     if (flagInput) {
       var params = new URLSearchParams(window.location.search);
-      if (params.get("section") === "audit") flagKey = validKey(params.get("flagKey"));
+      if (params.get("section") === "audit") {
+        flagKey = validKey(params.get("flagKey"));
+        if (!flagKey && params.has("flagSearch")) {
+          flagKey = params.get("flagSearch").trim().slice(0, 80);
+          flagSearch = Boolean(flagKey);
+        }
+      }
       clearFlag = document.getElementById("member-audit-flag-clear");
       flagInput.value = flagKey;
       clearFlag.hidden = !flagKey;
@@ -608,7 +664,7 @@
       });
       document.getElementById("member-audit-flag-form").addEventListener("submit", function (event) {
         event.preventDefault();
-        setFlag(flagInput.value.trim());
+        setFlag(flagInput.value, true);
         void load(false);
       });
     }
