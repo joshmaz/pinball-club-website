@@ -74,7 +74,12 @@ test("audit rows preview meaningful changes and expand to show the record and re
           run_id: eventId, stints: [], images: [] } },
       { id: "audit-10", module: "operations", entity_type: "email_template", entity_id: "snhpc-club-inbox-alert-v1",
         action: "template_test_requested", new_data: { ai_sample_used: false, recipient: "configured_test_inbox" },
-        metadata: { record_label: "Club Inbox alert", outcome: "submitted", provider_id: "provider-1" } }
+        metadata: { record_label: "Club Inbox alert", outcome: "submitted", provider_id: "provider-1" } },
+      { id: "audit-11", module: "operations", entity_type: "email_alias", entity_id: "club@example.test",
+        action: "alias_saved", old_data: { member_id: eventId }, new_data: { member_id: gameId, enabled: true },
+        metadata: { alias_event: "reassigned", alias_destination_labels: { before: "Alex", after: "Joshua" } } },
+      { id: "audit-12", module: "operations", entity_type: "email_alias", entity_id: "legacy@example.test",
+        action: "alias_saved", new_data: { member_id: gameId }, current_destination_label: "Joshua" }
     ];
   } } }, document: { getElementById: id => nodes.get(id), createElement: element }, navigator: {} };
   vm.runInNewContext(fs.readFileSync(new URL("../assets/js/member-audit-panel.js", import.meta.url), "utf8"), browser);
@@ -120,6 +125,11 @@ test("audit rows preview meaningful changes and expand to show the record and re
   assert.equal(rows[18].children[3].children[0].textContent, "Accepted");
   assert.equal(rows[18].children[4].textContent, "Club Inbox alert");
   assert.equal(rows[19].children[0].children[1].textContent, "Accepted by Resend");
+  assert.equal(rows[20].children[3].textContent, "Alias reassigned");
+  assert.equal(rows[20].children[3].children.length, 0);
+  assert.equal(rows[20].children[4].children[0].textContent, "club@example.test");
+  assert.equal(rows[21].children[0].children[1].textContent, "Alex → Joshua");
+  assert.equal(rows[23].children[0].children[1].textContent, "Forwarding destination: Joshua (current member name)");
 });
 
 test("Games history shows the owner change and drops legacy boolean and timestamp noise", () => {

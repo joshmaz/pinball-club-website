@@ -132,6 +132,22 @@
     }) };
   }
 
+  function isAliasSave(entry) {
+    return entry.entity_type === "email_alias" && entry.action === "alias_saved";
+  }
+
+  function aliasAction(entry) {
+    var actions = { assigned: "Alias assigned", reassigned: "Alias reassigned",
+      unassigned: "Alias unassigned", enabled: "Alias enabled", disabled: "Alias disabled" };
+    return actions[object(entry.metadata).alias_event] || "Alias saved";
+  }
+
+  function aliasDestination(data, name) {
+    if (data.external === true) return "External address";
+    if (data.member_id) return name || "Member name unavailable";
+    return "No forwarding destination";
+  }
+
   function isTemplateTest(entry) {
     return entry.entity_type === "email_template" && entry.action === "template_test_requested";
   }
@@ -144,6 +160,7 @@
 
   function recordName(entry) {
     var after = object(entry.new_data), before = object(entry.old_data), context = object(entry.metadata);
+    if (isAliasSave(entry)) return entry.entity_id;
     if (isTemplateTest(entry)) {
       return context.record_label || label(String(entry.entity_id || "").replace(/^snhpc-|-v\d+$/g, ""));
     }
@@ -193,6 +210,7 @@
   }
 
   function changeSummary(entry, change) {
+    if (isAliasSave(entry)) return "";
     if (isTemplateTest(entry)) {
       var outcomes = { submitted: "Accepted", rejected: "Rejected", unknown: "Unconfirmed" };
       return outcomes[object(entry.metadata).outcome] || "Requested";
@@ -353,6 +371,29 @@
     cell.appendChild(reference);
   }
 
+  function renderAliasDetails(cell, entry) {
+    var data = object(entry.new_data), before = object(entry.old_data);
+    var metadata = object(entry.metadata), names = object(metadata.alias_destination_labels);
+    var destination = aliasDestination(data, metadata.alias_event ? names.after : entry.current_destination_label);
+    if (!metadata.alias_event && entry.current_destination_label) destination += " (current member name)";
+    var lead = "Forwarding destination: " + destination;
+    if (metadata.alias_event === "reassigned" || metadata.alias_event === "unassigned") {
+      lead = before.external && data.external ? "External forwarding address changed" :
+        aliasDestination(before, names.before) + " → " + destination;
+    }
+    addAuditHeading(cell, lead);
+    if (typeof data.enabled === "boolean") elAliasStatus(cell, data.enabled ? "Forwarding enabled" : "Forwarding disabled");
+    if (data.external && typeof data.confirmed === "boolean") {
+      elAliasStatus(cell, data.confirmed ? "External destination confirmed" : "External destination not confirmed");
+    }
+  }
+
+  function elAliasStatus(cell, text) {
+    var status = document.createElement("p");
+    status.textContent = text;
+    cell.appendChild(status);
+  }
+
   function renderDetails(cell, entry, change, recordType, name) {
     if (name || (entry.entity_id && entry.entity_type !== "pintips_import")) {
       var record = document.createElement("p");
@@ -374,7 +415,9 @@
       legacyNote.textContent = "This entry stored the form submission. The saved values were not captured.";
       cell.appendChild(legacyNote);
     }
-    if (isTemplateTest(entry)) {
+    if (isAliasSave(entry)) {
+      renderAliasDetails(cell, entry);
+    } else if (isTemplateTest(entry)) {
       addAuditHeading(cell, templateOutcome(entry));
       var result = object(entry.metadata);
       var testData = object(entry.new_data);
@@ -464,7 +507,7 @@
     addCell(row, label(entry.module || ""));
     var change = changes(entry);
     var isPinTips = entry.entity_type === "pintips_import" && entry.action === "import";
-    var actionCell = addCell(row, isTemplateTest(entry) ? "Template test" :
+    var actionCell = addCell(row, isAliasSave(entry) ? aliasAction(entry) : isTemplateTest(entry) ? "Template test" :
       isPinTips ? "PinTips updated" : label(entry.action || ""));
     var summary = changeSummary(entry, change);
     if (summary) {
@@ -477,15 +520,16 @@
     var recordType = (entry.module === "games" && gameTypes[entry.entity_type]) || label(entry.entity_type || "record");
     var name = recordName(entry);
     var isTicket = entry.entity_type === "club_issue";
-    var recordCell = addCell(row, isTicket ? "" : name || recordType);
+    var shortLabel = isTicket || isAliasSave(entry);
+    var recordCell = addCell(row, shortLabel ? "" : name || recordType);
     recordCell.className = "member-audit-record-cell";
-    if (isTicket) {
-      var gameTitle = object(object(entry.metadata).record_snapshot).game_title;
-      var ticketLabel = document.createElement("span");
-      ticketLabel.className = "member-audit-ticket-label";
-      ticketLabel.textContent = gameTitle || recordType;
-      if (gameTitle) ticketLabel.title = gameTitle;
-      recordCell.appendChild(ticketLabel);
+    if (shortLabel) {
+      var shortName = isTicket ? object(object(entry.metadata).record_snapshot).game_title : name;
+      var shortRecord = document.createElement("span");
+      shortRecord.className = "member-audit-short-label";
+      shortRecord.textContent = shortName || recordType;
+      if (shortName) shortRecord.title = shortName;
+      recordCell.appendChild(shortRecord);
     } else if (name) {
       var type = document.createElement("span");
       type.className = "member-audit-row-note";
