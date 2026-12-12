@@ -5,6 +5,27 @@ public snapshots for static mode and temporary database failures, not database
 backups. The refresh command performs GET requests only and never changes the
 database, authentication, storage, or permissions.
 
+## Staging S3 publisher
+
+The staging publisher exports the same public Games and Events data to the
+private, versioned snapshot bucket defined in `infrastructure/aws-staging.yaml`.
+Staging CloudFront serves `/snapshots/games.json` and `/snapshots/events.json`.
+The site deployment syncs a separate bucket. The publisher checks the staging
+Supabase hostname and the destination AWS account, and uses a role limited to
+the staging snapshot bucket. The website continues to use its existing reader
+until the source switch ships.
+
+The **Publish staging public snapshots** GitHub Actions workflow runs on a
+five-minute schedule from the default branch and supports manual dispatch from
+staging once GitHub registers the workflow on the default branch. GitHub can
+delay scheduled runs. The workflow uses the staging Supabase public secrets
+and GitHub OIDC. Each run validates both exports before uploading and compares
+content hashes so unchanged files keep their existing timestamps and versions.
+Check Actions for run health and each file's publish status. A failed export
+leaves both objects intact. Uploads are independent, so a partial S3 write
+failure leaves the last version of the failed dataset available and the next
+run retries it. Noncurrent versions are retained for 30 days.
+
 ## Refresh and check
 
 ```bash
