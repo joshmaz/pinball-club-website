@@ -579,15 +579,18 @@
   function renderSnapshotSource(parent) {
     if (window.location.hostname !== 'staging.snhpinballclub.com' || !allowed || !window.SNHPublicData) return;
     var panel = el('section', null, parent);
+    panel.className = 'operations-snapshot-source';
     el('h4', 'Public Games and Events read source', panel);
     var sourceStatus = el('p', 'Checking the public setting…', panel);
     sourceStatus.setAttribute('role', 'status');
-    var source = el('select', null, el('label', 'Preferred source ', panel));
+    var controls = el('div', null, panel);
+    controls.className = 'operations-snapshot-source-controls';
+    var source = el('select', null, el('label', 'Preferred source', controls));
     el('option', 'Database first', source).value = 'database-first';
     el('option', 'Published JSON first', source).value = 'json-first';
     var currentSource = null;
     var saving = false;
-    var save = button('Save read source', panel, async function () {
+    var save = button('Save read source', controls, async function () {
       if (saving || !currentSource || source.value === currentSource.mode) return;
       saving = true;
       save.disabled = source.disabled = refreshSource.disabled = true;
@@ -613,7 +616,7 @@
         syncControls();
       }
     });
-    var refreshSource = button('Check public setting', panel, loadSource);
+    var refreshSource = button('Check public setting', controls, loadSource);
     save.unavailable = function () { return saving || !currentSource || source.value === currentSource.mode; };
     source.unavailable = function () { return saving || !currentSource; };
     refreshSource.unavailable = function () { return saving; };
