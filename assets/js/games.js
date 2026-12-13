@@ -419,14 +419,8 @@ const MATCHPLAY_OPDB_ENTRY_BASE_URL = "https://app.matchplay.events/opdb/entries
 
 async function fetchGamesCatalogPayload() {
   const result = await window.SNHPublicData.loadGames();
-  const container = document.getElementById('games-list');
-  if (container) {
-    let note = document.getElementById('games-data-source-note');
-    if (!note) {
-      note = document.createElement('p');
-      note.id = 'games-data-source-note';
-      container.before(note);
-    }
+  const note = document.getElementById('games-data-source-note');
+  if (note) {
     note.hidden = true;
     void currentUserCanManageGames().then((allowed) => {
       note.hidden = !allowed;

@@ -62,11 +62,11 @@ function setup(t,name,options={}) {
   throw new Error('Unexpected fetch '+url);
  };
  t.mock.method(globalThis,'fetch',fakeFetch);
- new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived',sources[name])(
+ new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveSnapshotSource',sources[name])(
  {env:{get:k=>env[k]},serve:fn=>{handler=fn;}},
  (url,key,opts)=>createClient(url,key,{...opts,global:{...opts?.global,fetch:fakeFetch}}),
  async()=>{if(options.providerFails) throw new Error('private-token');return {data:{userId:123}};},
- async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload, getInboundSample, options.forwardReceived);
+ async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload, getInboundSample, options.forwardReceived, options.saveSnapshotSource);
  return {calls,request: (body,headers={Authorization:'Bearer user-session'})=>handler(new Request('https://function.test',{
  method:'POST',headers,body:JSON.stringify(body)}))};
 }
@@ -74,6 +74,31 @@ test('Operations rejects non-admins before configuration or tests',async t=>{
  const f=setup(t,'operations',{denied:true});
  assert.equal((await f.request({action:'test_matchplay'})).status,403);
  assert.equal(f.calls.length,2);
+});
+test('snapshot source changes require a website administrator on a supported project and a valid revision', async t => {
+ const env = { SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co' };
+ const revision = '6c76d069-3d02-443f-8c33-3f0da3946609';
+ const request = { action:'snapshot_source_save', mode:'json-first', revision };
+ const denied = setup(t,'operations',{ role:'inbox_member', env, saveSnapshotSource:async () => assert.fail('denied write') });
+ assert.equal((await denied.request(request)).status,403);
+ const other = setup(t,'operations',{ saveSnapshotSource:async () => assert.fail('unknown project write') });
+ assert.equal((await other.request(request)).status,403);
+ const admin = setup(t,'operations',{ env, saveSnapshotSource:async (environment, mode, expectedRevision) => {
+  assert.equal(environment,'staging');
+  assert.equal(expectedRevision,revision);
+  return { status:200, preference:{ schemaVersion:1, mode, revision } };
+ }});
+ assert.equal((await admin.request({ ...request, revision:null })).status,400);
+ assert.equal((await (await admin.request(request)).json()).preference.mode,'json-first');
+ const production = setup(t,'operations',{
+  env:{ SUPABASE_URL:'https://dawypferbucqanrkcdkj.supabase.co' },
+  saveSnapshotSource:async (environment, mode, expectedRevision) => {
+   assert.equal(environment,'production');
+   assert.equal(expectedRevision,revision);
+   return { status:200, preference:{ schemaVersion:1, mode, revision } };
+  }
+ });
+ assert.equal((await (await production.request({...request,mode:'database-first'})).json()).preference.mode,'database-first');
 });
 test('Template inventory documents the dispatcher templates and requires administrator access',async t=>{
  const denied=setup(t,'email-template-tester',{denied:true});
