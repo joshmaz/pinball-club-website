@@ -15,29 +15,45 @@ Supabase hostname and the destination AWS account, and uses a role limited to
 the staging snapshot bucket. The website continues to use its existing reader
 until the source switch ships.
 
-Apply both queue migrations to staging. Generate a random 32-byte token
+Apply the queue migrations to staging. Generate a random 32-byte token
 encoded as lowercase hex, store its SHA-256 hash in
 `private.public_snapshot_queue_credential`, and store the token as the GitHub
 Actions secret `STAGING_SNAPSHOT_QUEUE_KEY` before landing the PR. The public
 Supabase key can call the queue RPC only with this token, which authorizes
-reading and acknowledging pending revisions. Snapshot exports use the public
-key and public read policies.
+reading and acknowledging pending revisions and taking the publisher lease.
+Snapshot exports use the public key and public read policies.
 
-The workflow checks the pending queue roughly every five minutes once it is
-on the default branch. It reads up to 50 queued IDs per dataset and fetches
+In staging, a committed queued change wakes the `staging-snapshot-publisher`
+Edge Function via pg_net. A staging-only pg_cron job runs every five minutes
+to pick up throttled or failed wake-ups and any remaining backlog. The
+function reads up to 50 queued IDs per dataset and fetches
 only their current public records. Deleted and unpublished records are
 removed from the published file. An empty queue skips the export and S3.
 A successful write or verified no-op acknowledges only the revisions it read,
 so edits that arrive during publication remain queued. S3 conditional writes
 protect against overwriting a snapshot that changed during the run.
+The Edge worker and GitHub reconciliation share a database lease so they
+cannot write simultaneously. A crashed holder's lease expires automatically.
 
-A separate daily reconciliation compares all public records with the published
-files. It reports drift counts in the run summary before repairing the file.
+GitHub Actions runs the daily reconciliation. It compares all public records
+with the published files and reports drift counts before repairing a file.
 With a valid published file, it defers while edits are pending to avoid
 counting ordinary publication lag as drift. A missing or invalid file can be
 repaired without clearing the queue. There is no recurring full export other
-than this reconciliation. GitHub can delay scheduled runs. Noncurrent S3
-versions are retained for 30 days.
+than this reconciliation. GitHub schedules are registered from the default
+branch. Noncurrent S3 versions are retained for 30 days.
+
+For staging setup, deploy `infrastructure/aws-staging-snapshot-worker.yaml`
+in the staging AWS account. Store its scoped IAM access key in the staging
+Edge Function secrets `STAGING_SNAPSHOT_AWS_ACCESS_KEY_ID` and
+`STAGING_SNAPSHOT_AWS_SECRET_ACCESS_KEY`. Supply the same random wake secret
+to Edge Functions as `STAGING_SNAPSHOT_WAKE_SECRET` and to staging Vault as
+`snh_staging_snapshot_wake_secret`. Register the staging cron job named
+`snh-staging-snapshot-publisher-retry` with schedule `*/5 * * * *` and command
+`select private.wake_staging_snapshot_publisher();`. Inspect Edge Function
+logs for per-dataset outcomes and S3 version IDs, and GitHub Actions for
+reconciliation results. Rotate the scoped AWS key in staging by updating
+the Edge secrets and deactivating the prior key after confirming publication.
 
 ## Refresh and check
 
