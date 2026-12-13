@@ -5,6 +5,40 @@ public snapshots for static mode and temporary database failures, not database
 backups. The refresh command performs GET requests only and never changes the
 database, authentication, storage, or permissions.
 
+## Staging S3 publisher
+
+The staging publisher exports the same public Games and Events data to the
+private, versioned snapshot bucket defined in `infrastructure/aws-staging.yaml`.
+Staging CloudFront serves `/snapshots/games.json` and `/snapshots/events.json`.
+The site deployment syncs a separate bucket. The publisher checks the staging
+Supabase hostname and the destination AWS account, and uses a role limited to
+the staging snapshot bucket. The website continues to use its existing reader
+until the source switch ships.
+
+Apply both queue migrations to staging. Generate a random 32-byte token
+encoded as lowercase hex, store its SHA-256 hash in
+`private.public_snapshot_queue_credential`, and store the token as the GitHub
+Actions secret `STAGING_SNAPSHOT_QUEUE_KEY` before landing the PR. The public
+Supabase key can call the queue RPC only with this token, which authorizes
+reading and acknowledging pending revisions. Snapshot exports use the public
+key and public read policies.
+
+The workflow checks the pending queue roughly every five minutes once it is
+on the default branch. It reads up to 50 queued IDs per dataset and fetches
+only their current public records. Deleted and unpublished records are
+removed from the published file. An empty queue skips the export and S3.
+A successful write or verified no-op acknowledges only the revisions it read,
+so edits that arrive during publication remain queued. S3 conditional writes
+protect against overwriting a snapshot that changed during the run.
+
+A separate daily reconciliation compares all public records with the published
+files. It reports drift counts in the run summary before repairing the file.
+With a valid published file, it defers while edits are pending to avoid
+counting ordinary publication lag as drift. A missing or invalid file can be
+repaired without clearing the queue. There is no recurring full export other
+than this reconciliation. GitHub can delay scheduled runs. Noncurrent S3
+versions are retained for 30 days.
+
 ## Refresh and check
 
 ```bash
