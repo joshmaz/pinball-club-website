@@ -1,0 +1,35 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Staging-only S3 identity for the Supabase snapshot publisher.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+Resources:
+  SnapshotPublisherUser:
+    Type: AWS::IAM::User
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Authenticate the staging Supabase worker to the two snapshot objects.
+        must: Grant no bucket listing, deletion, or writes without an ETag precondition.
+    Properties:
+      UserName: !Sub "${AWS::StackName}"
+      Policies:
+        - PolicyName: PublishStagingSnapshotObjects
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/games.json"
+                  - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/events.json"
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/games.json"
+                  - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/events.json"
+                Condition:
+                  "Null":
+                    s3:if-match: 'false'
+Outputs:
+  SnapshotPublisherUserName:
+    Value: !Ref SnapshotPublisherUser

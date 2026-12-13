@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import data from '../assets/js/public-data.js';
 import { fetchSnapshot, refreshSnapshots, checkSnapshots, publicCredentials } from './snapshots.mjs';
-import { countDrift, mergeChangedRecords } from './publish-public-snapshots.mjs';
+import { countDrift, mergeChangedRecords, publishQueuedChanges } from '../supabase/functions/_shared/public-snapshot-changes.mjs';
 
 const id = '6c76d069-3d02-443f-8c33-3f0da3946609';
 const eventRow = { id, title: 'League', starts_at: '2026-09-21T00:30:00Z', external_url: 'https://example.com/league' };
@@ -42,6 +42,36 @@ test('queued edits replace or remove only affected IDs and daily drift ignores a
   assert.deepEqual(countDrift(original, published), { added: 1, changed: 1, removed: 1 });
   assert.deepEqual(countDrift(published, [...published].reverse()), { added: 0, changed: 0, removed: 0 });
   assert.throws(() => mergeChangedRecords('events', original, ['a'], changed), /unqueued record/);
+});
+
+test('Edge publisher skips idle work and acknowledges a changed revision only after writing', async () => {
+  assert.deepEqual(await publishQueuedChanges('events', { readQueue: async () => [] }), { outcome: 'idle' });
+  const calls = [];
+  const worker = {
+    readQueue: async () => [{ record_id: id, revision: 'revision-1' }],
+    readPublished: async () => ({ data: [data.eventFromRow(eventRow)] }),
+    exportRecords: async (_dataset, ids) => {
+      assert.deepEqual(ids, [id]);
+      return [];
+    },
+    writePublished: async (_dataset, _published, rows) => {
+      assert.deepEqual(rows, []);
+      calls.push('write');
+      return { VersionId: 'new-version' };
+    },
+    acknowledge: async (_dataset, revisions) => {
+      assert.deepEqual(revisions, ['revision-1']);
+      calls.push('ack');
+    },
+  };
+  assert.deepEqual(await publishQueuedChanges('events', worker),
+    { outcome: 'published', queued: 1, exported: 0, version: 'new-version' });
+  assert.deepEqual(calls, ['write', 'ack']);
+  await assert.rejects(publishQueuedChanges('events', {
+    ...worker,
+    writePublished: async () => { throw new Error('S3 rejected write'); },
+    acknowledge: async () => assert.fail('failed upload must remain queued'),
+  }), /S3 rejected write/);
 });
 
 test('event snapshot preserves edit UUIDs and maps the current schema only', () => {

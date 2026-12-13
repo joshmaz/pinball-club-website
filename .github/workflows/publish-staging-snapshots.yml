@@ -1,25 +1,9 @@
-name: Publish staging public snapshots
+name: Reconcile staging public snapshots
 
 on:
-  push:
-    branches: [staging]
-    paths:
-      - .github/workflows/publish-staging-snapshots.yml
-      - scripts/publish-public-snapshots.mjs
-      - scripts/snapshots.mjs
-      - assets/js/public-data.js
-      - supabase/migrations/20261213002629_public_snapshot_change_queue.sql
-      - supabase/migrations/20261213004117_public_snapshot_queue_token.sql
   schedule:
-    - cron: '2-57/5 * * * *'
     - cron: '14 9 * * *'
   workflow_dispatch:
-    inputs:
-      mode:
-        description: Publisher mode
-        type: choice
-        options: [incremental, reconcile]
-        default: incremental
 
 permissions:
   contents: read
@@ -44,10 +28,9 @@ jobs:
           aws-region: us-east-1
           allowed-account-ids: '049145893448'
           role-to-assume: arn:aws:iam::049145893448:role/snhpc-staging-site-snapshot-publisher
-      - name: Check and publish public snapshots
+      - name: Compare and reconcile public snapshots
         env:
           SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
           STAGING_SNAPSHOT_QUEUE_KEY: ${{ secrets.STAGING_SNAPSHOT_QUEUE_KEY }}
-          SNAPSHOT_MODE: ${{ inputs.mode || (github.event.schedule == '14 9 * * * *' && 'reconcile') || 'incremental' }}
-        run: node scripts/publish-public-snapshots.mjs "$SNAPSHOT_MODE"
+        run: node scripts/publish-public-snapshots.mjs
