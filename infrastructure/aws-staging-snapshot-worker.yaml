@@ -22,11 +22,13 @@ Resources:
                 Resource:
                   - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/games.json"
                   - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/events.json"
+                  - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/read-source.json"
               - Effect: Allow
                 Action: s3:PutObject
                 Resource:
                   - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/games.json"
                   - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/events.json"
+                  - !Sub "arn:${AWS::Partition}:s3:::snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}/snapshots/read-source.json"
                 Condition:
                   "Null":
                     s3:if-match: 'false'

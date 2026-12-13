@@ -576,6 +576,70 @@
     });
   }
 
+  function renderSnapshotSource(parent) {
+    if (window.location.hostname !== 'staging.snhpinballclub.com' || !allowed || !window.SNHPublicData) return;
+    var panel = el('section', null, parent);
+    el('h4', 'Public Games and Events read source', panel);
+    var sourceStatus = el('p', 'Checking the public setting…', panel);
+    sourceStatus.setAttribute('role', 'status');
+    var source = el('select', null, el('label', 'Preferred source ', panel));
+    el('option', 'Database first', source).value = 'database-first';
+    el('option', 'Published JSON first', source).value = 'json-first';
+    var currentSource = null;
+    var saving = false;
+    var save = button('Save read source', panel, async function () {
+      if (saving || !currentSource || source.value === currentSource.mode) return;
+      saving = true;
+      save.disabled = source.disabled = refreshSource.disabled = true;
+      sourceStatus.textContent = 'Publishing source preference…';
+      try {
+        var saved = await edge('snapshot_source_save', { mode: source.value, revision: currentSource.revision });
+        sourceStatus.textContent = 'Saved. Waiting for confirmation through CloudFront…';
+        for (var attempt = 0; attempt < 5; attempt++) {
+          var observed = await window.SNHPublicData.readSourcePreference().catch(function () { return null; });
+          if (observed && observed.revision === saved.preference.revision) {
+            setSource(observed);
+            return;
+          }
+          await new Promise(function (resolve) { setTimeout(resolve, 500); });
+        }
+        currentSource = null;
+        sourceStatus.textContent = 'Saved, but the public URL has not confirmed the change. Check again.';
+      } catch (error) {
+        currentSource = null;
+        sourceStatus.textContent = error.message + ' Check the public setting before retrying.';
+      } finally {
+        saving = false;
+        syncControls();
+      }
+    });
+    var refreshSource = button('Check public setting', panel, loadSource);
+    save.unavailable = function () { return saving || !currentSource || source.value === currentSource.mode; };
+    source.unavailable = function () { return saving || !currentSource; };
+    refreshSource.unavailable = function () { return saving; };
+    source.addEventListener('change', syncControls);
+
+    function syncControls() {
+      save.disabled = busy || save.unavailable();
+      source.disabled = busy || source.unavailable();
+      refreshSource.disabled = busy || refreshSource.unavailable();
+    }
+    function setSource(preference) {
+      currentSource = preference;
+      source.value = preference.mode;
+      sourceStatus.textContent = 'Confirmed on the public URL. ' + source.selectedOptions[0].textContent + '.';
+    }
+    async function loadSource() {
+      currentSource = null;
+      syncControls();
+      sourceStatus.textContent = 'Checking the public setting…';
+      try { setSource(await window.SNHPublicData.readSourcePreference()); }
+      catch { sourceStatus.textContent = 'The public setting is unavailable. Readers default to Database first.'; }
+      syncControls();
+    }
+    void loadSource();
+  }
+
   function render() {
     content.replaceChildren();
     tabs.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.section === current ? 'true' : 'false'); });
@@ -583,6 +647,7 @@
     content.hidden = current === 'audit';
     if (current === 'audit') return;
     if (current === 'feature-flags') {
+      renderSnapshotSource(content);
       if (featureFlags) featureFlags.render(content);
       return;
     }

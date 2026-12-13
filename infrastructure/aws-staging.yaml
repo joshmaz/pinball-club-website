@@ -65,6 +65,7 @@ Resources:
             Resource:
               - !Sub "${SnapshotBucket.Arn}/snapshots/games.json"
               - !Sub "${SnapshotBucket.Arn}/snapshots/events.json"
+              - !Sub "${SnapshotBucket.Arn}/snapshots/read-source.json"
             Condition:
               StringEquals:
                 AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${StagingDistribution}"
