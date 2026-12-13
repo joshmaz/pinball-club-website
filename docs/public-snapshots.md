@@ -15,10 +15,10 @@ Supabase hostname and the destination AWS account, and uses a role limited to
 the staging snapshot bucket. The website continues to use its existing reader
 until the source switch ships.
 
-The **Publish staging public snapshots** GitHub Actions workflow runs on a
-five-minute schedule from the default branch and supports manual dispatch from
-staging once GitHub registers the workflow on the default branch. GitHub can
-delay scheduled runs. The workflow uses the staging Supabase public secrets
+The **Publish staging public snapshots** GitHub Actions workflow runs when its
+code lands on staging and on a five-minute schedule from the default branch.
+It supports manual dispatch once GitHub registers the workflow on the default
+branch. GitHub can delay scheduled runs. The workflow uses the staging Supabase public secrets
 and GitHub OIDC. Each run validates both exports before uploading and compares
 content hashes so unchanged files keep their existing timestamps and versions.
 Check Actions for run health and each file's publish status. A failed export
