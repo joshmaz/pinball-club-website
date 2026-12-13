@@ -643,6 +643,39 @@
     void loadSource();
   }
 
+  async function renderSnapshotReceipts(parent) {
+    var section = el('section', null, parent);
+    section.className = 'operations-provider';
+    el('h4', 'Snapshot publication receipts', section);
+    var message = el('p', 'Loading publication receipts…', section);
+    try {
+      var receipts = await rpc('snh_list_snapshot_publish_receipts');
+      if (!Array.isArray(receipts) || !receipts.length) {
+        message.textContent = 'No publication receipts recorded yet.';
+        return;
+      }
+      message.textContent = 'Latest ' + receipts.length + ' confirmed snapshot publications.';
+      receipts.forEach(function (receipt) {
+        var entry = el('details', null, section);
+        var label = receipt.dataset === 'games' ? 'Games' : 'Events';
+        var origin = receipt.origin === 'reconciliation' ? 'Reconciliation repair' : 'Queued edit';
+        el('summary', label + ' · ' + origin + ' · ' + date(receipt.published_at), entry);
+        var params = new URLSearchParams({ region: 'us-east-1', prefix: 'snapshots/' + receipt.dataset + '.json', versionId: receipt.s3_version });
+        var version = el('a', 'S3 version ' + receipt.s3_version, el('p', null, entry));
+        version.href = 'https://us-east-1.console.aws.amazon.com/s3/object/snhpc-staging-snapshots-049145893448-us-east-1?' + params.toString();
+        version.target = '_blank';
+        version.rel = 'noopener noreferrer';
+        var records = el('ul', null, entry);
+        receipt.changes.forEach(function (record) {
+          el('li', record.kind + ' · ' + record.title + ' (' + record.id + ')', records);
+        });
+        if (receipt.revisions.length) el('p', receipt.revisions.length + ' queue revisions processed.', entry);
+      });
+    } catch {
+      message.textContent = 'Publication receipts are unavailable.';
+    }
+  }
+
   function render() {
     content.replaceChildren();
     tabs.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.section === current ? 'true' : 'false'); });
@@ -907,6 +940,7 @@
       if (cursor) button('Load older messages',content,function () { loadMessages(true); });
     }
     if (current === 'jobs') {
+      if (window.location?.hostname === 'staging.snhpinballclub.com') void renderSnapshotReceipts(content);
       el('p','Schedules are managed by the existing scheduler. Import history starts when tracking was enabled.',content);
       var jobs = [{key:'notification_dispatch',name:'Notification dispatcher'},{key:'cache_cleanup',name:'Cache cleanup'},{key:'pintips_import',name:'PinTips import'},{key:'opdb_reference_sync',name:'OPDB reference archive'},{key:'ipdb_reference_sync',name:'IPDB reference archive'},{key:'pinballmap_ingest',name:'Pinball Map ingest'},{key:'membership_snapshot',name:'Membership snapshots'}];
       snapshot.jobs.forEach(function (r) { if (!jobs.some(function (j) { return j.key === r.job; })) jobs.push({key:r.job,name:r.job}); });

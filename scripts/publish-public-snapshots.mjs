@@ -3,11 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isDeepStrictEqual, promisify } from 'node:util';
+import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import publicData from '../assets/js/public-data.js';
 import { fetchSnapshot, publicCredentials } from './snapshots.mjs';
-import { countDrift } from '../supabase/functions/_shared/public-snapshot-changes.mjs';
+import { describeSnapshotChanges } from '../supabase/functions/_shared/public-snapshot-changes.mjs';
 
 const aws = promisify(execFile);
 const datasets = ['games', 'events'];
@@ -24,14 +24,18 @@ async function s3(command, dataset, options) {
   return JSON.parse(stdout);
 }
 
-async function readPublished(dataset, file) {
-  let etag;
+async function readPublished(dataset, file, receipt) {
+  let object;
   try {
-    ({ ETag: etag } = await s3('get-object', dataset, [file]));
+    object = await s3('get-object', dataset, [file]);
   } catch (error) {
     if (/\(NoSuchKey\).*GetObject/.test(error.stderr ?? '')) return { problem: 'missing snapshot' };
     throw error;
   }
+  const etag = object.ETag;
+  if (object.Metadata?.['publish-receipt']) await receipt({
+    p_id: object.Metadata['publish-receipt'], p_version: object.VersionId, p_published_at: object.LastModified,
+  });
   const body = await readFile(file, 'utf8');
   try {
     const payload = JSON.parse(body);
@@ -42,13 +46,14 @@ async function readPublished(dataset, file) {
   }
 }
 
-async function writePublished(dataset, file, published, records) {
+async function writePublished(dataset, file, published, records, receiptId) {
   const payload = publicData.createSnapshot(dataset, records);
   await writeFile(file, `${JSON.stringify(payload, null, 2)}\n`);
   return s3('put-object', dataset, [
     '--body', file, '--content-type', 'application/json',
     '--cache-control', 'public, max-age=0, s-maxage=30',
     '--checksum-algorithm', 'SHA256',
+    '--metadata', `publish-receipt=${receiptId}`,
     ...(published.etag ? ['--if-match', published.etag] : ['--if-none-match', '*']),
   ]);
 }
@@ -89,21 +94,27 @@ async function report(message) {
   }
 }
 
-async function reconcile(dataset, file) {
+async function reconcile(dataset, file, leaseId) {
+  const receipt = fields => queueRequest('snh_write_snapshot_publish_receipt', {
+    p_lease_id: leaseId, p_dataset: dataset, ...fields,
+  });
   const pending = await readQueue(dataset, 1);
-  const published = await readPublished(dataset, file);
+  const published = await readPublished(dataset, file, receipt);
   if (published.data && pending.length) return report(`${dataset}: reconciliation deferred while changes are pending.`);
   const current = (await fetchSnapshot(dataset))[dataset];
   if (published.data && (await readQueue(dataset, 1)).length) {
     return report(`${dataset}: reconciliation deferred because edits arrived during the comparison.`);
   }
 
-  const drift = countDrift(published.data ?? [], current);
-  if (published.data && !Object.values(drift).some(Boolean)) return report(`${dataset}: no drift.`);
+  const changes = describeSnapshotChanges(published.data ?? [], current);
+  if (published.data && !changes.length) return report(`${dataset}: no drift.`);
 
-  await report(`${dataset}: drift detected before repair (${drift.added} missing, ${drift.changed} changed, ${drift.removed} extra${published.problem ? `; ${published.problem}` : ''}).`);
-  const result = await writePublished(dataset, file, published, current);
-  await report(`${dataset}: drift repaired (S3 version ${result.VersionId}).`);
+  const count = kind => changes.filter(change => change.kind === kind).length;
+  await report(`${dataset}: drift detected before repair (${count('added')} missing, ${count('changed')} changed, ${count('removed')} extra${published.problem ? `; ${published.problem}` : ''}).`);
+  const id = await receipt({ p_origin: 'reconciliation', p_changes: changes });
+  const result = await writePublished(dataset, file, published, current, id);
+  await receipt({ p_id: id, p_version: result.VersionId, p_published_at: new Date().toISOString() });
+  await report(`${dataset}: drift repaired (S3 version ${result.VersionId}, receipt ${id}).`);
 }
 
 async function publish() {
@@ -117,7 +128,7 @@ async function publish() {
     if (!acquired) throw new Error('Reconciliation deferred because the staging publisher is busy. Rerun after it finishes.');
     const results = await Promise.allSettled(datasets.map(dataset => {
       const file = join(directory, `${dataset}.json`);
-      return reconcile(dataset, file);
+      return reconcile(dataset, file, leaseId);
     }));
     for (const result of results) {
       if (result.status === 'rejected') {

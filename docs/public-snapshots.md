@@ -55,6 +55,20 @@ logs for per-dataset outcomes and S3 version IDs, and GitHub Actions for
 reconciliation results. Rotate the scoped AWS key in staging by updating
 the Edge secrets and deactivating the prior key after confirming publication.
 
+## Staging publication receipts
+
+Website Administrators can find the latest 20 confirmed writes under
+**Operations → Jobs → Snapshot publication receipts**. Each receipt lists
+changed record IDs and links to the exact S3 object version. Queued edits
+include the processed queue revisions. Reconciliation repairs are identified
+separately. A receipt can cover several edits. Audit entries are separate.
+
+The writer creates the receipt before uploading and stores its ID in S3 object
+metadata. It records the returned version before acknowledging queued edits.
+If finalization fails after upload, either writer can recover the receipt
+from the current object's metadata while holding the shared publisher lease.
+No-op runs produce no receipt.
+
 ## Staging read source
 
 On `staging.snhpinballclub.com`, the Games, Events, and homepage game readers
