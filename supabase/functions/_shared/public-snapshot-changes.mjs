@@ -10,14 +10,22 @@ export function mergeChangedRecords(dataset, published, recordIds, changed) {
   });
 }
 
-export function countDrift(published, current) {
+export function describeSnapshotChanges(published, current) {
   const before = new Map(published.map(record => [record.id, record]));
   const after = new Map(current.map(record => [record.id, record]));
-  return {
-    added: current.filter(record => !before.has(record.id)).length,
-    changed: current.filter(record => before.has(record.id) && !isDeepStrictEqual(before.get(record.id), record)).length,
-    removed: published.filter(record => !after.has(record.id)).length,
-  };
+  const change = (record, kind) => ({ id: record.id, title: record.title || record.name, kind });
+  return [
+    ...current.filter(record => !before.has(record.id)).map(record => change(record, 'added')),
+    ...current.filter(record => before.has(record.id) && !isDeepStrictEqual(before.get(record.id), record))
+      .map(record => change(record, 'changed')),
+    ...published.filter(record => !after.has(record.id)).map(record => change(record, 'removed')),
+  ];
+}
+
+export function countDrift(published, current) {
+  const counts = { added: 0, changed: 0, removed: 0 };
+  for (const { kind } of describeSnapshotChanges(published, current)) counts[kind]++;
+  return counts;
 }
 
 export async function publishQueuedChanges(dataset, { readQueue, readPublished, exportRecords, writePublished, acknowledge }) {
@@ -28,11 +36,12 @@ export async function publishQueuedChanges(dataset, { readQueue, readPublished, 
   const ids = entries.map(entry => entry.record_id);
   const changed = await exportRecords(dataset, ids);
   const records = mergeChangedRecords(dataset, published.data, ids, changed);
-  const drift = countDrift(published.data, records);
-  const write = Object.values(drift).some(Boolean)
-    ? await writePublished(dataset, published, records)
+  const changes = describeSnapshotChanges(published.data, records);
+  const revisions = entries.map(entry => entry.revision);
+  const write = changes.length
+    ? await writePublished(dataset, published, records, changes, revisions)
     : null;
   // An edit that arrives during this run has a new revision and remains queued.
-  await acknowledge(dataset, entries.map(entry => entry.revision));
+  await acknowledge(dataset, revisions);
   return { outcome: write ? 'published' : 'unchanged', queued: ids.length, exported: changed.length, version: write?.VersionId };
 }

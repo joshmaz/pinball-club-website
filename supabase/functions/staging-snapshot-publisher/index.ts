@@ -65,29 +65,49 @@ Deno.serve(async (request) => {
     if (!response.ok) throw new Error(`Queue acknowledgment failed (HTTP ${response.status}).`);
   }
 
+  async function receipt(dataset: Dataset, fields: Record<string, unknown>) {
+    const response = await fetch(`${project}/rest/v1/rpc/snh_write_snapshot_publish_receipt`, {
+      method: "POST",
+      headers: { ...internalHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_lease_id: leaseId, p_dataset: dataset, ...fields }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) throw new Error(`Snapshot receipt could not be recorded (HTTP ${response.status}).`);
+    return await response.json();
+  }
+
   async function readPublished(dataset: Dataset) {
     const response = await aws.fetch(`${bucket}/snapshots/${dataset}.json`, {
       headers: snapshotHeaders, signal: AbortSignal.timeout(20000),
     });
     const etag = response.headers.get("ETag");
     if (!response.ok || !etag) throw new Error(`Snapshot read failed (HTTP ${response.status}); reconcile if missing.`);
+    const pendingReceipt = response.headers.get("x-amz-meta-publish-receipt");
+    if (pendingReceipt) await receipt(dataset, {
+      p_id: pendingReceipt, p_version: response.headers.get("x-amz-version-id"),
+      p_published_at: response.headers.get("Last-Modified"),
+    });
     const { data } = publicData.validateSnapshot(dataset, await response.json(), { requireMetadata: true });
     return { etag, data };
   }
 
-  async function writePublished(dataset: Dataset, published: { etag: string }, records: unknown[]) {
+  async function writePublished(dataset: Dataset, published: { etag: string }, records: unknown[], changes: unknown[], revisions: string[]) {
     const payload = publicData.createSnapshot(dataset, records);
+    const id = await receipt(dataset, { p_origin: "queued edit", p_changes: changes, p_revisions: revisions });
     const response = await aws.fetch(`${bucket}/snapshots/${dataset}.json`, {
       method: "PUT",
       headers: {
         ...snapshotHeaders, "If-Match": published.etag, "Content-Type": "application/json",
         "Cache-Control": "public, max-age=0, s-maxage=30",
+        "x-amz-meta-publish-receipt": id,
       },
       body: JSON.stringify(payload, null, 2) + "\n",
       signal: AbortSignal.timeout(20000),
     });
     if (!response.ok) throw new Error(`Snapshot write failed (HTTP ${response.status}); changes remain queued.`);
-    return { VersionId: response.headers.get("x-amz-version-id") };
+    const version = response.headers.get("x-amz-version-id");
+    await receipt(dataset, { p_id: id, p_version: version, p_published_at: response.headers.get("Date") || new Date().toISOString() });
+    return { VersionId: version };
   }
 
   try {
