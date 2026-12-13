@@ -9,6 +9,7 @@ on:
       - scripts/snapshots.mjs
       - assets/js/public-data.js
       - supabase/migrations/20261213002629_public_snapshot_change_queue.sql
+      - supabase/migrations/20261213004117_public_snapshot_queue_token.sql
   schedule:
     - cron: '2-57/5 * * * *'
     - cron: '14 9 * * *'

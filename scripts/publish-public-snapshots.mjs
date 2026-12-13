@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual, promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import publicData from '../assets/js/public-data.js';
-import { fetchSnapshot } from './snapshots.mjs';
+import { fetchSnapshot, publicCredentials } from './snapshots.mjs';
 
 const aws = promisify(execFile);
 const datasets = ['games', 'events'];
@@ -51,18 +51,22 @@ async function writePublished(dataset, file, published, records) {
   ]);
 }
 
-async function queueRequest(dataset, method, parameters) {
-  const key = process.env.STAGING_SNAPSHOT_QUEUE_KEY?.trim();
-  if (!key) throw new Error('STAGING_SNAPSHOT_QUEUE_KEY is required for the staging queue.');
-  const url = new URL('/rest/v1/public_snapshot_changes', stagingOrigin);
-  url.search = new URLSearchParams({ dataset: `eq.${dataset}`, ...parameters }).toString();
-  const response = await fetch(url, {
-    method,
-    headers: { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }) },
+async function queueRequest(dataset, parameters) {
+  const token = process.env.STAGING_SNAPSHOT_QUEUE_KEY?.trim();
+  if (!/^[0-9a-f]{64}$/.test(token ?? '')) {
+    throw new Error('A queue-only STAGING_SNAPSHOT_QUEUE_KEY is required.');
+  }
+  const { key } = publicCredentials(process.env);
+  const response = await fetch(`${stagingOrigin}/rest/v1/rpc/snh_public_snapshot_queue`, {
+    method: 'POST',
+    headers: {
+      apikey: key, 'Content-Type': 'application/json',
+      ...(key.startsWith('sb_publishable_') ? {} : { Authorization: `Bearer ${key}` }),
+    },
+    body: JSON.stringify({ p_token: token, p_dataset: dataset, ...parameters }),
     signal: AbortSignal.timeout(30000),
   });
-  if (!response.ok) throw new Error(`Staging ${dataset} queue ${method} failed (HTTP ${response.status}).`);
-  if (method === 'DELETE') return;
+  if (!response.ok) throw new Error(`Staging ${dataset} queue request failed (HTTP ${response.status}).`);
   const entries = await response.json();
   if (!Array.isArray(entries) || entries.some(entry => !uuid.test(entry?.record_id) || !uuid.test(entry?.revision))) {
     throw new Error(`Invalid staging ${dataset} queue response.`);
@@ -70,9 +74,7 @@ async function queueRequest(dataset, method, parameters) {
   return entries;
 }
 
-const readQueue = (dataset, limit) => queueRequest(dataset, 'GET', {
-  select: 'record_id,revision', order: 'queued_at.asc,record_id.asc', limit: String(limit),
-});
+const readQueue = (dataset, limit) => queueRequest(dataset, { p_limit: limit });
 
 export function mergeChangedRecords(dataset, published, recordIds, changed) {
   const affected = new Set(recordIds);
@@ -118,7 +120,7 @@ async function publishQueued(dataset, file) {
     await report(`${dataset}: no public changes for ${ids.length} queued IDs.`);
   }
   // A concurrent edit replaces the revision, so acknowledging this batch leaves it pending.
-  await queueRequest(dataset, 'DELETE', { revision: `in.(${entries.map(entry => entry.revision).join(',')})` });
+  await queueRequest(dataset, { p_revisions: entries.map(entry => entry.revision) });
 }
 
 async function reconcile(dataset, file) {

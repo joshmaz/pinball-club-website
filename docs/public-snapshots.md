@@ -15,10 +15,13 @@ Supabase hostname and the destination AWS account, and uses a role limited to
 the staging snapshot bucket. The website continues to use its existing reader
 until the source switch ships.
 
-Apply the queue migration to staging and configure the GitHub Actions secret
-`STAGING_SNAPSHOT_QUEUE_KEY` with a staging server-side Supabase key before
-landing the PR. The queue is inaccessible to public callers. All snapshot
-exports still use the staging public key and public read policies.
+Apply both queue migrations to staging. Generate a random 32-byte token
+encoded as lowercase hex, store its SHA-256 hash in
+`private.public_snapshot_queue_credential`, and store the token as the GitHub
+Actions secret `STAGING_SNAPSHOT_QUEUE_KEY` before landing the PR. The public
+Supabase key can call the queue RPC only with this token, which authorizes
+reading and acknowledging pending revisions. Snapshot exports use the public
+key and public read policies.
 
 The workflow checks the pending queue roughly every five minutes once it is
 on the default branch. It reads up to 50 queued IDs per dataset and fetches
