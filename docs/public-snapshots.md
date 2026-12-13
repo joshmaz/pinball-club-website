@@ -55,6 +55,23 @@ logs for per-dataset outcomes and S3 version IDs, and GitHub Actions for
 reconciliation results. Rotate the scoped AWS key in staging by updating
 the Edge secrets and deactivating the prior key after confirming publication.
 
+## Staging read source
+
+On `staging.snhpinballclub.com`, the Games, Events, and homepage game readers
+look up `/snapshots/read-source.json` through CloudFront. A missing or invalid
+setting defaults to Database first. The alternate source is tried when the
+preferred source fails validation or is unavailable. A successful empty read
+is authoritative. The committed snapshots remain available during the pilot
+if both sources fail. Preview and production builds use the existing behavior.
+
+Staging website administrators can choose the preferred source in
+**Operations → Feature Flags → Public Games and Events read source**.
+The setting is written to the staging snapshot bucket with an ETag
+precondition and confirmed through the same public URL visitors use.
+Select Database first to roll back. The object is initialized by a one-time
+conditional upload with `schemaVersion: 1`, `mode: "database-first"`, and a UUID
+`revision`. CloudFront caches the setting for one second.
+
 ## Refresh and check
 
 ```bash
