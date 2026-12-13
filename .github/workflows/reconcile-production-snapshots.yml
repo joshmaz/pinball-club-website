@@ -1,0 +1,62 @@
+name: Reconcile production public snapshots
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: production-public-snapshot-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Compare and reconcile production public snapshots
+        env:
+          SNAPSHOT_RECONCILE_SECRET: ${{ secrets.PRODUCTION_SNAPSHOT_RECONCILE_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFile } from 'node:fs/promises';
+          import { setTimeout as delay } from 'node:timers/promises';
+
+          const secret = process.env.SNAPSHOT_RECONCILE_SECRET;
+          if (!secret) throw new Error('Production reconciliation credential is missing.');
+
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const response = await fetch('https://dawypferbucqanrkcdkj.supabase.co/functions/v1/production-snapshot-publisher', {
+              method: 'POST',
+              headers: { 'x-snapshot-reconcile-secret': secret },
+              signal: AbortSignal.timeout(125_000),
+            });
+            const result = await response.json();
+            if (!response.ok || !result.ok) {
+              console.error(JSON.stringify(result.outcomes ?? { status: response.status }));
+              throw new Error('Production snapshot reconciliation failed.');
+            }
+
+            const outcomes = Object.entries(result.outcomes ?? {});
+            const done = outcomes.length === 2 && outcomes.every(([, value]) => ['no drift', 'repaired'].includes(value.outcome));
+            if (done) {
+              const lines = outcomes.map(([dataset, value]) =>
+                value.outcome === 'no drift' ? `- ${dataset}: no drift` :
+                  `- ${dataset}: repaired ${value.counts.added} missing, ${value.counts.changed} changed, and ${value.counts.removed} extra records (S3 version ${value.version}, receipt ${value.receiptId})`
+              );
+              console.log(lines.join('\n'));
+              await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+              break;
+            }
+
+            console.log('Reconciliation deferred for pending publications or a busy publisher.');
+            if (attempt === 2) throw new Error('Reconciliation did not complete. Check the production publisher queue.');
+            await delay(15_000);
+          }
+          NODE
