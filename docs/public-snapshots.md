@@ -15,16 +15,26 @@ Supabase hostname and the destination AWS account, and uses a role limited to
 the staging snapshot bucket. The website continues to use its existing reader
 until the source switch ships.
 
-The **Publish staging public snapshots** GitHub Actions workflow runs when its
-code lands on staging and on a five-minute schedule from the default branch.
-It supports manual dispatch once GitHub registers the workflow on the default
-branch. GitHub can delay scheduled runs. The workflow uses the staging Supabase public secrets
-and GitHub OIDC. Each run validates both exports before uploading and compares
-content hashes so unchanged files keep their existing timestamps and versions.
-Check Actions for run health and each file's publish status. A failed export
-leaves both objects intact. Uploads are independent, so a partial S3 write
-failure leaves the last version of the failed dataset available and the next
-run retries it. Noncurrent versions are retained for 30 days.
+Apply the queue migration to staging and configure the GitHub Actions secret
+`STAGING_SNAPSHOT_QUEUE_KEY` with a staging server-side Supabase key before
+landing the PR. The queue is inaccessible to public callers. All snapshot
+exports still use the staging public key and public read policies.
+
+The workflow checks the pending queue roughly every five minutes once it is
+on the default branch. It reads up to 50 queued IDs per dataset and fetches
+only their current public records. Deleted and unpublished records are
+removed from the published file. An empty queue skips the export and S3.
+A successful write or verified no-op acknowledges only the revisions it read,
+so edits that arrive during publication remain queued. S3 conditional writes
+protect against overwriting a snapshot that changed during the run.
+
+A separate daily reconciliation compares all public records with the published
+files. It reports drift counts in the run summary before repairing the file.
+With a valid published file, it defers while edits are pending to avoid
+counting ordinary publication lag as drift. A missing or invalid file can be
+repaired without clearing the queue. There is no recurring full export other
+than this reconciliation. GitHub can delay scheduled runs. Noncurrent S3
+versions are retained for 30 days.
 
 ## Refresh and check
 

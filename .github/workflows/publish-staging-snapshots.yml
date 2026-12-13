@@ -8,9 +8,17 @@ on:
       - scripts/publish-public-snapshots.mjs
       - scripts/snapshots.mjs
       - assets/js/public-data.js
+      - supabase/migrations/20261213002629_public_snapshot_change_queue.sql
   schedule:
     - cron: '2-57/5 * * * *'
+    - cron: '14 9 * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Publisher mode
+        type: choice
+        options: [incremental, reconcile]
+        default: incremental
 
 permissions:
   contents: read
@@ -39,4 +47,6 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
-        run: node scripts/publish-public-snapshots.mjs
+          STAGING_SNAPSHOT_QUEUE_KEY: ${{ secrets.STAGING_SNAPSHOT_QUEUE_KEY }}
+          SNAPSHOT_MODE: ${{ inputs.mode || (github.event.schedule == '14 9 * * * *' && 'reconcile') || 'incremental' }}
+        run: node scripts/publish-public-snapshots.mjs "$SNAPSHOT_MODE"

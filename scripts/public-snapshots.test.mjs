@@ -5,11 +5,44 @@ import os from 'node:os';
 import path from 'node:path';
 import data from '../assets/js/public-data.js';
 import { fetchSnapshot, refreshSnapshots, checkSnapshots, publicCredentials } from './snapshots.mjs';
+import { countDrift, mergeChangedRecords } from './publish-public-snapshots.mjs';
 
 const id = '6c76d069-3d02-443f-8c33-3f0da3946609';
 const eventRow = { id, title: 'League', starts_at: '2026-09-21T00:30:00Z', external_url: 'https://example.com/league' };
 const env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'sb_publishable_test' };
 const response = (payload) => ({ ok: true, json: async () => payload });
+
+test('incremental exports query only affected event IDs and game slugs using public data filters', async () => {
+  const game = { id, slug: 'league-game', title: 'League Game' };
+  const queries = [];
+  const fetchImpl = async (url) => {
+    const request = new URL(url);
+    queries.push(request);
+    const rows = {
+      '/rest/v1/events': [eventRow],
+      '/rest/v1/games': [{ id, slug: game.slug }],
+      '/rest/v1/games_catalog_v1': [{ game }],
+    }[request.pathname];
+    return new Response(JSON.stringify(rows), { headers: { 'Content-Range': '0-0/1' } });
+  };
+  assert.equal((await fetchSnapshot('events', { env, fetchImpl, recordIds: [id] })).events[0].id, id);
+  assert.deepEqual((await fetchSnapshot('games', { env, fetchImpl, recordIds: [id] })).games, [game]);
+  assert.equal(queries[0].searchParams.get('id'), `in.(${id})`);
+  assert.equal(queries[0].searchParams.get('or'), '(published.eq.true,published.is.null)');
+  assert.equal(queries[1].searchParams.get('id'), `in.(${id})`);
+  assert.equal(queries[1].searchParams.get('deleted_at'), 'is.null');
+  assert.equal(queries[2].searchParams.get('slug'), 'in.("league-game")');
+});
+
+test('queued edits replace or remove only affected IDs and daily drift ignores array order', () => {
+  const original = [{ id: 'a', title: 'Before' }, { id: 'b', title: 'Remove' }, { id: 'c', title: 'Keep' }];
+  const changed = [{ id: 'a', title: 'After' }, { id: 'd', title: 'Add' }];
+  const published = mergeChangedRecords('events', original, ['a', 'b', 'd'], changed);
+  assert.deepEqual(published.map(record => record.id), ['a', 'c', 'd']);
+  assert.deepEqual(countDrift(original, published), { added: 1, changed: 1, removed: 1 });
+  assert.deepEqual(countDrift(published, [...published].reverse()), { added: 0, changed: 0, removed: 0 });
+  assert.throws(() => mergeChangedRecords('events', original, ['a'], changed), /unqueued record/);
+});
 
 test('event snapshot preserves edit UUIDs and maps the current schema only', () => {
   const event = data.eventFromRow({ ...eventRow, unpublished_private_field: 'never export' });
