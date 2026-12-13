@@ -33,17 +33,17 @@ test('directory labels map Basic and Full Access to existing inactive and active
 test('Events source note is hidden publicly and shown to permitted editors', async () => {
   const source = await read('assets/js/events.js');
   const fn = source.slice(source.indexOf('function setDataSourceNote('), source.indexOf('function startOfToday()'));
-  let note;
-  const container = { parentNode: { insertBefore(value) { note = value; } } };
+  assert.match(await read('events.html'), /<p id="events-data-source-note" hidden><\/p>\s*<\/section>\s*<\/main>/);
+  const note = { hidden: true, textContent: '' };
   const context = {
-    document: { getElementById() { return note; }, createElement() { return { hidden: false, textContent: '' }; } },
+    document: { getElementById(id) { return id === 'events-data-source-note' ? note : null; } },
     window: { SNHPublicData: { sourceLabel: () => 'Data source: Supabase' } }
   };
   vm.runInNewContext(fn, context);
-  context.setDataSourceNote(container, {}, false);
+  context.setDataSourceNote({}, false);
   assert.equal(note.hidden, true);
   assert.equal(note.textContent, '');
-  context.setDataSourceNote(container, {}, true);
+  context.setDataSourceNote({}, true);
   assert.equal(note.hidden, false);
   assert.equal(note.textContent, 'Data source: Supabase');
 });
@@ -51,11 +51,11 @@ test('Events source note is hidden publicly and shown to permitted editors', asy
 test('Games source note is hidden publicly and shown to permitted editors', async () => {
   const source = await read('assets/js/games.js');
   const fn = source.slice(source.indexOf('async function fetchGamesCatalogPayload()'), source.indexOf('/** Club opened'));
+  assert.match(await read('games.html'), /<p id="games-data-source-note" hidden><\/p>\s*<\/section>\s*<\/main>/);
   for (const allowed of [false, true]) {
-    let note;
-    const container = { before(value) { note = value; } };
+    const note = { hidden: true, textContent: '' };
     const context = {
-      document: { getElementById(id) { return id === 'games-list' ? container : note; }, createElement() { return { hidden: false, textContent: '' }; } },
+      document: { getElementById(id) { return id === 'games-data-source-note' ? note : null; } },
       window: { SNHPublicData: { loadGames: async () => ({ data: [], source: 'supabase' }), sourceLabel: () => 'Data source: Supabase' } },
       currentUserCanManageGames: async () => allowed
     };
