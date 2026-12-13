@@ -858,7 +858,7 @@
   gap: .75rem;
   margin: 1rem 0;
 }
-.feature-flag-filters[hidden], #member-audit-flag-clear[hidden] { display: none; }
+.feature-flag-filters[hidden], #member-audit-flag-clear[hidden], #member-audit-import-filter[hidden] { display: none; }
 
 #member-roadmap-content > section { margin-block: 1.5rem; }
 #member-roadmap-content summary { cursor: pointer; padding-block: .45rem; }
