@@ -904,3 +904,18 @@
   background: white;
   color-scheme: light;
 }
+
+.operations-snapshot-source { margin-block-end: 1.5rem; padding-block-end: 1.25rem; border-block-end: 1px solid var(--club-line); }
+.operations-snapshot-source-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+.operations-snapshot-source-controls label { display: grid; gap: .3rem; min-width: 0; max-width: 100%; }
+.operations-snapshot-source-controls select {
+  box-sizing: border-box;
+  font: inherit;
+  min-height: 44px;
+  max-width: 100%;
+  padding: .55rem .7rem;
+  border: 1px solid var(--club-control-line);
+  border-radius: var(--club-radius);
+  background: var(--club-surface);
+  color: var(--club-ink);
+}

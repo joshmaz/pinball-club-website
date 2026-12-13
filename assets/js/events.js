@@ -50,15 +50,9 @@ function showMessage(container, title, details) {
   container.appendChild(card);
 }
 
-function setDataSourceNote(container, result, allowed) {
-  if (!container) return;
-  let note = document.getElementById('events-data-source-note');
-  if (!note) {
-    note = document.createElement('p');
-    note.id = 'events-data-source-note';
-    note.className = 'events-data-source-note';
-    container.parentNode.insertBefore(note, container);
-  }
+function setDataSourceNote(result, allowed) {
+  const note = document.getElementById('events-data-source-note');
+  if (!note) return;
   note.hidden = !allowed;
   if (allowed) note.textContent = window.SNHPublicData.sourceLabel(result);
 }
@@ -601,7 +595,7 @@ async function loadEvents() {
   try {
     const result = await window.SNHPublicData.loadEvents();
     const events = result.data;
-    setDataSourceNote(container, result, false);
+    setDataSourceNote(result, false);
 
     renderEventsList(container, events);
     // Album loading is independent so the calendar remains available during a photo outage.
@@ -614,7 +608,7 @@ async function loadEvents() {
       }).catch(() => {});
     }
     void currentUserCanManageEvents().then((allowed) => {
-      setDataSourceNote(container, result, allowed);
+      setDataSourceNote(result, allowed);
       if (allowed === eventsCanManage) return;
       eventsCanManage = allowed;
       renderEventsList(container, events);

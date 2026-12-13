@@ -1,0 +1,116 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private snapshot storage and a scoped publisher for production Games and Events.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+Parameters:
+  DistributionId:
+    Type: String
+    AllowedPattern: 'E[A-Z0-9]+'
+    Description: Existing production CloudFront distribution serving snhpinballclub.com.
+Resources:
+  SnapshotBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Keep production snapshots independent of the site deploy.
+        must: Retain versions and block direct public access.
+    Properties:
+      BucketName: !Sub "snhpc-production-snapshots-${AWS::AccountId}-${AWS::Region}"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirePreviousSnapshots
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      Tags:
+        - Key: Environment
+          Value: production
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-oac"
+        Description: Sign production snapshot requests to private S3.
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  SnapshotBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SnapshotBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: RequireTLS
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt SnapshotBucket.Arn
+              - !Sub "${SnapshotBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          - Sid: ReadFromProductionCloudFront
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource:
+              - !Sub "${SnapshotBucket.Arn}/snapshots/games.json"
+              - !Sub "${SnapshotBucket.Arn}/snapshots/events.json"
+              - !Sub "${SnapshotBucket.Arn}/snapshots/read-source.json"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${DistributionId}"
+                AWS:SourceAccount: !Ref AWS::AccountId
+  SnapshotPublisherUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: !Sub "${AWS::StackName}-publisher"
+      Policies:
+        - PolicyName: PublishProductionSnapshots
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "${SnapshotBucket.Arn}/snapshots/games.json"
+                  - !Sub "${SnapshotBucket.Arn}/snapshots/events.json"
+                  - !Sub "${SnapshotBucket.Arn}/snapshots/read-source.json"
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub "${SnapshotBucket.Arn}/snapshots/games.json"
+                  - !Sub "${SnapshotBucket.Arn}/snapshots/events.json"
+                  - !Sub "${SnapshotBucket.Arn}/snapshots/read-source.json"
+                Condition:
+                  "Null":
+                    s3:if-match: 'false'
+Outputs:
+  BucketName:
+    Value: !Ref SnapshotBucket
+  OriginDomainName:
+    Value: !GetAtt SnapshotBucket.RegionalDomainName
+  OriginAccessControlId:
+    Value: !GetAtt OriginAccessControl.Id
+  PublisherUserName:
+    Value: !Ref SnapshotPublisherUser

@@ -73,30 +73,65 @@
     };
   }
 
-  async function load(dataset, { live, preferLive = true, fetchImpl = root.fetch.bind(root), now } = {}) {
+  const READ_SOURCE_PATH = '/snapshots/read-source.json';
+
+  async function readSourcePreference(fetchImpl = root.fetch.bind(root)) {
+    const response = await fetchImpl(READ_SOURCE_PATH, { cache: 'no-store', signal: AbortSignal.timeout(3500) });
+    if (!response.ok) throw new Error('Published read source unavailable.');
+    const preference = await response.json();
+    if (preference.schemaVersion !== 1 || !['database-first', 'json-first'].includes(preference.mode) ||
+        typeof preference.revision !== 'string' || !UUID.test(preference.revision)) {
+      throw new Error('Published read source is invalid.');
+    }
+    return preference;
+  }
+
+  async function load(dataset, { live, preferLive = true, published = false, fetchImpl = root.fetch.bind(root), now } = {}) {
     let reason = '';
-    if (preferLive && live) {
+    const fromLive = async () => {
+      if (!live) throw new Error('Supabase unavailable');
+      const data = await live();
+      validateSnapshot(dataset, { [dataset]: data }, { now });
+      return { data, source: 'supabase', metadata: null, stale: false };
+    };
+    const fromSnapshot = async (url, source, requireMetadata = false) => {
+      const response = await fetchImpl(url, { cache: 'no-store', ...(requireMetadata ? { signal: AbortSignal.timeout(5000) } : {}) });
+      if (!response.ok) throw new Error(`${dataset} snapshot request failed (${response.status}).`);
+      const snapshot = validateSnapshot(dataset, await response.json(), { now, requireMetadata });
+      return { ...snapshot, source, reason };
+    };
+    const fromPublished = () => fromSnapshot(`/snapshots/${dataset}.json`, 'published', true);
+    if (published) {
+      const mode = (await readSourcePreference(fetchImpl).catch(() => null))?.mode;
+      const readers = mode === 'json-first' ? [fromPublished, fromLive] : [fromLive, fromPublished];
+      for (const read of readers) {
+        try { return await read(); }
+        catch (error) { reason = error.message || String(error); }
+      }
+      return fromSnapshot(`data/${dataset}.json`, 'static-fallback');
+    }
+    if (preferLive) {
       try {
-        const data = await live();
-        validateSnapshot(dataset, { [dataset]: data }, { now });
-        // Empty successful reads are authoritative, not a reason to revive a snapshot.
-        return { data, source: 'supabase', metadata: null, stale: false };
+        return await fromLive();
       } catch (error) {
         reason = error.message || String(error);
       }
-    } else if (preferLive) {
-      reason = 'Supabase unavailable';
     }
-    const response = await fetchImpl(`data/${dataset}.json`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`${dataset} snapshot request failed (${response.status}).`);
-    const snapshot = validateSnapshot(dataset, await response.json(), { now });
-    return { ...snapshot, source: preferLive ? 'static-fallback' : 'static', reason };
+    return fromSnapshot(`data/${dataset}.json`, preferLive ? 'static-fallback' : 'static');
   }
 
-  async function readPages(makeQuery) {
+  function snapshotEnvironment() {
+    const host = root.location?.hostname;
+    if (host === 'staging.snhpinballclub.com') return 'staging';
+    if (host === 'snhpinballclub.com' || host === 'www.snhpinballclub.com') return 'production';
+    return null;
+  }
+
+  async function readPages(makeQuery, signal) {
     const rows = [];
     for (let offset = 0; ; ) {
-      const result = await makeQuery().range(offset, offset + 499);
+      const query = makeQuery();
+      const result = await (signal ? query.abortSignal(signal) : query).range(offset, offset + 499);
       if (result.error) throw new Error(result.error.message || String(result.error));
       if (!Array.isArray(result.data)) throw new Error('Invalid Supabase response.');
       rows.push(...result.data);
@@ -132,12 +167,15 @@
 
   async function loadGames() {
     const client = root.snhSupabase;
+    const published = !!snapshotEnvironment();
     const result = await load('games', {
       preferLive: !!(root.SNH_CONFIG && root.SNH_CONFIG.gamesCatalogSource === 'db'),
-      live: client && (() => readPages(() => client.from('games_catalog_v1').select('game', { count: 'exact' }).order('slug'))
+      published,
+      live: client && (() => readPages(() => client.from('games_catalog_v1').select('game', { count: 'exact' }).order('slug'),
+        published ? AbortSignal.timeout(8000) : undefined)
         .then((rows) => rows.map((row) => row.game))),
     });
-    if (result.source !== 'supabase' || !result.data.length ||
+    if (!['supabase', 'published'].includes(result.source) || !result.data.length ||
         !root.document?.querySelector('.site-environment-banner')) return result;
 
     // Staging has separate catalog IDs and can lack the old location records.
@@ -149,11 +187,14 @@
 
   function loadEvents() {
     const client = root.snhSupabase;
+    const published = !!snapshotEnvironment();
     return load('events', {
+      published,
       live: client && (() => readPages(() => client.from('events')
         .select('id,title,description,location,starts_at,external_url,source,all_day,time_known,external_links,ends_at,lifecycle_status,previous_schedule,reschedule_note', { count: 'exact' })
         .or('published.eq.true,published.is.null')
-        .order('starts_at', { ascending: true, nullsFirst: false }).order('id'))
+        .order('starts_at', { ascending: true, nullsFirst: false }).order('id'),
+        published ? AbortSignal.timeout(8000) : undefined)
         .then((rows) => rows.map(eventFromRow))),
     });
   }
@@ -161,10 +202,12 @@
   function sourceLabel(result) {
     if (result.source === 'supabase') return 'Data source: Supabase';
     const saved = result.metadata ? result.metadata.generatedAt.slice(0, 10) : 'unknown date';
-    return `Data source: ${result.source === 'static' ? 'JSON snapshot' : 'JSON fallback'} (saved ${saved}${result.stale ? '; may be out of date' : ''})`;
+    const source = result.source === 'published' ? 'Published JSON' :
+      result.source === 'static' ? 'JSON snapshot' : 'JSON fallback';
+    return `Data source: ${source} (saved ${saved}${result.stale ? '; may be out of date' : ''})`;
   }
 
-  const api = { MAX_AGE_DAYS, validateSnapshot, createSnapshot, eventFromRow, load, readPages, loadGames, loadEvents, sourceLabel };
+  const api = { MAX_AGE_DAYS, validateSnapshot, createSnapshot, eventFromRow, readSourcePreference, snapshotEnvironment, load, readPages, loadGames, loadEvents, sourceLabel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SNHPublicData = api;
 })(typeof window !== 'undefined' ? window : globalThis);
