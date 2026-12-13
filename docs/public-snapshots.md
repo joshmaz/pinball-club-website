@@ -5,6 +5,26 @@ public snapshots for static mode and temporary database failures, not database
 backups. The refresh command performs GET requests only and never changes the
 database, authentication, storage, or permissions.
 
+## Production snapshot preparation
+
+Production has a separate private bucket and a scoped Edge publisher identity,
+defined by `infrastructure/aws-production-snapshots.yaml`. The production
+distribution routes `/snapshots/*` to that bucket using its own origin access
+control. The bucket is separate from the site deploy's S3 sync target.
+
+Apply the environment-neutral queue migration and the migration under
+`supabase/production/migrations` in an isolated CLI workspace linked to the
+production Supabase project. The production worker checks the project URL
+and AWS bucket owner. Its AWS key reads and conditionally updates the Games
+and Events objects in the production bucket. Production Vault and Edge
+secrets hold a dedicated wake secret. The five-minute Supabase retry job is
+`snh-production-snapshot-publisher-retry`.
+
+Seed and verify the three objects through production CloudFront. The
+`read-source.json` object starts on `database-first`. The current public
+production reader uses its existing database-first behavior until a separate
+site release wires the production snapshot route into the reader.
+
 ## Staging S3 publisher
 
 The staging publisher exports the same public Games and Events data to the

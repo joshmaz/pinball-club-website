@@ -76,3 +76,7 @@ verify_jwt = false
 [functions.inbound-email]
 # Resend signs webhooks. The separate scheduled path checks a dedicated secret.
 verify_jwt = false
+
+[functions.production-snapshot-publisher]
+# Production pg_net wake-ups use the dedicated Vault-backed secret.
+verify_jwt = false
