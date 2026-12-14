@@ -1,12 +1,14 @@
 (function () {
   var forwardUsage, selectedEmailEvent;
+  var pinTipsLastSuccess;
   var systemLog = null, systemLogSource = '', systemLogExpanded = false;
+  var systemLogExclusions = new Set(), systemLogVersion = 0, systemExclusionsExpanded = false;
   var systemSourceNames = {
     email_forward: 'Email forwards', email_unassigned: 'Unassigned email',
     cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
     membership_snapshot: 'Membership snapshots', notification_dispatch: 'Notification dispatch',
     opdb_reference_sync: 'OPDB reference archive', pinballmap_ingest: 'Pinball Map ingest',
-    pintips_import: 'PinTips import', publishing_discord: 'Discord publishing'
+    pintips_import: 'PinTips sync', publishing_discord: 'Discord publishing'
   };
   var allowed = false, initialized = false, busy = false, snapshot, configuration, aiUsage = null, current = 'overview';
   var pinballmap = null, pinballmapError = '', publishingDeliveries = null, templateTesterConfiguration = null;
@@ -33,7 +35,9 @@
     params.set('panel', 'operations'); params.set('section', current);
     if (current === 'messaging' && messagingView === 'outbound' && filter) params.set('messageStatus', filter); else params.delete('messageStatus');
     if (current === 'messaging' && messagingView !== 'outbound') params.set('mail', messagingView); else params.delete('mail');
-    if (current !== 'audit') params.delete('flagKey');
+    if (current !== 'audit') { params.delete('flagKey'); params.delete('auditRun'); }
+    if (current === 'overview' && systemLogSource) params.set('activitySource', systemLogSource);
+    else params.delete('activitySource');
     params.delete('game'); params.delete('event');
     window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
   }
@@ -107,9 +111,20 @@
       area.querySelectorAll('button, input, select').forEach(function (n) { n.disabled = busy || (n.unavailable ? n.unavailable() : false); });
     });
   }
+  function hasUnresolvedError(row) {
+    return Boolean(row.last_error_at && (!row.last_success_at ||
+      Date.parse(row.last_error_at) >= Date.parse(row.last_success_at)));
+  }
+  function integrationsByAttention() {
+    var providers = [...new Set(Object.keys(names).concat(snapshot.integrations.map(function (row) { return row.provider; })))];
+    return providers.map(function (key) {
+      var rows = providerRows(key);
+      return { key: key, name: Object.hasOwn(names, key) ? names[key] : key, rows: rows, needsAttention: rows.some(hasUnresolvedError) };
+    }).sort(function (a, b) { return Number(b.needsAttention) - Number(a.needsAttention); });
+  }
   function health(rows) {
     if (!rows.length) return 'Not observed';
-    if (rows.some(function (r) { return r.last_error_at && (!r.last_success_at || r.last_error_at >= r.last_success_at); })) return 'Needs attention';
+    if (rows.some(hasUnresolvedError)) return 'Needs attention';
     return rows.some(function (r) { return r.last_success_at; }) ? 'Last request succeeded' : 'Awaiting result';
   }
   function table(headers, parent) {
@@ -123,7 +138,7 @@
   function runOutcome(run) {
     if (!run) return 'Not recorded';
     if (run.status === 'running') return Date.now() - new Date(run.started_at).getTime() > 600000 ? 'Completion unknown' : 'Running';
-    return run.status === 'succeeded' && run.result.warning ? 'Succeeded with warning' : run.status === 'succeeded' ? 'Succeeded' : 'Failed';
+    return run.status === 'succeeded' && run.result?.warning ? 'Succeeded with warning' : run.status === 'succeeded' ? 'Succeeded' : 'Failed';
   }
   function changeSummary(run) {
     if (!run || !run.result) return 'Changes not recorded';
@@ -150,10 +165,8 @@
   }
   function pinballmapSummary(parent) {
     if (!pinballmap) { el('p',pinballmapError || 'Import information unavailable.',parent); return; }
-    var latest = pinballmap.runs[0], manual = pinballmap.last_manual, schedule = pinballmap.schedule;
-    el('p','Last attempt: ' + (latest ? date(latest.started_at) + ' | ' + runOutcome(latest) : 'Not recorded'),parent);
+    var schedule = pinballmap.schedule;
     el('p','Last successful completion: ' + date(pinballmap.last_success && pinballmap.last_success.finished_at),parent);
-    el('p','Last manual invocation: ' + (manual ? date(manual.started_at) + ' | ' + manual.actor + ' | ' + runOutcome(manual) : 'Not recorded'),parent);
     el('p','Schedule: ' + (schedule ? (schedule.enabled ? 'Enabled' : 'Disabled') + ' | ' + schedule.cadence : 'Not available'),parent);
     if (schedule && schedule.enabled && schedule.cron === '0 */6 * * *') {
       var observed = new Date(pinballmap.observed_at), next = new Date(observed);
@@ -163,31 +176,33 @@
         el('p','Import may be overdue. No successful completion in more than seven hours.',parent);
       } else if (!pinballmap.last_success) el('p','No successful completion recorded yet.',parent);
     }
-    if (latest && latest.error) el('p',latest.error,parent);
-    if (latest && latest.result.warning) el('p',latest.result.warning,parent);
-    if (latest && latest.status === 'failed' && latest.result.change_count) el('p','Some changes were committed before this import failed.',parent);
+  }
+  async function viewSystemHistory(source) {
+    systemLogSource = source;
+    systemLogExpanded = true;
+    systemLog = null;
+    await selectSection('overview');
+    content.querySelectorAll('.operations-system-activity')[0]?.scrollIntoView?.({ block: 'start' });
+  }
+  function importAuditLink(parent, runId) {
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(runId || '')) return;
+    var link = el('a', 'View Audit changes', el('p', null, parent));
+    link.href = 'members.html?panel=operations&section=audit&auditRun=' + encodeURIComponent(runId);
   }
   function pinballmapJobs(parent) {
-    pinballmapSummary(parent);
+    var latest = pinballmap?.runs[0] || snapshot.jobs.find(function (run) { return run.job === 'pinballmap_ingest'; });
+    el('p', latest ? runOutcome(latest) + ' | Started ' + date(latest.started_at) +
+      ' | Finished ' + date(latest.finished_at) : 'No recorded run', parent);
+    if (latest?.error) el('p', latest.error, parent);
+    importAuditLink(parent, latest?.id);
+    if (latest?.result.warning) el('p', latest.result.warning, parent);
+    if (latest?.status === 'failed' && latest.result.change_count) el('p', 'Some changes committed before failure.', parent);
     button('Run Now',parent,function () { mutate(async function () {
       var result = await window.snhSupabase.functions.invoke('pinballmap-ingest',{body:{}});
       if (result.error || !result.data || !result.data.ok) return {message:'Import did not report success. Refresh Jobs and check its outcome before retrying.'};
       return {message:result.data.imageSyncWarning ? 'Import completed with an image warning. See Jobs.' : 'Import completed. Information refreshed.'};
     },'Import the latest Pinball Map activity and machine details now?'); });
-    if (!pinballmap) return;
-    el('p','Latest ten runs. Older audit entries are not reconstructed. Times use your local timezone.',parent);
-    var body = table(['Started / duration','Trigger','Outcome','Changes / details'],parent);
-    pinballmap.runs.forEach(function (run) {
-      var row = el('tr',null,body), c = cell(row,date(run.started_at));
-      if (run.finished_at) el('p',Math.max(0,Math.round((new Date(run.finished_at)-new Date(run.started_at))/1000)) + ' seconds',c);
-      cell(row,run.result.trigger === 'manual' ? 'Manual: ' + run.actor : 'Scheduled');
-      c=cell(row,runOutcome(run));
-      if (run.error) el('p',run.error,c);
-      if (run.result.warning) el('p',run.result.warning,c);
-      if (run.status==='failed' && run.result.change_count) el('p','Some changes committed before failure.',c);
-      changes(run,cell(row));
-    });
-    if (!pinballmap.runs.length) el('p','No recorded import runs.',parent);
+    button('View import runs', parent, function () { return viewSystemHistory('pinballmap_ingest'); });
   }
   function membershipSnapshotJob(section) {
     section.className += ' operations-snapshot';
@@ -410,19 +425,102 @@
     if (typeof counts.unchanged !== 'number') {
       return counts.added + ' added, ' + counts.changed + ' changed, ' + counts.removed + ' removed.';
     }
-    return counts.added + ' added, ' + counts.changed + ' content changes, ' + counts.removed +
+    return counts.added + ' added, ' + counts.changed + ' changed, ' + counts.removed +
       ' removed, ' + counts.timestamp_only + ' timestamp-only updates, ' + counts.unchanged + ' unchanged.';
   }
 
-  async function loadSystemLog(source) {
+  function pinTipsActivitySummary(run) {
+    var count = run.change_count;
+    if (count > 0) return count + (count === 1 ? ' tip changed' : ' tips changed');
+    if (run.pintips_counts?.timestamp_only > 0) return 'Timestamp updates only';
+    return 'No changes';
+  }
+
+  function pinTipsJob(parent, latest) {
+    el('p', latest ? 'Latest attempt: ' + runOutcome(latest) + ' | Started ' + date(latest.started_at) : 'No recorded run', parent);
+    if (latest?.error) el('p', latest.error, parent);
+    importAuditLink(parent, latest?.id);
+    var success = latest?.status === 'succeeded' ? latest : pinTipsLastSuccess;
+    if (success) {
+      var counts = success.result;
+      el('p', 'Last successful import: ' + date(success.finished_at), parent);
+      el('p', counts.tips + ' tips | ' + pinTipsChanges(counts), parent);
+      el('p', counts.matched_games + ' games matched | ' + counts.missing_opdb_games + ' missing OPDB IDs | ' +
+        counts.invalid_opdb_games + ' invalid IDs | ' + counts.games_without_tips + ' games without tips | ' +
+        counts.unmatched_tip_groups + ' tip groups outside the catalog.', parent);
+      if (success.id !== latest?.id) importAuditLink(parent, success.id);
+    } else if (latest) {
+      el('p', success === null ? 'No successful import recorded.' : 'Last successful import counts unavailable.', parent);
+    }
+    button('View PinTips activity', parent, function () { return viewSystemHistory('pintips_import'); });
+  }
+
+  function renderPinTipsRun(run, parent) {
+    var counts = run.pintips_counts;
+    var details = el('details', null, parent);
+    el('summary', 'Import details', details);
+    el('p', pinTipsChanges(counts), details);
+    var groups = run.pintips_game_changes;
+    if (!Array.isArray(groups)) {
+      el('p', 'This run recorded totals only.', details);
+      return;
+    }
+    if (!groups.some(function (group) { return group.games.length; })) {
+      el('p', 'No club catalog games affected.', details);
+    }
+    if (!groups.length) return;
+    var list = el('ul', null, details);
+    groups.forEach(function (group) {
+      var name = group.games.map(function (game) { return game.title; }).join(' / ') ||
+        group.opdb_name || group.opdb_group;
+      var changes = [
+        group.edited && group.edited + ' changed', group.added && group.added + ' added',
+        group.removed && group.removed + ' removed', group.vote_only && group.vote_only + ' vote-only'
+      ].filter(Boolean).join(' · ');
+      var item = el('li', name + ' · ' + changes, list);
+      el('small', group.games.length ? ' · Matched club catalog' : ' · No club catalog match', item);
+    });
+  }
+
+  async function loadSystemLog(cursor) {
+    var args = { p_source: systemLogSource || null, p_excluded: Array.from(systemLogExclusions) };
+    if (cursor) {
+      args.p_before_started_at = cursor.started_at;
+      args.p_before_id = cursor.id;
+    }
     try {
-      var rows = await rpc('snh_operations_system_log', source ? { p_source: source } : {});
-      return Array.isArray(rows) ? rows : null;
+      var page = await rpc('snh_operations_system_log_page', args);
+      return Array.isArray(page?.rows) && Array.isArray(page.sources) ? page : null;
     } catch { return null; }
   }
 
   function emailOutcome(run) {
     return run.outcome.replace(/_/g, ' ') + (run.bounced_at ? ' · bounced' : '');
+  }
+
+  function pendingAge(age) {
+    if (age == null) return 'None';
+    if (age < 60) return 'Less than 1 minute';
+    var unit = age >= 86400 ? 86400 : age >= 3600 ? 3600 : 60;
+    return duration(Math.floor(age / unit) * unit);
+  }
+
+  function renderNotificationQueueDetails(parent) {
+    var health = snapshot.notification_health;
+    if (!health) return;
+    var details = el('details', null, parent);
+    el('summary', 'Notification queue details', details);
+    el('p', 'Oldest pending: ' + pendingAge(health.oldest_pending_age_seconds), details);
+    el('p', health.sent_last_24h + ' of ' + health.rolling_limit + ' sent in the last 24 hours', details);
+    var lastSuccess = health.last_successful_run_at
+      ? date(health.last_successful_run_at) + (health.last_successful_run_mode ? ' (' + health.last_successful_run_mode + ')' : '')
+      : 'None recorded';
+    el('p', 'Last successful dispatcher run: ' + lastSuccess, details);
+    if (health.last_backlog_detected_at) {
+      el('p', 'Last backlog detected: ' + date(health.last_backlog_detected_at), details);
+      el('p', 'Last backlog cleared: ' + date(health.last_backlog_cleared_at), details);
+      el('p', 'Peak pending in latest backlog: ' + (health.peak_backlog_depth ?? 'Not recorded'), details);
+    }
   }
 
   function renderForwardUsage(parent) {
@@ -457,20 +555,49 @@
     var label = el('label', 'Source ', recent);
     var source = el('select', null, label);
     el('option', 'All sources', source).value = '';
-    var jobs = [...new Set(['email_forward', 'email_unassigned'].concat(snapshot.jobs.map(function (run) { return run.job; })))];
+    var jobs = (systemLog?.sources || []).slice();
+    ['pinballmap_ingest', 'pintips_import'].forEach(function (job) {
+      if (!jobs.includes(job)) jobs.push(job);
+    });
     if (systemLogSource && !jobs.includes(systemLogSource)) jobs.push(systemLogSource);
     jobs.sort(function (a, b) { return systemSourceName(a).localeCompare(systemSourceName(b)); });
     jobs.forEach(function (job) { el('option', systemSourceName(job), source).value = job; });
     source.value = systemLogSource;
 
+    var exclusions = el('details', null, recent);
+    exclusions.open = systemExclusionsExpanded;
+    exclusions.hidden = Boolean(systemLogSource) || !jobs.length;
+    exclusions.addEventListener('toggle', function () { systemExclusionsExpanded = exclusions.open; });
+    el('summary', 'Choose sources to hide', exclusions);
+    el('p', 'Failed runs remain visible from hidden sources.', exclusions);
+    jobs.forEach(function (job) {
+      var option = el('label', null, el('div', null, exclusions));
+      var input = el('input', null, option);
+      input.type = 'checkbox';
+      input.checked = systemLogExclusions.has(job);
+      el('span', ' ' + systemSourceName(job), option);
+      input.addEventListener('change', function () {
+        if (input.checked) systemLogExclusions.add(job);
+        else systemLogExclusions.delete(job);
+        return refreshPage(false);
+      });
+    });
+
     var results = el('div', null, recent);
     results.setAttribute('aria-live', 'polite');
-    function show(runs) {
+    var older = el('button', 'Load older', recent);
+    older.type = 'button';
+    var pageStatus = el('p', null, recent);
+    pageStatus.setAttribute('role', 'status');
+    function show(page) {
+      var runs = page?.rows;
+      older.hidden = !page?.has_more;
       results.replaceChildren();
+      var lastChange = source.value === 'pinballmap_ingest' && pinballmap?.last_change;
       if (!runs) {
         el('p', 'System activity unavailable.', results);
       } else if (!runs.length) {
-        el('p', 'No runs recorded in the last 30 days.', results);
+        el('p', 'No runs match these filters in the last 30 days.', results);
       } else {
         var activity = table(['Started', 'Job / run ID', 'Severity', 'Result'], results);
         runs.forEach(function (run) {
@@ -479,30 +606,107 @@
           var job = el('td', systemSourceName(run.job), row);
           el('small', run.id, el('div', null, job));
           el('td', run.severity, row);
+          if (run.job === 'email_unassigned') {
+            var unassigned = el('td', null, row);
+            el('strong', run.subject || '(No subject)', unassigned);
+            el('p', run.alias ? 'No route matched for ' + run.alias : 'No route matched.', unassigned);
+            var inbound = el('a', 'Open inbound mail', unassigned);
+            inbound.href = 'members.html?panel=operations&section=messaging&mail=inbound';
+            return;
+          }
           var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
-          if (run.pintips_counts) result += ' · ' + pinTipsChanges(run.pintips_counts);
+          var detailedRun = source.value === 'pinballmap_ingest' &&
+            (pinballmap?.runs.find(function (item) { return item.id === run.id; }) ||
+              (lastChange?.id === run.id ? lastChange : null));
+          if (detailedRun) {
+            result = runOutcome(detailedRun) + (detailedRun.result.trigger === 'manual' ? ' (Manual: ' + detailedRun.actor + ')' : ' (Scheduled)');
+            if (detailedRun.finished_at) {
+              var seconds = Math.max(0, Math.round((new Date(detailedRun.finished_at) - new Date(detailedRun.started_at)) / 1000));
+              el('p', seconds + ' seconds', row.children[0]);
+            }
+          } else if (run.job === 'pintips_import' && run.status === 'succeeded') result += ' | ' + pinTipsActivitySummary(run);
           else if (run.change_count === 0) result += ' · No changes';
-          else if (run.change_count > 0) result += ' · ' + run.change_count + ' changed';
+          else if (run.change_count > 0) result += ' · ' + run.change_count + (run.job === 'pinballmap_ingest' ? ' records changed' : ' changed');
           if (run.outcome) result = emailOutcome(run);
           var details = el('td', result, row);
+          if (detailedRun) {
+            if (detailedRun.error) el('p', detailedRun.error, details);
+            if (detailedRun.result.warning) el('p', detailedRun.result.warning, details);
+            if (detailedRun.status === 'failed' && detailedRun.result.change_count) el('p', 'Some changes committed before failure.', details);
+            changes(detailedRun, details);
+          }
+          if (run.pintips_counts) renderPinTipsRun(run, details);
+          if (run.job === 'pinballmap_ingest' || run.job === 'pintips_import') importAuditLink(details, run.id);
           if (run.alias) el('p', run.alias + ' · ' + (run.subject || '(No subject)'), details);
         });
       }
+      if (lastChange && !runs?.some(function (run) { return run.id === lastChange.id; })) {
+        el('h5', 'Most recent changes: ' + date(lastChange.started_at), results);
+        if (lastChange.status === 'failed') el('p', 'Some changes committed before failure.', results);
+        changes(lastChange, results);
+        importAuditLink(results, lastChange.id);
+      }
     }
     show(systemLog);
-    var request = 0;
-    source.addEventListener('change', async function () {
-      var selected = source.value, requested = ++request;
-      systemLogSource = selected;
-      systemLog = null;
-      results.replaceChildren();
-      el('p', 'Loading system activity…', results);
-      var runs = await loadSystemLog(selected);
-      if (requested === request && systemLogSource === selected) {
-        systemLog = runs;
-        show(runs);
+    async function refreshPage(append) {
+      var version = ++systemLogVersion;
+      var previous = systemLog;
+      var cursor = append ? previous.rows[previous.rows.length - 1] : null;
+      older.disabled = true;
+      pageStatus.textContent = append ? 'Loading older runs…' : 'Loading system activity…';
+      if (!append) results.replaceChildren();
+      var page = await loadSystemLog(cursor);
+      if (version !== systemLogVersion) return;
+      older.disabled = false;
+      if (!page && append) {
+        pageStatus.textContent = 'Older runs could not load. Try again.';
+        return;
       }
+      pageStatus.textContent = '';
+      if (append) page.rows = previous.rows.concat(page.rows);
+      systemLog = page;
+      show(page);
+    }
+    older.addEventListener('click', function () { return refreshPage(true); });
+    source.addEventListener('change', function () {
+      systemLogSource = source.value;
+      route();
+      exclusions.hidden = Boolean(systemLogSource) || !jobs.length;
+      return refreshPage(false);
     });
+  }
+
+  async function renderSnapshotReceipts(parent) {
+    var section = el('section', null, parent);
+    section.className = 'operations-provider';
+    el('h4', 'Snapshot publication receipts', section);
+    var message = el('p', 'Loading publication receipts…', section);
+    try {
+      var receipts = await rpc('snh_list_snapshot_publish_receipts');
+      if (!Array.isArray(receipts) || !receipts.length) {
+        message.textContent = 'No publication receipts recorded yet.';
+        return;
+      }
+      message.textContent = 'Latest ' + receipts.length + ' confirmed snapshot publications.';
+      receipts.forEach(function (receipt) {
+        var entry = el('details', null, section);
+        var label = receipt.dataset === 'games' ? 'Games' : 'Events';
+        var origin = receipt.origin === 'reconciliation' ? 'Reconciliation repair' : 'Queued edit';
+        el('summary', label + ' · ' + origin + ' · ' + date(receipt.published_at), entry);
+        var params = new URLSearchParams({ region: 'us-east-1', prefix: 'snapshots/' + receipt.dataset + '.json', versionId: receipt.s3_version });
+        var version = el('a', 'S3 version ' + receipt.s3_version, el('p', null, entry));
+        version.href = 'https://us-east-1.console.aws.amazon.com/s3/object/snhpc-staging-snapshots-049145893448-us-east-1?' + params.toString();
+        version.target = '_blank';
+        version.rel = 'noopener noreferrer';
+        var records = el('ul', null, entry);
+        receipt.changes.forEach(function (record) {
+          el('li', record.kind + ' · ' + record.title + ' (' + record.id + ')', records);
+        });
+        if (receipt.revisions.length) el('p', receipt.revisions.length + ' queue revisions processed.', entry);
+      });
+    } catch {
+      message.textContent = 'Publication receipts are unavailable.';
+    }
   }
 
   function renderSnapshotSource(parent) {
@@ -590,45 +794,58 @@
       var cards = el('div', null, content); cards.className = 'operations-cards';
       if (featureFlags) featureFlags.renderHealth(cards, function () { void selectSection('feature-flags'); });
       var integrationsCard = el('section', null, cards); el('h4', 'Integrations', integrationsCard);
-      Object.keys(names).forEach(function (p) { el('p', names[p] + ': ' + health(providerRows(p)), integrationsCard); });
+      integrationsByAttention().forEach(function (provider) {
+        var line = el('p', null, integrationsCard);
+        el(provider.needsAttention ? 'strong' : 'span', provider.name + ': ' + health(provider.rows), line);
+      });
       button('View integrations', integrationsCard, function () { selectSection('integrations'); });
 
       var jobsCard = el('section', null, cards); el('h4', 'Jobs', jobsCard);
-      ['notification_dispatch', 'cache_cleanup', 'pinballmap_ingest', 'pintips_import', 'opdb_reference_sync', 'ipdb_reference_sync', 'membership_snapshot'].forEach(function (key) {
-        var run = snapshot.jobs.find(function (j) { return j.job === key; });
-        el('p', key.replace(/_/g, ' ') + ': ' + (run ? run.status + ' | ' + date(run.started_at) : 'No recorded run'), jobsCard);
+      var jobIssues = snapshot.jobs.map(function (run) {
+        return { job: run.job, outcome: runOutcome(run) };
+      }).filter(function (run) {
+        return ['Failed', 'Succeeded with warning', 'Completion unknown'].includes(run.outcome);
       });
+      if (jobIssues.length) {
+        var issues = el('ul', null, jobsCard);
+        jobIssues.forEach(function (run) {
+          el('li', systemSourceName(run.job) + ': ' + run.outcome, issues);
+        });
+      } else {
+        el('p', snapshot.jobs.length ? 'No job issues in the latest runs.' : 'No job runs recorded yet.', jobsCard);
+      }
       button('View jobs', jobsCard, function () { selectSection('jobs'); });
 
       var messagingCard = el('section', null, cards); el('h4', 'Messaging', messagingCard);
-      el('p', (snapshot.messages.pending || 0) + ' queued | ' + (snapshot.messages.sending || 0) + ' sending | ' + (snapshot.messages.failed || 0) + ' failed', messagingCard);
-      var dispatcher = configuration && configuration.dispatcher;
-      if (dispatcher?.mode === 'queue_test') {
+      var pending = snapshot.messages.pending || 0;
+      var failed = snapshot.messages.failed || 0;
+      el('p', pending + ' queued', messagingCard);
+      if (configuration?.dispatcher?.mode === 'queue_test') {
         el('p', 'Delivery mode: queue_test. Queued email goes only to the configured staging test inbox.', messagingCard);
       }
       var notificationHealth = snapshot.notification_health;
       if (notificationHealth) {
-        var age = notificationHealth.oldest_pending_age_seconds;
-        var ageUnit = age >= 86400 ? 86400 : age >= 3600 ? 3600 : 60;
-        var ageLabel = age == null ? 'None' : age < 60 ? 'Less than 1 minute'
-          : duration(Math.floor(age / ageUnit) * ageUnit);
-        var dispatcherStatus = notificationHealth.last_successful_run_at
-          ? date(notificationHealth.last_successful_run_at) + (notificationHealth.last_successful_run_mode ? ' (' + notificationHealth.last_successful_run_mode + ')' : '')
-          : 'None recorded';
-        var backlogStatus = { daily_limit: 'Daily sending allowance exhausted', delayed: 'Delivery delayed', clear: 'Clear' };
-        el('p', 'Oldest pending: ' + ageLabel, messagingCard);
-        el('p', notificationHealth.sent_last_24h + ' of ' + notificationHealth.rolling_limit + ' sent in the last 24 hours', messagingCard);
-        el('p', 'Last successful dispatcher run: ' + dispatcherStatus, messagingCard);
-        if (notificationHealth.dispatcher_stale) el('p', 'Dispatcher stale: no successful run in the last 30 minutes', messagingCard);
-        el('p', 'Backlog: ' + backlogStatus[notificationHealth.backlog_status], messagingCard);
-        if (notificationHealth.expired_pending > 0) el('p', notificationHealth.expired_pending + ' queued past their delivery deadline', messagingCard);
-        el('p', 'Last backlog detected: ' + (notificationHealth.last_backlog_detected_at ? date(notificationHealth.last_backlog_detected_at) : 'None recorded'), messagingCard);
-        el('p', 'Last backlog cleared: ' + (notificationHealth.last_backlog_cleared_at ? date(notificationHealth.last_backlog_cleared_at) : 'None recorded'), messagingCard);
-        el('p', 'Peak pending in latest backlog: ' + (notificationHealth.peak_backlog_depth ?? 'None recorded'), messagingCard);
+        var queueIssues = [];
+        if (notificationHealth.backlog_status === 'daily_limit') {
+          queueIssues.push('Backlog: Daily sending allowance exhausted');
+        } else if (notificationHealth.backlog_status === 'delayed') {
+          queueIssues.push('Backlog: Delivery delayed. Oldest pending: ' + pendingAge(notificationHealth.oldest_pending_age_seconds));
+        }
+        if (notificationHealth.dispatcher_stale) queueIssues.push('Dispatcher stale: no successful run in the last 30 minutes');
+        if (notificationHealth.expired_pending > 0) queueIssues.push(notificationHealth.expired_pending + ' queued past their delivery deadline');
+        if (queueIssues.length) {
+          var alerts = el('ul', null, messagingCard);
+          queueIssues.forEach(function (issue) { el('li', issue, alerts); });
+        } else if (!failed && notificationHealth.backlog_status === 'clear') {
+          el('p', 'No active queue issues.', messagingCard);
+        }
       } else {
         el('p', 'Notification queue health unavailable', messagingCard);
       }
-      button((snapshot.messages.failed || 0) + ' failed messages', messagingCard, function () { selectSection('messaging', 'failed'); });
+      if (failed) button(failed + (failed === 1 ? ' failed message' : ' failed messages'), messagingCard, function () {
+        selectSection('messaging', 'failed');
+      });
+      else button('View messages', messagingCard, function () { selectSection('messaging', ''); });
 
       renderAiUsageSummary(cards);
 
@@ -713,7 +930,6 @@
 
       var cacheCard = el('section', null, cards); el('h4', 'Cache', cacheCard);
       el('p', snapshot.cache.total + ' resources | ' + snapshot.cache.expired + ' expired | ' + snapshot.cache.cleanup_eligible + ' eligible for cleanup', cacheCard);
-      el('p', snapshot.integrations.filter(function (r) { return r.resource_type !== 'connection_test' && r.last_error_at && (!r.last_success_at || r.last_error_at >= r.last_success_at); }).length + ' resources with an unresolved request error', cacheCard);
       button('View cache', cacheCard, function () { selectSection('cache'); });
       var activityCard = el('section', null, cards);
       activityCard.className = 'operations-system-activity';
@@ -733,26 +949,45 @@
     }
     if (current === 'integrations') {
       if (!configuration) el('p', 'Configuration status unavailable. Deploy the Operations service and refresh.', content);
-      Object.keys(names).forEach(function (p) {
+      var unresolved = snapshot.integrations.filter(hasUnresolvedError);
+      var failedTests = unresolved.filter(function (row) { return row.resource_type === 'connection_test'; }).length;
+      var failedRequests = unresolved.length - failedTests;
+      var summary = el('p', null, content);
+      el(failedRequests ? 'strong' : 'span', failedRequests
+        ? failedRequests + (failedRequests === 1 ? ' resource with an unresolved request error' : ' resources with unresolved request errors')
+        : 'No unresolved request errors.', summary);
+      if (failedTests) el('p', failedTests + (failedTests === 1 ? ' failed connection test' : ' failed connection tests'), content);
+
+      integrationsByAttention().forEach(function (provider) {
+        var p = provider.key;
         var section = el('section', null, content); section.className = 'operations-provider';
-        el('h4', names[p], section);
+        el('h4', provider.name + (provider.needsAttention ? ' - Needs attention' : ''), section);
         var config = configuration && configuration.providers.find(function (x) { return x.provider === p; });
-        el('p', 'Configuration: ' + (!config || config.configured === null ? 'Unknown / not connected' : config.configured ? 'Configured' : 'Not configured') + ' | ' + health(providerRows(p)), section);
+        if (p === 'pintips') {
+          var credential = config?.configured;
+          el('p', 'Worker scheduler credential: ' + (credential === true ? 'Present' : credential === false ? 'Missing' : 'Unknown'), section);
+          el('p', 'This checks the worker secret. The scheduler runs separately. Manual refresh is in Games.', section);
+          var exportStatus = provider.rows.find(function (row) { return row.resource_type === 'export'; });
+          el('p', 'Last successful refresh: ' + date(exportStatus?.last_success_at), section);
+          provider.rows.filter(hasUnresolvedError).forEach(function (row) {
+            el('p', row.resource_type + ': ' + (row.last_error || 'Request failed') + ' | ' + date(row.last_error_at), section);
+          });
+          return;
+        }
+        el('p', 'Configuration: ' + (!config || config.configured === null ? 'Unknown / not connected' : config.configured ? 'Configured' : 'Not configured') + (provider.needsAttention ? '' : ' | ' + health(provider.rows)), section);
         if (config && config.note) el('p', config.note, section);
         if (p === 'pinballmap') {
           if (config) el('p','Worker scheduler credential: ' + (config.scheduler_configured ? 'Present' : 'Missing'),section);
           pinballmapSummary(section);
-          if (pinballmap && pinballmap.last_change) {
-            el('h5','Most recent changes: ' + date(pinballmap.last_change.started_at),section);
-            if (pinballmap.last_change.status==='failed') el('p','These changes were retained from a failed import.',section);
-            changes(pinballmap.last_change,section);
-          } else el('p','No data changes recorded yet.',section);
-          button('View import runs',section,function () { selectSection('jobs'); });
+          button('View import runs', section, function () { return viewSystemHistory('pinballmap_ingest'); });
         }
         if (config && config.test_supported) button('Test Connection', section, function () { mutate(function () { return edge('test_matchplay'); }); });
-        providerRows(p).forEach(function (r) {
+        provider.rows.slice().sort(function (a, b) {
+          return Number(hasUnresolvedError(b)) - Number(hasUnresolvedError(a));
+        }).forEach(function (r) {
           var details = el('dl', null, section);
-          [['Resource',r.resource_type],['Last attempt',date(r.last_attempt_at)],['Last success',date(r.last_success_at)],
+          var resource = r.resource_type === 'connection_test' ? 'Connection test' : r.resource_type;
+          [['Resource',resource + (hasUnresolvedError(r) ? ' - Needs attention' : '')],['Last attempt',date(r.last_attempt_at)],['Last success',date(r.last_success_at)],
             ['Last error',date(r.last_error_at)],['Error summary',r.last_error || 'None'],['Latency',r.latency_ms == null ? 'Not recorded' : r.latency_ms + ' ms']]
             .forEach(function (pair) { el('dt',pair[0],details); el('dd',pair[1],details); });
         });
@@ -788,12 +1023,13 @@
       el('p', snapshot.cache.cleanup_eligible + ' search resources expired more than seven days ago can be cleared. Event and result data is retained.', content);
       button('Clear expired search cache', content, function () {
         mutate(cleanup, 'Clear search cache that expired more than seven days ago?');
-      });
+      }).id = 'operations-cache-cleanup';
     }
     if (current === 'messaging') {
       renderMessagingTabs();
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
+      renderNotificationQueueDetails(content);
       renderForwardUsage(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
@@ -836,6 +1072,7 @@
       if (cursor) button('Load older messages',content,function () { loadMessages(true); });
     }
     if (current === 'jobs') {
+      if (window.location?.hostname === 'staging.snhpinballclub.com') void renderSnapshotReceipts(content);
       el('p','Schedules are managed by the existing scheduler. Import history starts when tracking was enabled.',content);
       var jobs = [{key:'notification_dispatch',name:'Notification dispatcher'},{key:'cache_cleanup',name:'Cache cleanup'},{key:'pintips_import',name:'PinTips import'},{key:'opdb_reference_sync',name:'OPDB reference archive'},{key:'ipdb_reference_sync',name:'IPDB reference archive'},{key:'pinballmap_ingest',name:'Pinball Map ingest'},{key:'membership_snapshot',name:'Membership snapshots'}];
       snapshot.jobs.forEach(function (r) { if (!jobs.some(function (j) { return j.key === r.job; })) jobs.push({key:r.job,name:r.job}); });
@@ -844,6 +1081,7 @@
         if (job.key==='pinballmap_ingest') { pinballmapJobs(section); return; }
         if (job.key==='membership_snapshot') { membershipSnapshotJob(section); return; }
         var run = snapshot.jobs.find(function (j) { return j.job === job.key; });
+        if (job.key === 'pintips_import') { pinTipsJob(section, run); return; }
         el('p',run ? run.status + ' | Started ' + date(run.started_at) + ' | Finished ' + date(run.finished_at) : 'No recorded run',section);
         if (run) {
           if (job.key === 'cache_cleanup') el('p', run.status === 'succeeded' ? 'Removed ' + (run.result.removed || 0) + ' cache entries.' : 'No completed cleanup.', section);
@@ -865,10 +1103,6 @@
                 el('p', 'Queued: ' + date(preview.created_at) + ' | ' + eligibility, section);
               } else if (run.status === 'succeeded') el('p', 'No pending message to preview.', section);
             }
-          } else if (job.key === 'pintips_import' && run.status === 'succeeded') {
-            var counts = run.result;
-            el('p', counts.tips + ' tips; ' + pinTipsChanges(counts), section);
-            el('p', counts.matched_games + ' games matched; ' + counts.missing_opdb_games + ' missing OPDB IDs; ' + counts.invalid_opdb_games + ' invalid IDs; ' + counts.games_without_tips + ' games without tips; ' + counts.unmatched_tip_groups + ' tip groups outside the catalog.', section);
           } else if (job.key === 'opdb_reference_sync' && run.status === 'succeeded') {
             el('p', (run.result.entry_count || 0) + ' OPDB entries; ' + (run.result.ipdb_mapping_count || 0) + ' IPDB mappings; ' + (run.result.byte_size || 0).toLocaleString() + ' archive bytes.', section);
             if (run.result.content_sha256) el('p', 'SHA-256: ' + run.result.content_sha256, section);
@@ -898,7 +1132,10 @@
           });
           else el('p','Manual check is unavailable until the IPDB scheduler secret is configured.',section);
         }
-        if (job.key==='cache_cleanup') button('Run Now',section,function () { mutate(cleanup,'Run cache cleanup for search resources expired more than seven days ago?'); });
+        if (job.key === 'cache_cleanup') button('Open cache cleanup', section, async function () {
+          await selectSection('cache');
+          document.getElementById('operations-cache-cleanup')?.focus();
+        });
         if (job.key==='notification_dispatch') {
           var dispatcher = configuration && configuration.dispatcher;
           el('p','Delivery mode: ' + (dispatcher ? dispatcher.mode : 'Unknown'),section);
@@ -1058,6 +1295,12 @@
     }
     if (current === 'overview' && featureFlags) void featureFlags.load(true);
     snapshot = await rpc('snh_operations_snapshot');
+    var pinTipsRun = snapshot.jobs.find(function (run) { return run.job === 'pintips_import'; });
+    pinTipsLastSuccess = undefined;
+    if (pinTipsRun && pinTipsRun.status !== 'succeeded') {
+      try { pinTipsLastSuccess = await rpc('snh_operations_pintips_last_success'); }
+      catch { /* The latest attempt is still available. */ }
+    }
     try { forwardUsage = await rpc('snh_operations_forward_usage'); } catch { forwardUsage = null; }
     if (current === 'overview') {
       var eventId = new URLSearchParams(window.location?.search).get('forward');
@@ -1065,9 +1308,9 @@
       if (eventId && /^[0-9a-f-]{36}$/i.test(eventId)) {
         try { selectedEmailEvent = await rpc('snh_operations_email_event', { p_id: eventId }); } catch { /* expired or unavailable */ }
       }
-      var source = systemLogSource;
-      var runs = await loadSystemLog(source);
-      if (source === systemLogSource) systemLog = runs;
+      var version = ++systemLogVersion;
+      var page = await loadSystemLog();
+      if (version === systemLogVersion) systemLog = page;
     }
     try { aiUsage = await rpc('snh_ai_usage_snapshot'); } catch { aiUsage = null; }
     try {var deliveries=await rpc('snh_publishing_discord_status');publishingDeliveries=Array.isArray(deliveries)?deliveries:null;} catch {publishingDeliveries=null;}
@@ -1096,7 +1339,13 @@
     if (window.SNHMemberRoutes) current = window.SNHMemberRoutes.read().operationsSection || 'overview';
     if (window.location) { var candidate = new URLSearchParams(window.location.search).get('messageStatus'); if (['pending','sending','sent','failed','canceled'].indexOf(candidate) !== -1) filter=candidate; }
     if (window.location) {
-      var view = new URLSearchParams(window.location.search).get('mail');
+      var params = new URLSearchParams(window.location.search);
+      var activitySource = params.get('activitySource');
+      if (current === 'overview' && /^[a-z][a-z0-9_]{0,63}$/.test(activitySource || '')) {
+        systemLogSource = activitySource;
+        systemLogExpanded = true;
+      }
+      var view = params.get('mail');
       if (view === 'inbound' || view === 'templates') messagingView = view;
     }
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');

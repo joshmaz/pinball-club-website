@@ -1,6 +1,110 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Isolated AWS staging hosting for the SNH Pinball Club website.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
 Resources:
+  SnapshotBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Keep independently published snapshots outside the site deploy's sync target.
+        must: Accept only staging public exports and retain previous versions for recovery.
+    Properties:
+      BucketName: !Sub "snhpc-staging-snapshots-${AWS::AccountId}-${AWS::Region}"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirePreviousSnapshots
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+      Tags:
+        - Key: Project
+          Value: snh-pinball-club-website
+        - Key: Environment
+          Value: staging
+
+  SnapshotBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SnapshotBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: RequireTLS
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt SnapshotBucket.Arn
+              - !Sub "${SnapshotBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          - Sid: AllowSnapshotReadsFromStagingCloudFront
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource:
+              - !Sub "${SnapshotBucket.Arn}/snapshots/games.json"
+              - !Sub "${SnapshotBucket.Arn}/snapshots/events.json"
+              - !Sub "${SnapshotBucket.Arn}/snapshots/read-source.json"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${StagingDistribution}"
+                AWS:SourceAccount: !Ref AWS::AccountId
+
+  GitHubStagingSnapshotPublisherRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AWS::StackName}-snapshot-publisher"
+      Description: Publishes staging snapshots from the protected release branches.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub:
+                  - repo:joshmaz/pinball-club-website:ref:refs/heads/main
+                  - repo:joshmaz/pinball-club-website:ref:refs/heads/staging
+      Policies:
+        - PolicyName: PublishStagingSnapshots
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt SnapshotBucket.Arn
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource:
+                  - !Sub "${SnapshotBucket.Arn}/snapshots/games.json"
+                  - !Sub "${SnapshotBucket.Arn}/snapshots/events.json"
+
   SiteBucket:
     Type: AWS::S3::Bucket
     DeletionPolicy: Retain
@@ -104,6 +208,20 @@ Resources:
             OriginAccessControlId: !GetAtt SiteOriginAccessControl.Id
             S3OriginConfig:
               OriginAccessIdentity: ""
+          - Id: StagingSnapshotOrigin
+            DomainName: !GetAtt SnapshotBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt SiteOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        CacheBehaviors:
+          - PathPattern: /snapshots/*
+            TargetOriginId: StagingSnapshotOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            ResponseHeadersPolicyId: !Ref StagingNoIndexHeaders
         DefaultCacheBehavior:
           TargetOriginId: StagingS3Origin
           ViewerProtocolPolicy: redirect-to-https
@@ -210,3 +328,7 @@ Outputs:
     Value: !GetAtt StagingDistribution.DomainName
   GitHubDeployRoleArn:
     Value: !GetAtt GitHubStagingDeployRole.Arn
+  SnapshotBucketName:
+    Value: !Ref SnapshotBucket
+  GitHubSnapshotPublisherRoleArn:
+    Value: !GetAtt GitHubStagingSnapshotPublisherRole.Arn

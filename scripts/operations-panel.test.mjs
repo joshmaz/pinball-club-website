@@ -11,21 +11,28 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  const nodes=new Map(['member-panel-operations','operations-content','operations-status','operations-sections','operations-refresh','operations-audit'].map(id=>[id,el()]));
  const root=nodes.get('member-panel-operations'); for(const [id,n] of nodes) if(id!=='member-panel-operations') root.appendChild(n);
  const calls=[]; let confirmation=true;
- const data={integrations:[],messages:{pending:4,failed:2},notification_health:notificationHealth,cache:{total:3,expired:1,cleanup_eligible:0},jobs:jobs,policies:[
+ const data={integrations:messaging.integrations||[],messages:{pending:4,failed:2},notification_health:notificationHealth,cache:{total:3,expired:1,cleanup_eligible:0},jobs:jobs,policies:[
  {provider:'matchplay',policy:'event',default_seconds:7200,seconds:7200,overridden:true}]};
  const window={SNHMemberAuditPanel:{load:async()=>{calls.push({name:'audit'});}},confirm:()=>confirmation,snhSupabase:{rpc:async(name,args)=>{
- calls.push({name,args}); return {data:name==='snh_publishing_discord_status'?[{status:'pending'},{status:'uncertain'},{status:'failed'}]:name==='snh_operations_snapshot'?data:name==='snh_operations_system_log'?systemLog.filter(run=>!args?.p_source||run.job===args.p_source):name==='snh_operations_pinballmap'?pinballmap:name==='snh_operations_messages'?[
+ calls.push({name,args});
+ if(name==='snh_operations_system_log_page') {
+  const start=args.p_before_id ? systemLog.findIndex(run=>run.id===args.p_before_id)+1 : 0;
+  const matching=systemLog.slice(start).filter(run=>args.p_source ? run.job===args.p_source :
+   run.status==='failed'||!args.p_excluded.includes(run.job));
+  return {data:{rows:matching.slice(0,20),sources:[...new Set(systemLog.map(run=>run.job))],has_more:matching.length>20}};
+ }
+ return {data:name==='snh_publishing_discord_status'?[{status:'pending'},{status:'uncertain'},{status:'failed'}]:name==='snh_operations_snapshot'?data:name==='snh_operations_pinballmap'?pinballmap:name==='snh_operations_pintips_last_success'?messaging.pinTipsLastSuccess:name==='snh_operations_messages'?[
  {id:'id',kind:'signup',recipient_email:'<img src=x onerror=evil()>',subject:'Subject',status:'failed',attempts:3,can_retry:true}]:null};
  },functions:{invoke:async(name,{body})=>{
  calls.push({name,body});
  if(name==='email-template-tester') return {data:body.action==='configuration'?messaging.config:{ok:true}};
  if(body.action==='inbound_list') return {data:{rows:[],attention:0}};
- return {data:name==='pinballmap-ingest'?{ok:true}:{providers:[],dispatcher:{configured:true,mode}}};
+ return {data:name==='pinballmap-ingest'?{ok:true}:{providers:messaging.providers||[],dispatcher:{configured:true,mode}}};
  }}}};
  if(messaging.search!==undefined) {
-  window.location={pathname:'/members.html',search:messaging.search};
+  window.location={pathname:'/members.html',hostname:'test.example',search:messaging.search};
   window.history={replaceState:(_state,_title,path)=>{window.location.search=new URL(path,'https://test.example').search;}};
-  window.SNHMemberRoutes={read:()=>({operationsSection:'messaging'})};
+  window.SNHMemberRoutes={read:()=>({operationsSection:new URLSearchParams(window.location.search).get('section')})};
  }
  vm.runInNewContext(source,{window,URLSearchParams,document:{createElement:el,getElementById:id=>nodes.get(id)}});
  return {panel:window.SNHMemberOperationsPanel,nodes,calls,location:window.location,confirm:v=>{confirmation=v;},buttons:()=>root.querySelectorAll('button'),
@@ -121,24 +128,30 @@ test('sections render, policy save/reset and retry require correct actions and c
  assert.ok(f.buttons().every(b=>!b.disabled));
 });
 
-test('Pinball Map shows overdue, latest meaningful changes, manual attribution and existing Run Now',async()=>{
+test('Pinball Map shows schedule health, filtered activity details and existing Run Now',async()=>{
  const run={id:'run',status:'failed',started_at:'2026-10-10T12:00:00Z',finished_at:'2026-10-10T12:00:05Z',actor:'Josh',error:'Condition import failed',
   result:{trigger:'manual',change_count:1,counts:{games:1},changes:[{title:'Rush <unsafe>',game_id:'game-id',kind:'games',action:'changed',fields:['map_at_club']}]}};
  const info={schedule:{enabled:true,cron:'0 */6 * * *',cadence:'Every six hours (UTC)'},observed_at:'2026-10-10T13:00:00Z',runs:[run],
   last_manual:run,last_change:run,last_success:{...run,status:'succeeded',finished_at:'2026-10-09T23:00:00Z'}};
- const f=fixture(info);f.panel.init(['club_admin']);await f.panel.load();await f.click('Integrations');
+ const f=fixture(info,[],null,'preview',[{id:run.id,job:'pinballmap_ingest',status:run.status,started_at:run.started_at,severity:'error',change_count:1}]);f.panel.init(['club_admin']);await f.panel.load();await f.click('Integrations');
  const texts=node=>[node.textContent,...node.children.flatMap(texts)].join(' ');
  assert.match(texts(f.nodes.get('operations-content')),/Import may be overdue/);
- assert.match(texts(f.nodes.get('operations-content')),/Last manual invocation:.*Josh/);
- assert.match(texts(f.nodes.get('operations-content')),/Most recent changes/);
- assert.match(texts(f.nodes.get('operations-content')),/Rush <unsafe>/);
- const link=f.nodes.get('operations-content').querySelectorAll('a')[0];assert.equal(link.href,'members.html?panel=games&game=game-id');
- await f.click('View import runs');assert.match(texts(f.nodes.get('operations-content')),/Some changes committed before failure/);
+ const content=f.nodes.get('operations-content');
+ assert.doesNotMatch(texts(content),/Condition import failed|Rush <unsafe>/);
+ await f.click('View import runs');
+ assert.ok(f.calls.some(c=>c.name==='snh_operations_system_log_page'&&c.args?.p_source==='pinballmap_ingest'));
+ assert.equal(content.querySelectorAll('details')[0].open,true);
+ assert.match(texts(content),/Manual: Josh/);
+ assert.match(texts(content),/Some changes committed before failure/);
+ assert.match(texts(content),/Rush <unsafe>/);
+ assert.ok(content.querySelectorAll('a').some(link=>link.href==='members.html?panel=games&game=game-id'));
+ await f.click('Jobs');
+ assert.doesNotMatch(texts(content),/Rush <unsafe>|Latest ten runs/);
  const runNow=f.buttons().filter(b=>b.textContent==='Run Now').at(-1);
  f.confirm(false);await runNow.listeners.click();assert.ok(!f.calls.some(c=>c.name==='pinballmap-ingest'));
  f.confirm(true);await runNow.listeners.click();await new Promise(r=>setImmediate(r));assert.ok(f.calls.some(c=>c.name==='pinballmap-ingest'));
  assert.ok(f.buttons().every(b=>!b.disabled));
- info.schedule.enabled=false;await f.click('Refresh');assert.doesNotMatch(texts(f.nodes.get('operations-content')),/may be overdue/);
+ info.schedule.enabled=false;await f.click('Integrations');await f.click('Refresh');assert.doesNotMatch(texts(f.nodes.get('operations-content')),/may be overdue/);
 });
 
 test('overview failure link filters messages and Audit log loads existing history',async()=>{
@@ -166,7 +179,26 @@ test('membership snapshot job stays compact and shows first run, success counts,
  }
 });
 
-test('Messaging overview shows current queue health and the last recovered incident', async () => {
+test('Jobs overview surfaces failures, warnings and unfinished runs', async () => {
+ const jobs = [
+  {job:'pinballmap_ingest',status:'succeeded',result:{warning:'Image sync failed'}},
+  {job:'cache_cleanup',status:'failed',result:{}},
+  {job:'pintips_import',status:'running',started_at:'2020-01-01T00:00:00Z',result:{}},
+  {job:'membership_snapshot',status:'succeeded',result:{}},
+ ];
+ const f=fixture(null,jobs);
+ f.panel.init(['club_admin']);
+ await f.panel.load();
+ const cards=f.nodes.get('operations-content').children.find(node=>node.className==='operations-cards');
+ const card=cards.children.find(node=>node.children[0]?.textContent==='Jobs');
+ const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
+ assert.match(text(card), /Pinball Map ingest: Succeeded with warning/);
+ assert.match(text(card), /Cache cleanup: Failed/);
+ assert.match(text(card), /PinTips sync: Completion unknown/);
+ assert.doesNotMatch(text(card), /Membership snapshots/);
+});
+
+test('Messaging overview surfaces active issues and Outbound retains queue details', async () => {
  const health = {oldest_pending_age_seconds:3700,sent_last_24h:98,rolling_limit:100,dispatcher_stale:true,
   last_successful_run_at:'2026-11-27T13:00:00Z',last_successful_run_mode:'preview',backlog_status:'clear',
   last_backlog_detected_at:'2026-11-26T13:00:00Z',last_backlog_cleared_at:'2026-11-26T14:00:00Z',peak_backlog_depth:23};
@@ -176,11 +208,15 @@ test('Messaging overview shows current queue health and the last recovered incid
  const text = node => [node.textContent, ...node.children.flatMap(text)].join(' ');
  const overview = () => text(f.nodes.get('operations-content'));
  assert.match(overview(), /4 queued/);
+ assert.match(overview(), /Dispatcher stale/);
+ assert.doesNotMatch(overview(), /Oldest pending|98 of 100 sent|Last successful dispatcher run|Peak pending/);
+ assert.equal((overview().match(/2 failed messages/g) || []).length, 1);
+ await f.click('2 failed messages');
  assert.match(overview(), /Oldest pending: 1 hour/);
  assert.match(overview(), /98 of 100 sent in the last 24 hours/);
  assert.match(overview(), /Last successful dispatcher run: .*\(preview\)/);
- assert.match(overview(), /Dispatcher stale/);
- assert.match(overview(), /Backlog: Clear.*Last backlog detected: .*Last backlog cleared: .*Peak pending in latest backlog: 23/);
+ assert.match(overview(), /Last backlog detected: .*Last backlog cleared: .*Peak pending in latest backlog: 23/);
+ await f.click('Overview');
  health.backlog_status = 'daily_limit';
  await f.click('Refresh');
  assert.match(overview(), /Backlog: Daily sending allowance exhausted/);
@@ -198,11 +234,18 @@ test('queue test shows its staging destination and offers the queue test action'
 });
 
 test('Overview shows severity, no-change results and run IDs', async () => {
- const run={id:'run-id',job:'pinballmap_ingest',status:'succeeded',started_at:'2026-12-01T08:00:00Z',
+ const mapId='00000000-0000-4000-8000-000000000001';
+ const tipsId='00000000-0000-4000-8000-000000000002';
+ const run={id:mapId,job:'pinballmap_ingest',status:'succeeded',started_at:'2026-12-01T08:00:00Z',
    severity:'info',trigger:'scheduled',change_count:0};
- const pinTips={...run,id:'pintips-id',job:'pintips_import',
+ const pinTips={...run,id:tipsId,job:'pintips_import',
    pintips_counts:{added:0,changed:0,removed:0,timestamp_only:2,unchanged:8}};
- const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null},pinTips]);
+ const unmatched={...pinTips,id:'unmatched',change_count:1,
+   pintips_counts:{added:1,changed:0,removed:0,timestamp_only:0,unchanged:8},
+   pintips_game_changes:[{opdb_group:'Gr8zQ',opdb_name:'Fantasy / Fairy',added:1,edited:0,removed:0,vote_only:0,games:[]}]};
+ const matched={...unmatched,id:'matched',
+   pintips_game_changes:[{...unmatched.pintips_game_changes[0],games:[{id:'rush',title:'Rush'}]}]};
+ const f=fixture(null,[],null,'preview',[run,{...run,id:'failed-id',status:'failed',severity:'error',change_count:null},pinTips,unmatched,matched]);
  f.panel.init(['club_admin']);
  await f.panel.load();
  const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
@@ -213,29 +256,115 @@ test('Overview shows severity, no-change results and run IDs', async () => {
  assert.equal(activity.children[0].tag,'details');
  const overview=text(activity);
  assert.match(overview,/Recent system activity/);
- assert.match(overview,/run-id info succeeded \(scheduled\) · No changes/);
+ assert.match(overview,/info succeeded \(scheduled\) · No changes/);
  assert.match(overview,/failed-id error failed/);
- assert.match(overview,/0 content changes, 0 removed, 2 timestamp-only updates, 8 unchanged/);
+ assert.match(overview,/Timestamp updates only/);
+ for (const runId of [mapId,tipsId]) {
+   assert.ok(activity.querySelectorAll('a').some(link=>link.href==='members.html?panel=operations&section=audit&auditRun='+runId));
+ }
+ assert.match(overview,/0 changed, 0 removed, 2 timestamp-only updates, 8 unchanged/);
+ assert.match(overview,/Fantasy \/ Fairy · 1 added.*No club catalog match/);
+ assert.match(overview,/No club catalog games affected/);
+ assert.match(overview,/Rush · 1 added.*Matched club catalog/);
 });
 
-test('Source includes every recorded job and requests filtered history from the server',async()=>{
- const sources=['notification_dispatch','pinballmap_ingest','future_job'];
- const recent=sources.map(job=>({id:job,job,status:'succeeded',severity:'info'}));
- const f=fixture(null,recent,null,'preview',recent);
+test('System activity finds sources off the first page and excludes routine runs before paging',async()=>{
+ const dispatch=Array.from({length:21},(_,i)=>({id:'dispatch-'+i,job:'notification_dispatch',
+  started_at:'2026-12-01T08:00:00Z',status:'succeeded',severity:'info'}));
+ const recent=[...dispatch,{id:'failed',job:'notification_dispatch',status:'failed',severity:'error'},
+  {id:'tips',job:'pintips_import',status:'succeeded',severity:'info'}];
+ const f=fixture(null,[],null,'preview',recent);
  f.panel.init(['club_admin']); await f.panel.load();
  const content=f.nodes.get('operations-content');
  const activity=content.children.find(node=>node.className==='operations-cards')
    .children.find(node=>node.className==='operations-system-activity');
  const select=activity.querySelectorAll('select')[0];
- assert.deepEqual(select.children.map(option=>option.value),['','email_forward','future_job','notification_dispatch','pinballmap_ingest','email_unassigned']);
- select.value='pinballmap_ingest';
+ const rows=()=>activity.querySelectorAll('tbody')[0].children;
+ assert.deepEqual(select.children.map(option=>option.value),['','notification_dispatch','pinballmap_ingest','pintips_import']);
+ assert.equal(rows().length,20);
+ await f.click('Load older');
+ assert.equal(f.calls.at(-1).args.p_before_id,'dispatch-19');
+ assert.equal(f.calls.at(-1).args.p_before_started_at,'2026-12-01T08:00:00Z');
+ assert.equal(rows().length,23);
+ const hideDispatch=activity.querySelectorAll('input')[0];
+ hideDispatch.checked=true;
+ await hideDispatch.listeners.change();
+ assert.equal(Array.from(f.calls.at(-1).args.p_excluded).join(','),'notification_dispatch');
+ assert.equal(f.calls.at(-1).args.p_before_id,undefined);
+ assert.equal(rows().length,2);
+ assert.equal(rows()[0].children[2].textContent,'error');
+ assert.equal(rows()[1].children[1].textContent,'PinTips sync');
+ select.value='pintips_import';
  await select.listeners.change();
- assert.equal(f.calls.at(-1).args.p_source,'pinballmap_ingest');
- const rows=activity.querySelectorAll('tbody')[0].children;
- assert.equal(rows.length,1);
- assert.equal(rows[0].children[1].textContent,'Pinball Map ingest');
- select.value='';
- await select.listeners.change();
- assert.equal(f.calls.at(-1).args.p_source,undefined);
- assert.equal(activity.querySelectorAll('tbody')[0].children.length,3);
+ assert.equal(f.calls.at(-1).args.p_source,'pintips_import');
+ assert.equal(rows().length,1);
+});
+
+test('PinTips shows the worker credential and preserves successful counts after a failed attempt', async () => {
+ const latest={id:'failed',job:'pintips_import',status:'failed',started_at:'2026-12-12T08:00:00Z',result:{},error:'Export download failed'};
+ const success={finished_at:'2026-12-11T08:01:00Z',result:{tips:20,added:2,changed:1,removed:0,
+   matched_games:8,missing_opdb_games:1,invalid_opdb_games:0,games_without_tips:2,unmatched_tip_groups:3}};
+ const f=fixture(null,[latest],null,'preview',[{...latest,severity:'error'}],{
+   search:'?section=integrations',providers:[{provider:'pintips',configured:true}],pinTipsLastSuccess:success
+ });
+ f.panel.init(['club_admin']); await f.panel.load();
+ const content=f.nodes.get('operations-content');
+ const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
+ assert.match(text(content), /PinTips Worker scheduler credential: Present/);
+ await f.click('Jobs');
+ assert.match(text(content), /Latest attempt: Failed.*Export download failed.*Last successful import:.*20 tips.*8 games matched/);
+ await f.click('View PinTips activity');
+ const linkParams=new URLSearchParams(f.location.search);
+ assert.equal(linkParams.get('section'),'overview');
+ assert.equal(linkParams.get('activitySource'),'pintips_import');
+ assert.ok(f.calls.some(c=>c.name==='snh_operations_system_log_page'&&c.args?.p_source==='pintips_import'));
+ assert.equal(content.querySelectorAll('details')[0].open,true);
+
+ const direct=fixture(null,[latest],null,'preview',[],{search:f.location.search});
+ direct.panel.init(['club_admin']); await direct.panel.load();
+ assert.ok(direct.calls.some(c=>c.name==='snh_operations_system_log_page'&&c.args?.p_source==='pintips_import'));
+});
+
+test('Integrations counts unresolved requests and prioritizes affected providers', async () => {
+ const earlier='2026-12-12T08:00:00Z';
+ const later='2026-12-12T09:00:00Z';
+ const integrations=[
+   {provider:'matchplay',resource_type:'events',last_error_at:earlier,last_success_at:later,last_error:'Earlier failure'},
+   {provider:'matchplay',resource_type:'connection_test',last_error_at:later,last_success_at:earlier},
+   {provider:'pintips',resource_type:'export',last_error_at:later,last_success_at:earlier,last_error:'Export download failed'},
+   {provider:'kineticist',resource_type:'game',last_error_at:later,last_success_at:null,last_error:'Provider unavailable'},
+ ];
+ const f=fixture(null,[],null,'preview',[],{integrations});
+ f.panel.init(['club_admin']); await f.panel.load();
+ const content=f.nodes.get('operations-content');
+ const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
+ const cards=content.children.find(node=>node.className==='operations-cards');
+ const cache=cards.children.find(node=>node.children[0]?.textContent==='Cache');
+ assert.doesNotMatch(text(cache),/unresolved request error/);
+ await f.click('View integrations');
+ assert.match(text(content),/2 resources with unresolved request errors.*1 failed connection test/);
+ assert.match(text(content),/PinTips - Needs attention.*export: Export download failed/);
+ assert.match(text(content),/Connection test - Needs attention/);
+ assert.match(text(content),/events.*Earlier failure/);
+ assert.doesNotMatch(text(content),/events - Needs attention/);
+ const headings=content.querySelectorAll('h4').map(node=>node.textContent);
+ assert.deepEqual(headings.slice(0,3),['Match Play - Needs attention','PinTips - Needs attention','Kineticist - Needs attention']);
+});
+
+test('unassigned email activity leads with the subject and links to inbound mail at info severity', async () => {
+ const unassigned={id:'unassigned-email',job:'email_unassigned',status:'succeeded',outcome:'unassigned',
+   started_at:'2026-12-12T08:00:00Z',severity:'info',subject:'Question about visiting',
+   alias:'unknown@example.com, typo@example.com'};
+ const f=fixture(null,[],null,'preview',[unassigned,{...unassigned,id:'missing-subject',subject:null,alias:null}]);
+ f.panel.init(['club_admin']); await f.panel.load();
+ const content=f.nodes.get('operations-content');
+ const rows=content.querySelectorAll('tbody')[0].children;
+ assert.equal(rows[0].children[2].textContent,'info');
+ const [subject,route,link]=rows[0].children[3].children;
+ assert.equal(subject.textContent,'Question about visiting');
+ assert.equal(route.textContent,'No route matched for unknown@example.com, typo@example.com');
+ assert.equal(link.textContent,'Open inbound mail');
+ assert.equal(link.href,'members.html?panel=operations&section=messaging&mail=inbound');
+ assert.equal(rows[1].children[3].children[0].textContent,'(No subject)');
+ assert.equal(rows[1].children[3].children[1].textContent,'No route matched.');
 });

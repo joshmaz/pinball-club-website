@@ -7,11 +7,12 @@ management remains in Member Tools; self-delete remains in My Account.
 
 ## Implemented
 
-- Overview summarizes current integration health, AI usage, cache row counts, expired/search-cleanup counts, unresolved integration request errors, queue counts, and the latest run of each job. It also links to Discord publishing, Store management, Website analytics, and environment-specific Supabase usage/error views.
+- Overview summarizes current integration health, AI usage, cache row counts, expired/search-cleanup counts, queue issues, and jobs whose latest run failed, finished with a warning, or has an unknown completion. It also links to Discord publishing, Store management, Website analytics, and environment-specific Supabase usage/error views.
 - Integrations shows current server configuration booleans, per-resource attempt,
   success, error and latency, and a conservative provider summary. Match Play has
   Test Connection using its uncached profile endpoint; the response is discarded.
-  Historical errors remain visible after recovery. “Last request succeeded” does
+  Integrations counts unresolved request errors, lists affected providers first,
+  and flags failed connection tests separately. Historical errors remain visible after recovery. “Last request succeeded” does
   not claim that a provider is currently healthy. IFPA is not connected; Pinball
   Map ingestion now records authorized attempts, completions, committed changes,
   manual actors, safe failures and image warnings. Its configured state reflects
@@ -40,11 +41,12 @@ management remains in Member Tools; self-delete remains in My Account.
   IFPA, standings and Pinball Map policies are reserved until those adapters exist.
 - Cleanup removes only search rows expired more than seven days ago, retaining
   recent stale fallback data and all event/results rows. The confirmation names
-  that scope. Both Cache and Jobs call the same logged RPC.
-- Overview → Messaging shows pending count and oldest pending age, confirmed
-  sends against the rolling 24-hour limit, and the last successful dispatcher run
-  with its mode. A dispatcher is stale after 30 minutes without a successful
-  run. Scheduled test-mode calls record a heartbeat without sending test mail.
+  that scope. Cache runs the logged cleanup. Jobs shows the latest outcome and links to the Cache control.
+- Overview Messaging shows the queued count and flags active backlog, stale
+  dispatcher runs, expired pending messages, and failures. Outbound Messaging
+  holds queue diagnostics and the latest backlog incident. A dispatcher is stale
+  after 30 minutes without a successful run. Scheduled test-mode calls record a
+  heartbeat without sending test mail.
 - The provisional backlog threshold is 30 minutes since a still-eligible
   message became available. Eligible work also counts as backlogged as soon as
   the rolling sending allowance is exhausted. A full ten-message batch alone
