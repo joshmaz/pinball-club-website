@@ -459,7 +459,9 @@
       p_before_created_at: options.beforeCreatedAt || null,
       p_before_id: options.beforeId || null
     };
-    var result = options.flagKey
+    var result = options.importRunId
+      ? await client.rpc("snh_import_run_audit_history", Object.assign({ p_run_id: options.importRunId }, paging))
+      : options.flagKey
       ? options.flagSearch
         ? await client.rpc("snh_feature_flag_audit_search", Object.assign({ p_query: options.flagKey }, paging))
         : await client.rpc("snh_feature_flag_audit_history", Object.assign({ p_key: options.flagKey }, paging))

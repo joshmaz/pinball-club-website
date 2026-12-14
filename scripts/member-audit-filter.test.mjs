@@ -71,7 +71,7 @@ test("record labels resolve after pagination without changing the RPC gate or si
 
 test("flag Audit deep links and filter changes stay scoped to the selected key", async () => {
   const nodes = new Map();
-  for (const id of ["section", "table-body", "status", "module", "automated", "older", "refresh", "flag-key", "flag-form", "flag-clear"]) {
+  for (const id of ["section", "table-body", "status", "module", "automated", "older", "refresh", "flag-key", "flag-form", "flag-clear", "import-filter", "import-run", "import-clear"]) {
     nodes.set("member-audit-" + id, {
       listeners: {}, children: [], value: "", checked: false,
       addEventListener(name, callback) { this.listeners[name] = callback; },
@@ -107,4 +107,35 @@ test("flag Audit deep links and filter changes stay scoped to the selected key",
   assert.equal(calls[3].flagSearch, true);
   assert.equal(window.location.searchParams.get("flagSearch"), "Roadmap");
   assert.equal(window.location.searchParams.has("flagKey"), false);
+});
+
+test("import Audit deep link scopes history by run ID and can be cleared", async () => {
+  const runId = "00000000-0000-4000-8000-000000000001";
+  const nodes = new Map();
+  for (const id of ["section", "table-body", "status", "module", "automated", "older", "refresh", "import-filter", "import-run", "import-clear"]) {
+    nodes.set("member-audit-" + id, {
+      listeners: {}, children: [],
+      addEventListener(name, callback) { this.listeners[name] = callback; },
+      replaceChildren() { this.children = []; }
+    });
+  }
+  const calls = [];
+  const window = {
+    location: new URL("https://staging.example/members.html?panel=operations&section=audit&auditRun=" + runId),
+    history: { replaceState(_state, _title, next) { window.location = new URL(next, window.location); } },
+    SNHMemberPortal: { async listAuditHistoryForAdmin(options) { calls.push(options); return []; } }
+  };
+  vm.runInNewContext(await readFile(new URL("assets/js/member-audit-panel.js", root), "utf8"), {
+    window, URL, URLSearchParams, document: { getElementById: id => nodes.get(id) }
+  });
+  const panel = window.SNHMemberAuditPanel;
+  panel.init(["club_admin"]);
+  await panel.load(false);
+  assert.equal(calls[0].importRunId, runId);
+  assert.equal(nodes.get("member-audit-import-filter").hidden, false);
+  assert.match(nodes.get("member-audit-status").textContent, /No Audit changes recorded for this import run/);
+  nodes.get("member-audit-import-clear").listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls[1].importRunId, "");
+  assert.equal(window.location.searchParams.has("auditRun"), false);
 });

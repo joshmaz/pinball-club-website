@@ -1,10 +1,12 @@
 # Pinball Map in Operations
 
-Integrations shows the last attempt, last successful completion, last manual
-invocation and verified actor, schedule status/cadence, and the last import that
-changed data. Jobs shows the latest ten runs and Run Now, using the same existing
-`pinballmap-ingest` endpoint and Games authorization as the Games tools.
-Operations remains Website Administrator-only.
+Integrations shows schedule status and the last successful completion. Jobs
+shows the latest attempt and Run Now, using the existing Pinball Map ingest
+endpoint and Games authorization. View import runs opens Overview's Recent
+system activity filtered to Pinball Map ingest. The activity log shows up to
+20 entries from the last 30 days, with expanded run details for the latest ten
+runs and the most recent run that committed changes. Operations remains Website
+Administrator-only.
 
 Changes count actual committed records in games, location history, imported
 conditions and images. Reprocessing identical records, including image upserts,

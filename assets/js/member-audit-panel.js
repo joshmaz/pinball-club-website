@@ -2,12 +2,20 @@
   var section, tableBody, status, moduleSelect, automatedCheckbox, olderButton;
   var flagInput, clearFlag, flagKey = "", flagSearch = false, queuedRefresh = false;
   var cursor = null;
+  var importRunId = "", importFilter, importRunLabel;
 
   function validKey(value) {
     return /^[a-z][a-z0-9_]{0,79}$/.test(value || "") ? value : "";
   }
 
+  function updateImportRun(value) {
+    importRunId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value || "") ? value.toLowerCase() : "";
+    if (importFilter) importFilter.hidden = !importRunId;
+    if (importRunLabel) importRunLabel.textContent = importRunId ? "Import run " + importRunId : "";
+  }
+
   function setFlag(value, partial) {
+    updateImportRun("");
     flagSearch = partial === true;
     flagKey = flagSearch ? String(value || "").trim().slice(0, 80) : validKey(value);
     if (flagInput) flagInput.value = flagKey;
@@ -15,6 +23,7 @@
     if (flagKey && moduleSelect) moduleSelect.value = "operations";
     if (!window.location) return;
     var url = new URL(window.location.href);
+    url.searchParams.delete("auditRun");
     url.searchParams.delete("flagKey");
     url.searchParams.delete("flagSearch");
     if (flagKey) url.searchParams.set(flagSearch ? "flagSearch" : "flagKey", flagKey);
@@ -599,22 +608,25 @@
     automatedCheckbox.disabled = true;
     if (olderButton) olderButton.disabled = true;
     var requestedFlag = flagKey, requestedSearch = flagSearch;
+    var requestedRun = importRunId;
     try {
       var rows = await window.SNHMemberPortal.listAuditHistoryForAdmin({
         module: moduleSelect.value,
         flagKey: requestedFlag,
         flagSearch: requestedSearch,
+        importRunId: requestedRun,
         showAutomated: automatedCheckbox.checked,
         beforeCreatedAt: older && cursor ? cursor.created_at : null,
         beforeId: older && cursor ? cursor.id : null
       });
-      if (requestedFlag !== flagKey || requestedSearch !== flagSearch) return;
+      if (requestedFlag !== flagKey || requestedSearch !== flagSearch || requestedRun !== importRunId) return;
       rows.forEach(function (entry) { try { showRow(entry || {}); } catch (_) { /* Keep other records visible. */ } });
       if (rows.length) cursor = rows[rows.length - 1];
       else if (!older) cursor = null;
       olderButton.hidden = rows.length < pageSize;
       status.textContent = tableBody.children.length
         ? "Showing " + (tableBody.children.length / 2) + " recent change(s)."
+        : importRunId ? "No Audit changes recorded for this import run."
         : flagKey ? (flagSearch ? 'No flag changes match "' + flagKey + '".' :
           "No changes recorded for " + flagKey + ".") : "No changes recorded yet.";
     } catch (error) {
@@ -622,8 +634,8 @@
         (error && error.message ? error.message : "Please try again.");
     } finally {
       loading = false;
-      moduleSelect.disabled = Boolean(flagKey);
-      automatedCheckbox.disabled = Boolean(flagKey);
+      moduleSelect.disabled = Boolean(flagKey || importRunId);
+      automatedCheckbox.disabled = Boolean(flagKey || importRunId);
       olderButton.disabled = false;
       if (queuedRefresh) {
         queuedRefresh = false;
@@ -645,15 +657,24 @@
     automatedCheckbox = document.getElementById("member-audit-automated");
     olderButton = document.getElementById("member-audit-older");
     flagInput = document.getElementById("member-audit-flag-key");
-    if (flagInput) {
-      var params = new URLSearchParams(window.location.search);
-      if (params.get("section") === "audit") {
+    importFilter = document.getElementById("member-audit-import-filter");
+    importRunLabel = document.getElementById("member-audit-import-run");
+    var params = window.location && new URLSearchParams(window.location.search);
+    if (params?.get("section") === "audit") {
+      updateImportRun(params.get("auditRun"));
+      if (!importRunId) {
         flagKey = validKey(params.get("flagKey"));
-        if (!flagKey && params.has("flagSearch")) {
-          flagKey = params.get("flagSearch").trim().slice(0, 80);
+        if (!flagKey) {
+          flagKey = String(params.get("flagSearch") || "").trim().slice(0, 80);
           flagSearch = Boolean(flagKey);
         }
       }
+    }
+    document.getElementById("member-audit-import-clear")?.addEventListener("click", function () {
+      setFlag("");
+      void load(false);
+    });
+    if (flagInput) {
       clearFlag = document.getElementById("member-audit-flag-clear");
       flagInput.value = flagKey;
       clearFlag.hidden = !flagKey;
