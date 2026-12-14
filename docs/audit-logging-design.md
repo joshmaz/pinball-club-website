@@ -70,6 +70,9 @@ The envelope is shared so other audit writers can opt in as they are reviewed.
   and the submitted values with their own labels, without treating omissions
   as clears or inferring values from the current ticket.
 
+Pinball Map and PinTips run links open Audit filtered to that import run ID.
+Clear the import run filter to return to the full Audit log.
+
 ## PinTips imports
 
 PinTips keeps one audit entry per import with meaningful changes. The database

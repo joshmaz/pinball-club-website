@@ -49,7 +49,12 @@
     if (panel === "audit-log") panel = "operations";
     if (panel === "operations") params.set("section", legacyAudit ? "audit" : operationsSection(options.section || params.get("section")));
     else { params.delete("section"); params.delete("messageStatus"); params.delete("mail"); }
-    if (panel !== "operations" || params.get("section") !== "audit") params.delete("flagKey");
+    if (panel !== "operations" || params.get("section") !== "overview") params.delete("activitySource");
+    if (panel !== "operations" || params.get("section") !== "audit") {
+      params.delete("flagKey");
+      params.delete("flagSearch");
+      params.delete("auditRun");
+    }
     if (panel === "membership") params.delete("panel");
     else params.set("panel", panel);
 

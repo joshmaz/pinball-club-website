@@ -5,6 +5,87 @@ public snapshots for static mode and temporary database failures, not database
 backups. The refresh command performs GET requests only and never changes the
 database, authentication, storage, or permissions.
 
+## Staging S3 publisher
+
+The staging publisher exports the same public Games and Events data to the
+private, versioned snapshot bucket defined in `infrastructure/aws-staging.yaml`.
+Staging CloudFront serves `/snapshots/games.json` and `/snapshots/events.json`.
+The site deployment syncs a separate bucket. The publisher checks the staging
+Supabase hostname and the destination AWS account, and uses a role limited to
+the staging snapshot bucket. The website continues to use its existing reader
+until the source switch ships.
+
+Apply the queue migrations to staging. Generate a random 32-byte token
+encoded as lowercase hex, store its SHA-256 hash in
+`private.public_snapshot_queue_credential`, and store the token as the GitHub
+Actions secret `STAGING_SNAPSHOT_QUEUE_KEY` before landing the PR. The public
+Supabase key can call the queue RPC only with this token, which authorizes
+reading and acknowledging pending revisions and taking the publisher lease.
+Snapshot exports use the public key and public read policies.
+
+In staging, a committed queued change wakes the `staging-snapshot-publisher`
+Edge Function via pg_net. A staging-only pg_cron job runs every five minutes
+to pick up throttled or failed wake-ups and any remaining backlog. The
+function reads up to 50 queued IDs per dataset and fetches
+only their current public records. Deleted and unpublished records are
+removed from the published file. An empty queue skips the export and S3.
+A successful write or verified no-op acknowledges only the revisions it read,
+so edits that arrive during publication remain queued. S3 conditional writes
+protect against overwriting a snapshot that changed during the run.
+The Edge worker and GitHub reconciliation share a database lease so they
+cannot write simultaneously. A crashed holder's lease expires automatically.
+
+GitHub Actions runs the daily reconciliation. It compares all public records
+with the published files and reports drift counts before repairing a file.
+With a valid published file, it defers while edits are pending to avoid
+counting ordinary publication lag as drift. A missing or invalid file can be
+repaired without clearing the queue. There is no recurring full export other
+than this reconciliation. GitHub schedules are registered from the default
+branch. Noncurrent S3 versions are retained for 30 days.
+
+For staging setup, deploy `infrastructure/aws-staging-snapshot-worker.yaml`
+in the staging AWS account. Store its scoped IAM access key in the staging
+Edge Function secrets `STAGING_SNAPSHOT_AWS_ACCESS_KEY_ID` and
+`STAGING_SNAPSHOT_AWS_SECRET_ACCESS_KEY`. Supply the same random wake secret
+to Edge Functions as `STAGING_SNAPSHOT_WAKE_SECRET` and to staging Vault as
+`snh_staging_snapshot_wake_secret`. Register the staging cron job named
+`snh-staging-snapshot-publisher-retry` with schedule `*/5 * * * *` and command
+`select private.wake_staging_snapshot_publisher();`. Inspect Edge Function
+logs for per-dataset outcomes and S3 version IDs, and GitHub Actions for
+reconciliation results. Rotate the scoped AWS key in staging by updating
+the Edge secrets and deactivating the prior key after confirming publication.
+
+## Staging publication receipts
+
+Website Administrators can find the latest 20 confirmed writes under
+**Operations → Jobs → Snapshot publication receipts**. Each receipt lists
+changed record IDs and links to the exact S3 object version. Queued edits
+include the processed queue revisions. Reconciliation repairs are identified
+separately. A receipt can cover several edits. Audit entries are separate.
+
+The writer creates the receipt before uploading and stores its ID in S3 object
+metadata. It records the returned version before acknowledging queued edits.
+If finalization fails after upload, either writer can recover the receipt
+from the current object's metadata while holding the shared publisher lease.
+No-op runs produce no receipt.
+
+## Staging read source
+
+On `staging.snhpinballclub.com`, the Games, Events, and homepage game readers
+look up `/snapshots/read-source.json` through CloudFront. A missing or invalid
+setting defaults to Database first. The alternate source is tried when the
+preferred source fails validation or is unavailable. A successful empty read
+is authoritative. The committed snapshots remain available during the pilot
+if both sources fail. Preview and production builds use the existing behavior.
+
+Staging website administrators can choose the preferred source in
+**Operations → Feature Flags → Public Games and Events read source**.
+The setting is written to the staging snapshot bucket with an ETag
+precondition and confirmed through the same public URL visitors use.
+Select Database first to roll back. The object is initialized by a one-time
+conditional upload with `schemaVersion: 1`, `mode: "database-first"`, and a UUID
+`revision`. CloudFront caches the setting for one second.
+
 ## Refresh and check
 
 ```bash
