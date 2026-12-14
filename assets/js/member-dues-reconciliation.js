@@ -294,6 +294,113 @@
     return section;
   }
 
+  function duesHistory(state, today) {
+    const people = new Map();
+    let first = today, latest = "";
+    for (const payer of state.payers) {
+      const key = payer.member_id || payer.email;
+      const person = people.get(key) || { id: payer.member_id, name: payer.roster_name, dates: new Set(), monitored: false };
+      person.monitored ||= payer.review_enabled;
+      for (const receipt of state.receipts[payer.email] || []) {
+        const date = receipt.slice(0, 10);
+        if (date > today) continue;
+        person.dates.add(date);
+        if (date < first) first = date;
+        if (date > latest) latest = date;
+      }
+      people.set(key, person);
+    }
+    const history = [];
+    if (!latest) return history;
+    for (const person of people.values()) person.dates = [...person.dates].sort();
+    const start = shiftMonths(latest.slice(0, 7) + "-01", -11);
+    for (let month = first > start ? first.slice(0, 7) + "-01" : start;
+      month <= latest; month = shiftMonths(month, 1)) {
+      const end = shiftMonths(month, 1, -1);
+      const date = end > latest ? latest : end;
+      const point = { date, partial: date < end, linked: [], unlinked: [], grace: 0 };
+      for (const person of people.values()) {
+        const dates = person.dates.filter(day => day <= date);
+        const status = membershipPaymentStatus(dates, person.monitored, false, date);
+        if (status === "grace") point.grace++;
+        if (status !== "current") continue;
+        if (person.id) point.linked.push(person.id);
+        else point.unlinked.push({ name: person.name, last: dates.at(-1) });
+      }
+      point.total = point.linked.length + point.unlinked.length;
+      history.push(point);
+    }
+    return history;
+  }
+
+  function drawOverview(root, state, rows) {
+    const history = duesHistory(state, clubDate());
+    const latest = history.at(-1);
+    root.replaceChildren();
+    element(root, "h4", "Club dues");
+    if (!latest) {
+      element(root, "p", "No recorded dues receipts yet.");
+      return;
+    }
+    const active = new Set(rows.filter(row => row.membership_status === "active").map(row => row.member_id));
+    const full = latest.linked.filter(id => active.has(id)).length;
+    element(root, "p", "Latest imported payment · " + latest.date + " · Manual PayPal reports");
+    const cards = element(root, "div");
+    cards.className = "members-admin-stats";
+    for (const [label, value] of [
+      ["Current payers", latest.total], ["Linked · Full Access now", full],
+      ["Linked · no Full Access now", latest.linked.length - full], ["Unlinked", latest.unlinked.length]
+    ]) {
+      const card = element(cards, "p");
+      card.className = "members-admin-stat";
+      element(card, "strong", value);
+      element(card, "span", label);
+    }
+    element(root, "p", "Counts use the latest payment date above. " + latest.grace + " in grace excluded. Unlinked payments may belong to existing accounts.");
+    if (latest.unlinked.length) {
+      const details = element(root, "details");
+      element(details, "summary", "View " + latest.unlinked.length + " current unlinked payers");
+      const list = element(details, "ul");
+      for (const payer of latest.unlinked) element(list, "li", (payer.name || "Unnamed payer") + " · last paid " + payer.last);
+    }
+    element(root, "h4", "Current payers by month");
+    element(root, "p", "Reconstructed at month end from recorded payments. Each payment counts for one month. Missing receipts can lower totals.");
+    const chart = element(root, "div");
+    chart.className = "dues-history";
+    const peak = Math.max(1, ...history.map(point => point.total));
+    for (const point of history) {
+      const row = element(chart, "div");
+      const label = new Date(point.date + "T00:00:00Z").toLocaleDateString("en-US", {
+        month: "short", year: "numeric", timeZone: "UTC"
+      });
+      element(row, "span", point.partial ? label + " *" : label);
+      const track = element(row, "span");
+      track.setAttribute("aria-hidden", "true");
+      for (const group of [point.linked, point.unlinked]) {
+        element(track, "i").style.width = (100 * group.length / peak) + "%";
+      }
+      element(row, "strong", point.total);
+      element(row, "span", point.linked.length + " / " + point.unlinked.length);
+    }
+    if (latest.partial) element(root, "small", "* Partial month through " + latest.date);
+    element(root, "p", "Teal / gold = linked / unlinked using today’s matches. Each linked member counts once. Each unmatched email counts separately.");
+  }
+
+
+  let overviewGeneration = 0;
+  async function refreshOverview(rows, loadedState) {
+    if (!authorized || !overview) return;
+    const token = ++overviewGeneration;
+    overview.hidden = false;
+    overview.textContent = "Loading dues…";
+    try {
+      const state = loadedState || await request("load");
+      if (authorized && token === overviewGeneration) drawOverview(overview, state, rows);
+    } catch {
+      if (token === overviewGeneration) overview.textContent = "Could not load dues. Try Refresh data.";
+    }
+  }
+
   const panel = document.getElementById("member-dues-reconciliation");
   if (!panel) return;
 
@@ -303,6 +410,7 @@
   const preview = panel.querySelector("[data-dues-preview]");
   let groups = new Map();
   let generation = 0;
+  const overview = document.getElementById("dues-overview");
   let authorized = false;
   let loaded = false;
   const directoryTab = document.getElementById("member-directory-tab");
@@ -547,6 +655,7 @@
     ]);
     if (current !== generation || !authorized) return;
     loaded = true;
+    if (directoryRows) void refreshOverview(directoryRows, state);
     const names = new Map((directoryRows || []).map(row => [
       row.member_id, window.SNHMemberPortal.adminMemberName(row)
     ]));
@@ -750,6 +859,7 @@
     render("Pasted data cleared.").catch(error => { status.textContent = error.message; });
   });
   window.SNHDuesReconciliation = {
+    refreshOverview,
     setRoles(roles) {
       authorized = roles.some(role => ["membership_admin", "club_admin"].includes(role));
       tabs.hidden = !authorized;
@@ -758,6 +868,11 @@
         directory.setAttribute("aria-labelledby", directoryTab.id);
         directory.tabIndex = 0;
       } else {
+        overviewGeneration++;
+        if (overview) {
+          overview.hidden = true;
+          overview.replaceChildren();
+        }
         directory.removeAttribute("role");
         directory.removeAttribute("aria-labelledby");
         directory.removeAttribute("tabindex");

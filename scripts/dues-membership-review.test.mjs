@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../assets/js/member-dues-reconciliation.js', import.meta.url), 'utf8');
 const context = {};
 vm.runInNewContext(script.replace('  const panel = document.getElementById("member-dues-reconciliation");',
-  '  globalThis.reviewRules = { paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine }; return;'), context);
+  '  globalThis.reviewRules = { duesHistory, paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine }; return;'), context);
 const { paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine } = context.reviewRules;
 
 test('possible reductions require a confirmed report cutoff and no newer payment', () => {
@@ -65,4 +65,15 @@ test('October payments remain current for an October report reviewed in November
   assert.equal(membershipPaymentStatus(receipts, false, false, '2026-10-31'), 'current');
   assert.equal(membershipPaymentStatus(receipts, false, true, '2026-10-31'), 'current');
   assert.equal(membershipPaymentStatus(receipts, false, false, '2026-11-30'), 'late');
+});
+
+test('dues history merges linked addresses, excludes future receipts and separates grace', () => {
+  const history = context.reviewRules.duesHistory({
+    payers: [{email:'a', member_id:'1'}, {email:'b', member_id:'1'}, {email:'c', review_enabled:true}],
+    receipts: {a:['2026-01-30'], b:['2026-01-31','2026-03-02'], c:['2026-01-28','2026-04-01']}
+  }, '2026-03-10');
+  assert.deepEqual(Array.from(history, p => [p.date,p.total,p.unlinked.length,p.grace,p.partial]), [
+    ['2026-01-31',2,1,0,false], ['2026-02-28',0,0,1,false], ['2026-03-02',1,0,1,true]
+  ]);
+  assert.equal(context.reviewRules.duesHistory({payers:[]}, '2026-03-10').length, 0);
 });

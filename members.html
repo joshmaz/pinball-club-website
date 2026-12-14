@@ -417,6 +417,8 @@
           <p id="member-admin-status" class="members-page-status" aria-live="polite"></p>
 
           <h3>Overview</h3>
+          <section id="dues-overview" hidden aria-label="Club dues"></section>
+          <h4>Website accounts</h4>
           <div id="member-admin-stats" class="members-admin-stats" aria-live="polite"></div>
           <details id="membership-trends"><summary>Membership trends, last 12 months</summary>
             <div id="membership-trends-content" class="membership-trends-content" aria-live="polite"></div>
@@ -1821,6 +1823,7 @@
         rolePresentation.renderProfile(document.getElementById("member-role-profile-content"), userRoles, false);
         setMemberAdminPanelIntro(userRoles);
       }
+      window.SNHDuesReconciliation?.refreshOverview(rows);
       memberAdminStats.replaceChildren();
       [["Accounts", stats.account_count], ["Basic Members", stats.basic_count], ["Full-Access Members", stats.full_access_count], ["Website Volunteers", stats.volunteer_count]].forEach(function (pair) {
         var p = document.createElement("p"); p.className = "members-admin-stat";
