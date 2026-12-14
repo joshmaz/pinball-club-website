@@ -934,3 +934,16 @@
   background: var(--club-surface);
   color: var(--club-ink);
 }
+
+#dues-overview { margin-bottom: 1.5rem; }
+#dues-overview h4 { margin: 1.25rem 0 .5rem; }
+#dues-overview p:not(.members-admin-stat) { font-size: .9rem; margin: .6rem 0; }
+.dues-history { font-variant-numeric: tabular-nums; margin: 1rem 0 .5rem; }
+.dues-history > div {
+  display: grid; grid-template-columns: 6em minmax(0, 1fr) 2em 4em;
+  gap: .5em; align-items: center; padding: .22rem 0; font-size: .85rem;
+}
+.dues-history span[aria-hidden] { display: flex; height: .85rem; }
+.dues-history i { background: #118079; }
+.dues-history i + i { background: #d49b39; }
+.dues-history strong, .dues-history span:last-child { text-align: right; }
