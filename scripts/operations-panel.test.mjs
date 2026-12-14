@@ -350,3 +350,21 @@ test('Integrations counts unresolved requests and prioritizes affected providers
  const headings=content.querySelectorAll('h4').map(node=>node.textContent);
  assert.deepEqual(headings.slice(0,3),['Match Play - Needs attention','PinTips - Needs attention','Kineticist - Needs attention']);
 });
+
+test('unassigned email activity leads with the subject and links to inbound mail at info severity', async () => {
+ const unassigned={id:'unassigned-email',job:'email_unassigned',status:'succeeded',outcome:'unassigned',
+   started_at:'2026-12-12T08:00:00Z',severity:'info',subject:'Question about visiting',
+   alias:'unknown@example.com, typo@example.com'};
+ const f=fixture(null,[],null,'preview',[unassigned,{...unassigned,id:'missing-subject',subject:null,alias:null}]);
+ f.panel.init(['club_admin']); await f.panel.load();
+ const content=f.nodes.get('operations-content');
+ const rows=content.querySelectorAll('tbody')[0].children;
+ assert.equal(rows[0].children[2].textContent,'info');
+ const [subject,route,link]=rows[0].children[3].children;
+ assert.equal(subject.textContent,'Question about visiting');
+ assert.equal(route.textContent,'No route matched for unknown@example.com, typo@example.com');
+ assert.equal(link.textContent,'Open inbound mail');
+ assert.equal(link.href,'members.html?panel=operations&section=messaging&mail=inbound');
+ assert.equal(rows[1].children[3].children[0].textContent,'(No subject)');
+ assert.equal(rows[1].children[3].children[1].textContent,'No route matched.');
+});

@@ -606,6 +606,14 @@
           var job = el('td', systemSourceName(run.job), row);
           el('small', run.id, el('div', null, job));
           el('td', run.severity, row);
+          if (run.job === 'email_unassigned') {
+            var unassigned = el('td', null, row);
+            el('strong', run.subject || '(No subject)', unassigned);
+            el('p', run.alias ? 'No route matched for ' + run.alias : 'No route matched.', unassigned);
+            var inbound = el('a', 'Open inbound mail', unassigned);
+            inbound.href = 'members.html?panel=operations&section=messaging&mail=inbound';
+            return;
+          }
           var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
           var detailedRun = source.value === 'pinballmap_ingest' &&
             (pinballmap?.runs.find(function (item) { return item.id === run.id; }) ||
