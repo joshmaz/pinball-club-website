@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en" class="clubhouse club-public club-story">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f4f2eb">
+    <meta name="application-name" content="SNH Pinball">
+    <meta name="apple-mobile-web-app-title" content="SNH Pinball">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="manifest" href="assets/pwa/manifest.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png">
+    <meta name="description" content="How a donation page turned into a tool for running the Southern New Hampshire Pinball Club.">
+    <title>Behind the Website | Southern New Hampshire Pinball Club</title>
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="Behind the Website | Southern New Hampshire Pinball Club">
+    <meta property="og:description" content="How a donation page turned into a tool for running the Southern New Hampshire Pinball Club.">
+    <meta property="og:url" content="https://www.snhpinballclub.com/behind-the-website.html">
+    <meta property="og:image" content="https://www.snhpinballclub.com/assets/images/club-night.webp">
+    <meta property="og:image:alt" content="Illustration of players at glowing pinball machines">
+    <script src="assets/js/theme.js"></script>
+    <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="assets/css/clubhouse.css">
+    <link rel="stylesheet" href="assets/css/club-public.css">
+  <script defer src="/assets/js/umami-analytics.js"></script>
+</head>
+<body>
+    <a class="club-skip" href="#story">Skip to content</a>
+    <header id="page-top" tabindex="-1">
+        <a class="club-brand" href="index.html"><img src="assets/images/SNHPC_logo_color.png" alt="Southern New Hampshire Pinball Club" width="150"></a>
+        <div class="club-header-links">
+<nav aria-label="Main navigation">
+            <a href="index.html">Home</a>
+            <a href="events.html">Events</a>
+            <a href="games.html">Games</a>
+            <a href="merch.html">Merch</a>
+            <a href="photos.html">Photos</a>
+            <a href="resources.html">Resources</a>
+            <a href="about.html">About</a>
+            <a href="signin.html" data-site-account-link>Members</a>
+        </nav>
+    <div class="club-header-utilities" aria-label="Appearance and account controls">
+      <label class="club-theme-label" for="club-theme">Appearance
+        <select id="club-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+      <span data-site-account-actions></span>
+    </div>
+  </div>
+    </header>
+    <main id="story" tabindex="-1">
+        <section class="club-page-heading" aria-labelledby="story-title">
+            <div>
+                <p class="club-eyebrow">A note from the webmaster</p>
+                <h1 id="story-title">Behind the <span>Website</span></h1>
+                <p class="club-lead">How a donation page turned into a tool for running a pinball club</p>
+                <p class="club-page-note">By Josh, club member and webmaster</p>
+                <a class="club-button" href="#feedback">Send website feedback</a>
+            </div>
+            <img src="assets/images/club-night.webp" width="768" height="1024" alt="Illustration of players at a row of glowing pinball machines">
+        </section>
+
+        <article class="content">
+            <p class="story-opening">I was between games on a Monday league night when I watched someone join the club. They’d seen our sign, found the website, and written to ask about membership. Chris, our president, had answered from the club’s shared inbox. Now they were standing in the club, going through the membership agreement and setting up their dues. Then came the handshake. I went back to my game thinking, <strong>that’s what I built this for.</strong></p>
+            <h2>It started with a donation page</h2>
+            <p>I’d loved pinball my whole life, but I didn’t know pinball clubs were a thing until I found this one. It’s where I played my first New England Pinball League season and got to know the people who make this hobby what it is.</p>
+            <p>The people who started the club wanted a place to hang out and play their machines. The original site did what it needed to do for a while. But by the time we were getting ready to move, we needed a donation page for Pintastic and no longer had a way to update the old site. So I registered a new domain and put up three things: a homepage, a list of games, and a way to donate. We had something to point people to at the show.</p>
+            <h2>The webmaster shouldn’t have to be in the room</h2>
+            <p>I didn’t want the new site to end up with the same problem as the old one, where keeping it current depended on finding one person with a login. The volunteer who knows the games should be able to update the lineup. The person running an event should be able to fix the start time. Neither needs to know how the site is built, or wait for me to get home.</p>
+            <p>Sometimes the payoff comes from something I didn’t plan. When Chris wanted to see how membership had changed over the past few months, we already had the records from matching PayPal subscriptions to website accounts. By the end of the day, he had a chart that showed how membership had changed since the start of the year, including which memberships were linked to website accounts. It answered the question without asking anyone to make another spreadsheet.</p>
+            <figure>
+                <img src="assets/images/playfield.webp" width="768" height="1024" loading="lazy" alt="Illustration of a silver pinball curving through an orange and mint playfield">
+                <figcaption>Slide through club history on the <a href="games.html">games timeline</a>.</figcaption>
+            </figure>
+
+            <h2>Some things are worth building because they’re cool</h2>
+            <p>My favorite example might be the games timeline. Slide it back and you can see what was on the floor years ago. Nobody <em>needed</em> that. But if you’ve been here long enough to remember a machine you used to play every Monday, it’s fun to go find it again.</p>
+            <p>I’m learning as I go, too. I’ve spent years working in software sales engineering and systems administration, and I have a degree in computer science. This is where I get to put those lessons to work. A lot of the architecture comes down to a pretty ordinary question. Is it good for the user? For example, if someone shares a club event on social media, can their friends tell what it is from the link preview? I want them to see the actual event title and picture, not a generic thumbnail. That’s worth doing a little more work behind the scenes.</p>
+            <h2>What I’d like it to become</h2>
+            <p>I’m building this for the Southern New Hampshire Pinball Club first. Maybe someday another pinball club can use some of what we’ve figured out. For now, I want it to be easier for volunteers to run the club and easier for the person who sees our sign to find out what’s on the floor, when they can come play, and what to expect when they walk in. I was that person once.</p>
+
+            <aside id="feedback" tabindex="-1" aria-labelledby="feedback-title">
+                <h2 id="feedback-title">Website feedback</h2>
+                <p>If something confused you or you wish the site did something it doesn’t, tell me. Even “I couldn’t find league night” gives me somewhere to start.</p>
+                <p>Want to help? Point out an outdated listing, try a page on your phone, or share a photo the club can use.</p>
+                <p>Email me at <a href="mailto:webmaster@snhpinballclub.com?subject=Website%20feedback">webmaster@snhpinballclub.com</a>. No club login or GitHub account needed.</p>
+                <p>If you’d like to contribute code, you can also <a href="https://github.com/joshmaz/pinball-club-website">visit the project on GitHub</a>.</p>
+            </aside>
+        </article>
+    </main>
+
+    <footer>
+        <a href="#page-top" aria-label="Back to top of this page"><img src="assets/images/snhpc_logo_small_cropped.png" alt="SNH Pinball Club Logo" class="footer-logo"></a>
+        <p>©2026 Southern New Hampshire Pinball Club</p>
+    </footer>
+
+    <script src="assets/js/config.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="assets/js/supabase-init.js"></script>
+    <script src="assets/js/site-auth.js"></script>
+    <script src="assets/js/site-account.js"></script>
+    <script src="assets/js/clubhouse.js"></script>
+</body>
+</html>
