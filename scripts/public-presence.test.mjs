@@ -118,7 +118,8 @@ test('no third-party requests before tab selection and no manual editor', async 
   assert.equal(calls,0);
   await nodes['presence-tab'].onclick();
   assert.equal(calls,1);
-  const ui = JSON.stringify(nodes.presence);
+  const section = nodes.presence.children.at(-1);
+  const ui = JSON.stringify(nodes.presence.children.slice(0, -1));
   const cards = nodes.presence.children.flatMap(child => child.children).filter(child=>child.tag==='article');
   assert.equal(cards.length,8);
   assert.match(ui,/Kineticist API/);
@@ -131,4 +132,37 @@ test('no third-party requests before tab selection and no manual editor', async 
   assert.doesNotMatch(ui,/form|textarea|input|Outdated club|embed.apple.com|Loading club profile/);
   assert.equal((ui.match(/pinside\.com/g) || []).length,1);
   assert.equal((ui.match(/maps\.apple\.com/g) || []).length,1);
+  const [button, status, preview] = section.children.slice(-3);
+  const field = preview.children.at(-1);
+  assert.equal(button.type, 'button');
+  assert.equal(field.readOnly, true);
+  assert.equal(field.value.match(/https:\/\//g).length, 10);
+  for (const url of ['snhpinballclub.com/', 'maps.apple.com/place?', 'www.google.com/maps/search/',
+    'facebook.com/snhpinball', 'instagram.com/snhpinball', 'pinballmap.com/map/', 'pinside.com/pinball/biz/',
+    'pinside.com/pinball/map/', 'kineticist.com/locations/', 'nepl.org/locations/']) {
+    assert.ok(field.value.includes(url), url);
+  }
+  assert.match(field.value, /Unable to verify/);
+  assert.match(field.value, /PDF/);
+  assert.doesNotMatch(field.value, /Outdated club|supabase|staging|api_token/);
+  let copied;
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {configurable:true,
+    value:{clipboard:{writeText:async value=>{copied=value;}}}});
+  t.after(()=>{
+    if (previous) Object.defineProperty(globalThis,'navigator',previous);
+    else delete globalThis.navigator;
+  });
+  await button.onclick();
+  assert.equal(copied, field.value);
+  assert.match(status.textContent, /Copied/);
+  navigator.clipboard.writeText = async () => {throw new Error('Denied');};
+  let selected = false;
+  field.focus = () => {};
+  field.select = () => {selected=true;};
+  await button.onclick();
+  assert.equal(preview.open,true);
+  assert.equal(selected,true);
+  assert.match(status.textContent,/Copy command/);
+  assert.equal(calls,1);
 });
