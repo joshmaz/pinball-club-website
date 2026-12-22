@@ -2825,7 +2825,7 @@
     }
 
     if (!recoveryMode) {
-      import("./assets/js/public-presence.mjs")
+      import("./assets/js/public-presence-dashboard.mjs")
         .then(module => module.mountPresence(window.snhSupabase, showExecutiveSection))
         .catch(error => console.warn("Public Presence unavailable.", error));
       try {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { mountPresence } from '../assets/js/public-presence.mjs';
+import { mountPresence } from '../assets/js/public-presence-dashboard.mjs';
 import { pinballProfile, pinsideProfile } from '../supabase/functions/public-presence/profiles.mjs';
 
 test('Dashboard migration retains the release gate and retires member writes', async t => {
