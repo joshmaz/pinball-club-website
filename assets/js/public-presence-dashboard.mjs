@@ -59,15 +59,20 @@ function renderProfile(container, result) {
     return;
   }
   const { payload, cache } = result;
-  container.append(element('p', (cache.stale ? 'Refresh failed · Last retrieved ' : 'Retrieved ') +
+  if (cache) container.append(element('p', (cache.stale ? 'Refresh failed · Last retrieved ' : 'Retrieved ') +
     new Date(cache.fetched_at).toLocaleString()));
   const fields = element('dl');
   for (const [key, label] of Object.entries({
-    name:'Name', address:'Address', hours:'Hours', website:'Website', phone:'Phone', description:'Description'
+    name:'Name', address:'Address', phone:'Phone', website:'Website', hours:'Regular hours', description:'Description'
   })) {
     if (payload[key]) fields.append(element('dt', label), element('dd', payload[key]));
   }
   container.append(fields);
+  for (const credit of result.credits || []) {
+    const line = element('p');
+    line.append(/^https?:\/\//i.test(credit.url) ? link(credit.name, credit.url) : credit.name);
+    container.append(line);
+  }
   if (payload.machines) {
     const games = element('details');
     games.append(element('summary', 'Machines' + (payload.count ? ' (' + payload.count + ')' : '')),
@@ -96,7 +101,9 @@ export async function mountPresence(client, showSection) {
     const data = element('div', 'Loading location…');
     data.setAttribute('role', 'status');
     pinball.append(data);
-    google.append(embed('Google Maps · ' + club, 'https://maps.google.com/maps?q=' + query + '&output=embed'));
+    const details = element('div', 'Loading place details…');
+    details.setAttribute('role', 'status');
+    google.append(embed('Google Maps · ' + club, 'https://maps.google.com/maps?q=' + query + '&output=embed'), details);
     grid.append(pinball, google);
     root.replaceChildren(element('h3', 'Public Presence'), grid,
       element('h3', 'What’s needed to connect these profiles'), linkedProfiles());
@@ -115,5 +122,10 @@ export async function mountPresence(client, showSection) {
     if (/^https:\/\/pinballmap\.com\/map\/\?by_location_id=\d+$/.test(profiles?.pinball?.payload?.url))
       pinball.querySelector('a').href = profiles.pinball.payload.url;
     renderProfile(data, profiles?.pinball);
+    if (profiles?.google?.configured === false) {
+      details.replaceChildren(element('p', 'To show the address, phone, website and hours here, connect a Google Cloud project with billing enabled and a Places API (New) key.'));
+    } else {
+      renderProfile(details, profiles?.google);
+    }
   };
 }

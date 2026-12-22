@@ -3,7 +3,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { mountPresence } from '../assets/js/public-presence-dashboard.mjs';
-import { pinballProfile } from '../supabase/functions/public-presence/profiles.mjs';
+import { googleProfile, pinballProfile } from '../supabase/functions/public-presence/profiles.mjs';
+
+test('Google Place Details uses only the club ID and sends no key to the browser', async () => {
+  assert.deepEqual(await googleProfile('', () => assert.fail()), {configured:false});
+  const result = await googleProfile('test-key', async (url, options) => {
+    assert.equal(url,'https://places.googleapis.com/v1/places/ChIJuXA6EuOw44kRWpglWKi4k2A?languageCode=en');
+    assert.equal(options.headers['X-Goog-Api-Key'],'test-key');
+    assert.equal(options.cache,'no-store');
+    return Response.json({ displayName:{text:'Club'}, formattedAddress:'Nashua', nationalPhoneNumber:'555',
+      websiteUri:'https://example.org/', regularOpeningHours:{weekdayDescriptions:['Monday: Open','Tuesday: Closed']},
+      attributions:[{provider:'Source',providerUri:'https://example.org/'}], reviews:['excluded'] });
+  });
+  assert.equal(result.payload.hours,'Monday: Open\nTuesday: Closed');
+  assert.equal(result.payload.phone,'555');
+  assert.equal(result.credits[0].name,'Source');
+  assert.doesNotMatch(JSON.stringify(result),/excluded|test-key/);
+  await assert.rejects(googleProfile('test-key',async()=>new Response(null,{status:403})),/unavailable/);
+});
 
 test('Dashboard migration retains the release gate and retires member writes', async t => {
   const db = new PGlite();
@@ -84,6 +101,11 @@ test('no third-party requests before tab selection and no manual editor', async 
   await nodes['presence-tab'].onclick();
   assert.equal(calls,1);
   const ui = JSON.stringify(nodes.presence);
+  const cards = nodes.presence.children.flatMap(child => child.children).filter(child=>child.tag==='article');
+  assert.equal(cards.length,6);
+  for (const [index, requirement] of ['Pinside+','Apple Developer','Facebook Page admin','Business or Creator'].entries()) {
+    assert.ok(cards[index+2].children[1].textContent.includes(requirement));
+  }
   for (const host of ['pinballmap.com','pinside.com','maps.google.com','maps.apple.com','instagram.com/snhpinball','facebook.com/snhpinball'])
     assert.ok(ui.includes(host),host);
   assert.doesNotMatch(ui,/form|textarea|input|Outdated club|embed.apple.com|Loading club profile/);

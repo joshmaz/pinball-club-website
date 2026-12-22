@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { json, preflight } from '../_shared/photo-v2.ts';
 import { cachedResource, supabaseCacheStore } from '../_shared/external-api-cache.mjs';
-import { pinballProfile } from './profiles.mjs';
+import { googleProfile, pinballProfile } from './profiles.mjs';
 
 async function get(url: URL | string) {
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) });
@@ -29,7 +29,8 @@ Deno.serve(async (req: Request) => {
 
     const store = supabaseCacheStore(createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!));
     const id = Deno.env.get('PINBALLMAP_LOCATION_ID')?.trim() || '8908';
-    const pinball = await cachedResource({
+    const googleRequest = googleProfile(Deno.env.get('GOOGLE_PLACES_API_KEY')).catch(() => null);
+    const pinballRequest = cachedResource({
       store, provider: 'pinballmap', resourceType: 'club_profile', key: id,
       ttl: () => store.ttl('pinballmap', 'data', 43200),
       fetchPayload: async () => {
@@ -50,8 +51,11 @@ Deno.serve(async (req: Request) => {
         }
         return location;
       }
-    });
-    return json({ pinball });
+    }).catch(() => null);
+    const [google, pinball] = await Promise.all([googleRequest, pinballRequest]);
+    const response = json({ pinball, google });
+    response.headers.set('Cache-Control', 'private, no-store');
+    return response;
   } catch {
     return json({error:'Profiles unavailable'},503);
   }
