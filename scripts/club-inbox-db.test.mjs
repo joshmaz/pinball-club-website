@@ -169,7 +169,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec(await readMigration('20261212182107_email_alias_audit_labels.sql'));
     await db.exec((await readMigration('20261205230000_feature_flag_foundation.sql'))
       .split('create function private.snh_list_feature_flags')[0]);
-    await db.exec(await readMigration('20261222210000_inbox_threads.sql'));
+    await db.exec(await readMigration('20261222201355_inbox_threads.sql'));
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);

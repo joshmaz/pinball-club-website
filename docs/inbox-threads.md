@@ -23,7 +23,7 @@
 
 ## Deployment and live validation
 
-Apply only `20261222210000_inbox_threads.sql` and deploy `operations` (JWT enabled) and `inbound-email` (signed webhook, gateway JWT disabled) with their local imports. The client opts in with `threads: true`. Older clients retain the flat response. The service-only RPCs use the existing role boundary. Both authorized roles currently cover all three mailboxes. Alert recipients are notification settings.
+Apply only `20261222201355_inbox_threads.sql` and deploy `operations` (JWT enabled) and `inbound-email` (signed webhook, gateway JWT disabled) with their local imports. The client opts in with `threads: true`. Older clients retain the flat response. The service-only RPCs use the existing role boundary. Both authorized roles currently cover all three mailboxes. Alert recipients are notification settings.
 
 Live ingestion requires both the release flag and `INBOX_SYNC_MODE=live` outside staging. Keep live ingestion off pending the remaining checks in #358. Use a separate isolated environment and test account for real signed webhook tests. Never attach production mail to staging.
 
