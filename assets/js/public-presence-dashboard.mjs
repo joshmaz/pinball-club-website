@@ -39,8 +39,7 @@ function renderProfile(container, result) {
     return;
   }
   const { payload, cache } = result;
-  if (result.snapshot) container.append(element('p', 'Live check unavailable · Club profile captured Dec 21, 2026'));
-  else container.append(element('p', (cache.stale ? 'Refresh failed · Last retrieved ' : 'Retrieved ') +
+  container.append(element('p', (cache.stale ? 'Refresh failed · Last retrieved ' : 'Retrieved ') +
     new Date(cache.fetched_at).toLocaleString()));
   const fields = element('dl');
   for (const [key, label] of Object.entries({
@@ -73,23 +72,17 @@ export async function mountPresence(client, showSection) {
     const grid = element('div');
     grid.className = 'executive-tools';
     const pinball = card('Pinball Map', links.pinball);
-    const pinside = card('Pinside', links.pinside);
     const google = card('Google Maps', links.google);
-    const apple = card('Apple Maps', links.apple);
     const data = element('div', 'Loading location…');
-    const profile = element('div', 'Loading club profile…');
     data.setAttribute('role', 'status');
-    profile.setAttribute('role', 'status');
     pinball.append(data);
-    pinside.append(profile);
     google.append(embed('Google Maps · ' + club, 'https://maps.google.com/maps?q=' + query + '&output=embed'));
-    const appleLink = link('Check the club’s hours and contact details in Apple Maps', links.apple);
-    apple.append(appleLink);
-    const social = element('nav');
-    social.setAttribute('aria-label', 'Club social profiles');
-    social.append(link('Facebook ↗', links.facebook), link('Instagram ↗', links.instagram));
-    grid.append(pinball, pinside, google, apple);
-    root.replaceChildren(element('h3', 'Public Presence'), social, grid);
+    const sources = element('nav');
+    sources.setAttribute('aria-label', 'Club listings and social profiles');
+    sources.append(link('Pinside ↗', links.pinside), link('Apple Maps ↗', links.apple),
+      link('Facebook ↗', links.facebook), link('Instagram ↗', links.instagram));
+    grid.append(pinball, google);
+    root.replaceChildren(element('h3', 'Public Presence'), sources, grid);
 
     let response;
     try {
@@ -105,8 +98,5 @@ export async function mountPresence(client, showSection) {
     if (/^https:\/\/pinballmap\.com\/map\/\?by_location_id=\d+$/.test(profiles?.pinball?.payload?.url))
       pinball.querySelector('a').href = profiles.pinball.payload.url;
     renderProfile(data, profiles?.pinball);
-    renderProfile(profile, profiles?.pinside);
-    if (profiles?.apple?.startsWith('https://embed.apple.com/'))
-      appleLink.replaceWith(embed('Apple Maps · ' + club, profiles.apple));
   };
 }

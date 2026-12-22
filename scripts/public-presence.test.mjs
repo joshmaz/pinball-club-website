@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { mountPresence } from '../assets/js/public-presence-dashboard.mjs';
-import { pinballProfile, pinsideProfile } from '../supabase/functions/public-presence/profiles.mjs';
+import { pinballProfile } from '../supabase/functions/public-presence/profiles.mjs';
 
 test('Dashboard migration retains the release gate and retires member writes', async t => {
   const db = new PGlite();
@@ -57,17 +57,6 @@ test('Pinball Map exposes only the configured location and public lineup', () =>
   assert.throws(() => pinballProfile({location},'9000'));
 });
 
-test('Pinside reads only the club profile, stopping before games and community content', () => {
-  const field = (textContent,value) => ({tagName:'H3',textContent,nextElementSibling:{textContent:value}});
-  const doc = {querySelector:()=>({textContent:'Southern New Hampshire Pinball Club'}),
-    querySelectorAll:()=>[{tagName:'P',textContent:'A pinball club in Nashua'},
-      field('Address','Nashua, NH'), field('Opening hours','Monday'), field('Contact','snhpinballclub.com'),
-      field('Games list','ignore'),field('Address','ignore')]};
-  assert.deepEqual(pinsideProfile(doc), {name:'Southern New Hampshire Pinball Club',
-    address:'Nashua, NH',hours:'Monday',website:'snhpinballclub.com',description:'A pinball club in Nashua'});
-  assert.throws(() => pinsideProfile({...doc,querySelector:()=>null}));
-});
-
 test('no third-party requests before tab selection and no manual editor', async t => {
   class Node {
     children = [];
@@ -79,7 +68,7 @@ test('no third-party requests before tab selection and no manual editor', async 
   globalThis.document = {getElementById:id=>nodes[id],createElement:tag=>Object.assign(new Node(),{tag})};
   t.after(()=>delete globalThis.document);
   let calls = 0;
-  const client = {rpc:async()=>({data:null}),functions:{invoke:async()=>{calls++;return {data:{}};}}};
+  const client = {rpc:async()=>({data:null}),functions:{invoke:async()=>{calls++;return {data:{pinside:{snapshot:true,payload:{name:'Outdated club'}},apple:'https://embed.apple.com/old'}};}}};
   await mountPresence(client,()=>{});
   assert.equal(nodes['presence-tab'].hidden,true);
   client.rpc = async()=>({data:{available:true}});
@@ -90,5 +79,7 @@ test('no third-party requests before tab selection and no manual editor', async 
   const ui = JSON.stringify(nodes.presence);
   for (const host of ['pinballmap.com','pinside.com','maps.google.com','maps.apple.com','instagram.com/snhpinball','facebook.com/snhpinball'])
     assert.ok(ui.includes(host),host);
-  assert.doesNotMatch(ui,/form|textarea|input/);
+  assert.doesNotMatch(ui,/form|textarea|input|Outdated club|embed.apple.com|Loading club profile/);
+  assert.equal((ui.match(/pinside\.com/g) || []).length,1);
+  assert.equal((ui.match(/maps\.apple\.com/g) || []).length,1);
 });
