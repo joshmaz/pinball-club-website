@@ -57,6 +57,13 @@ test('Pinball Map exposes only the configured location and public lineup', () =>
   assert.throws(() => pinballProfile({location},'9000'));
 });
 
+test('the server never fetches or supplies link-only profiles', () => {
+  for (const file of ['index.ts', 'profiles.mjs']) {
+    const source = readFileSync(new URL('../supabase/functions/public-presence/' + file, import.meta.url),'utf8');
+    assert.doesNotMatch(source, /pinside|apple_maps_embed|134 Haines/i);
+  }
+});
+
 test('no third-party requests before tab selection and no manual editor', async t => {
   class Node {
     children = [];
