@@ -76,12 +76,12 @@
     element(dialog, 'p', date(mail.received_at));
     var body = element(dialog, 'pre', 'Loading preview…');
     body.setAttribute('aria-live', 'polite');
-    renderReplyLinks(dialog, mail.recipients);
+    renderReplyLinks(dialog, mail.direction === 'outbound' ? [mail.sender] : mail.recipients);
     button(dialog, 'Close', function () { dialog.close(); }).autofocus = true;
     dialog.addEventListener('close', function () { dialog.remove(); }, { once: true });
     dialog.showModal();
     try {
-      var result = await request('inbound_preview', { id: mail.id });
+      var result = await request('inbound_preview', { id: mail.id, previewRef: mail.previewRef, threads: true });
       body.textContent = result.text || 'No plain-text preview is available.';
     } catch (error) {
       body.textContent = error.message;
@@ -127,29 +127,47 @@
     dialog.showModal();
   }
 
-  function renderThread(list, thread) {
-    var row = element(list, 'li', null, 'club-inbox-mail');
-    var summary = element(row, 'div');
+  function threadSummary(thread) {
     var inbound = thread.history.filter(function (mail) { return mail.direction === 'inbound'; });
-    var last = inbound[inbound.length - 1];
-    element(summary, 'p', last.subject || '(No subject)', 'club-inbox-subject');
-    element(summary, 'p', last.sender || 'Message unavailable', 'club-inbox-sender');
+    var last = inbound[inbound.length - 1] || thread.history[thread.history.length - 1];
     var state = { archive: 'Archived', trash: 'Deleted', spam: 'Spam' }[thread.folder] ||
-      (thread.attention ? 'Needs attention' : thread.replied ? 'Responded' : 'Reviewed');
-    element(summary, 'p', mailboxNames[mailboxKey(thread.address)] + ' · ' + state +
-      (thread.stale ? ' · Last known status' : ''), 'club-inbox-recipient');
-    var time = thread.history[thread.history.length - 1].received_at;
-    element(row, 'time', date(time), 'club-inbox-recipient').dateTime = time;
-    var history = element(row, 'details', null, 'club-inbox-history');
+      (!inbound.length ? 'Sent' : thread.attention ? 'Needs attention' : thread.replied ? 'Responded' : 'Reviewed');
+    return {
+      subject: last.subject || '(No subject)',
+      correspondent: inbound.length ? last.sender || 'Message unavailable' :
+        last.recipients && last.recipients.length ? 'To ' + last.recipients.join(', ') : 'Sent from ' + thread.address,
+      status: state + (thread.stale ? ' · Last known status' : '')
+    };
+  }
+
+  function renderHistory(history, thread, openPreview) {
+    history.className = 'club-inbox-history';
     element(history, 'summary', thread.history.length === 1 ? '1 message' : thread.history.length + ' messages');
     thread.history.forEach(function (mail) {
       var line = element(history, 'p');
-      var label = mail.direction === 'inbound' ? mail.sender || 'Inbound' : mail.replied ? 'Reply sent' : 'Outgoing mail';
-      element(line, 'span', label + ' · ' + date(mail.received_at));
-      if (mail.id) button(line, 'Preview', function () {
-        void preview(Object.assign({}, mail, { recipients: [thread.address] }));
-      }).setAttribute('aria-label', 'Preview ' + label + ' from ' + date(mail.received_at));
+      var label = mail.direction === 'inbound' ? 'Received' : mail.replied ? 'Reply sent' : 'Sent';
+      element(line, 'strong', label);
+      element(line, 'span', '· ' + date(mail.received_at));
+      if (!mail.id && !mail.previewRef) return;
+      element(line, 'span', '·').setAttribute('aria-hidden', 'true');
+      var control = button(line, 'Preview', function () {
+        void openPreview(Object.assign({}, mail, { recipients: mail.recipients || [thread.address] }));
+      }, 'mail-preview-link');
+      control.setAttribute('aria-label', 'Preview ' + label + ' · ' + date(mail.received_at));
+      control.setAttribute('aria-haspopup', 'dialog');
     });
+  }
+
+  function renderThread(list, thread) {
+    var row = element(list, 'li', null, 'club-inbox-mail');
+    var summary = element(row, 'div');
+    var info = threadSummary(thread);
+    element(summary, 'p', info.subject, 'club-inbox-subject');
+    element(summary, 'p', info.correspondent, 'club-inbox-sender');
+    element(summary, 'p', mailboxNames[mailboxKey(thread.address)] + ' · ' + info.status, 'club-inbox-recipient');
+    var time = thread.history[thread.history.length - 1].received_at;
+    element(row, 'time', date(time), 'club-inbox-recipient').dateTime = time;
+    renderHistory(element(row, 'details'), thread, preview);
   }
 
   function renderSync(page, status) {
@@ -193,7 +211,7 @@
     var time = element(details, 'time', date(mail.received_at));
     time.dateTime = mail.received_at;
     element(details, 'span', labels[mail.classification] || 'Unclassified', 'club-inbox-label');
-    button(details, 'Preview', function () { void preview(mail); })
+    button(details, 'Preview', function () { void preview(mail); }, 'mail-preview-link')
       .setAttribute('aria-label', 'Preview message: ' + subject);
     if (mail.forwarded_at) element(details, 'span', 'Forwarded', 'club-inbox-label');
     else if (canForward) button(details, 'Forward', function () { forward(mail); })
@@ -250,7 +268,7 @@
     var counter = document.getElementById('club-inbox-count');
     content.setAttribute('aria-busy', 'true');
     try {
-      var page = await request('inbound_list', { threads: true, beforeAddress: append ? cursorAddress : '', attention: mailFilter === 'attention', unassigned: mailFilter === 'unassigned', before: append ? cursor : null });
+      var page = await request('inbound_list', { threads: true, sentMail: true, beforeAddress: append ? cursorAddress : '', attention: mailFilter === 'attention', unassigned: mailFilter === 'unassigned', before: append ? cursor : null });
       counter.textContent = page.attention + (page.attention === 1 ? ' needs attention' : ' need attention');
       renderSync(page, status);
       page.rows.forEach(function (mail) {
@@ -262,8 +280,9 @@
       if (!append && !page.rows.length) {
         element(list, 'li', { attention: stale ? 'No confirmed pending mail.' : 'You’re all caught up.', all: 'No incoming mail yet.', unassigned: 'No unassigned mail.' }[mailFilter], 'club-inbox-empty');
       }
-      cursor = page.more ? page.rows[page.rows.length - 1].id : null;
-      cursorAddress = cursor ? page.rows[page.rows.length - 1].address || '' : '';
+      var tail = page.more && page.rows[page.rows.length - 1];
+      cursor = tail ? tail.cursorTime || tail.id : null;
+      cursorAddress = tail ? tail.cursorKey || tail.address || '' : '';
       pagination.replaceChildren();
       if (cursor) button(pagination, 'Load older mail', function () { void loadPage(true); });
       if (append || moveFocus) counter.focus();
@@ -477,6 +496,8 @@
   }
 
   window.SNHClubInbox = {
+    threadSummary: threadSummary,
+    renderHistory: renderHistory,
     load: function () {
       var settings = document.getElementById('club-inbox-settings');
       var details = document.getElementById('club-inbox-directory');

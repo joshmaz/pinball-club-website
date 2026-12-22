@@ -170,6 +170,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec((await readMigration('20261205230000_feature_flag_foundation.sql'))
       .split('create function private.snh_list_feature_flags')[0]);
     await db.exec(await readMigration('20261222201355_inbox_threads.sql'));
+    await db.exec(await readMigration('20261222214124_inbox_sent_mail.sql'));
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);
@@ -329,9 +330,10 @@ async function verifyMirror(db, value, stranded) {
       Object.values(args).map(v => Array.isArray(v) ? JSON.stringify(v) : v));
     return {};
   }};
-  const page = (attention=false) => value('select public.snh_inbox_page($1,false,null)', [attention]);
+  const page = (attention=false) => value('select public.snh_inbox_conversations($1,false,null)', [attention]);
   await db.exec('set role authenticated');
   await assert.rejects(page(), {code:'42501'});
+  await assert.rejects(value("select public.snh_sent_preview('bad')"), {code:'42501'});
   await db.exec('set role service_role');
   const before = await page();
   assert.ok(before.mailboxes.every(b => b.stale && b.unread === null));
@@ -339,11 +341,21 @@ async function verifyMirror(db, value, stranded) {
   await assert.rejects(loadInboxFixtures(client,'https://production.example.com',false));
   await loadInboxFixtures(client,url,false);
   const first = await page();
-  assert.equal(first.attention,before.attention+4);
-  assert.equal(first.rows.filter(m => m.history).length,8);
+  assert.equal(first.attention,before.attention+5);
+  assert.equal(first.rows.filter(m => m.history).length,10);
   assert.deepEqual(first.mailboxes.map(b => b.unread),[0,1,0]);
+  const sent = first.rows.find(m => m.folder === 'sent');
+  assert.equal(sent.attention,false);
+  assert.equal(sent.id,null);
+  assert.deepEqual(sent.history[0].recipients,['guest@example.test']);
+  assert.equal(sent.history[0].sender,support);
+  const lookup = ref => value('select public.snh_sent_preview($1)',[ref]);
+  assert.equal((await lookup(sent.history[0].previewRef)).address,support);
+  assert.equal(await lookup('wrong'),null);
+  const older = await value('select public.snh_inbox_conversations(false,false,$1,$2)',[sent.cursorTime,sent.cursorKey]);
+  assert.deepEqual(older.rows,first.rows.slice(first.rows.indexOf(sent)+1));
   const pending = (await page(true)).rows.filter(m => m.history);
-  assert.deepEqual(pending.map(m => m.history[0].subject.split('] ')[1]).sort(),['Forward','Read','Reopened','Unread']);
+  assert.deepEqual(pending.map(m => m.history[0].subject.split('] ')[1]).sort(),['Forward','Invitation answered','Read','Reopened','Unread']);
   assert.equal(pending.find(m => m.history.length === 3).history[1].replied,true);
   await loadInboxFixtures(client,url,true);
   const stale = await page();

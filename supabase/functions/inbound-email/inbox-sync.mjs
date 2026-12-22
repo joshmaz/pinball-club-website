@@ -23,7 +23,7 @@ export function summarize(thread, emails) {
     const candidate = !!inbound && /^re:/i.test(email.subject || "") &&
       !!subject(inbound.subject) && subject(email.subject) === subject(inbound.subject) &&
       email.to.some(to => address(to) && targets.map(address).includes(address(to)));
-    return { id, direction, at, candidate };
+    return { id, direction, at, candidate, subject: email.subject, recipients: email.to };
   });
   return { id: thread.id, folder: thread.folder, messages };
 }

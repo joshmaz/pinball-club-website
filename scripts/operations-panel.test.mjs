@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const source=await readFile(new URL('../assets/js/member-operations-panel.js',import.meta.url),'utf8');
+const inboxSource=await readFile(new URL('../assets/js/member-inbox-panel.js',import.meta.url),'utf8');
 function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='preview', systemLog=[], messaging={}) {
  function el(tag='div') {return {tag,children:[],dataset:{},attrs:{},listeners:{},textContent:'',
  appendChild(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;},
@@ -34,6 +35,7 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
   window.history={replaceState:(_state,_title,path)=>{window.location.search=new URL(path,'https://test.example').search;}};
   window.SNHMemberRoutes={read:()=>({operationsSection:new URLSearchParams(window.location.search).get('section')})};
  }
+ vm.runInNewContext(inboxSource,{window,document:{createElement:el}});
  vm.runInNewContext(source,{window,URLSearchParams,document:{createElement:el,getElementById:id=>nodes.get(id)}});
  return {panel:window.SNHMemberOperationsPanel,nodes,calls,location:window.location,confirm:v=>{confirmation=v;},buttons:()=>root.querySelectorAll('button'),
  click:async text=>{const b=root.querySelectorAll('button').find(n=>n.textContent===text);assert.ok(b,text);await b.listeners.click();await new Promise(r=>setImmediate(r));}};
@@ -373,27 +375,30 @@ test('Operations uses the server thread count, status, previews and mailbox curs
  const address='support@snhpinballclub.com';
  const received_at='2026-12-21T12:00:00Z';
  const history=[{id:1,direction:'inbound',sender:'sample@example.test',subject:'Question',received_at},
-   {direction:'outbound',replied:true,received_at}];
+   {direction:'outbound',previewRef:'abc',replied:true,received_at}];
  const inbound={attention:1,more:true,canRunFixtures:true,mailboxes:[{stale:true}],rows:[
    {id:4,recipients:[address],received_at,forwarded_at:received_at,classification:'message'},
    {id:3,address,history,folder:'trash',stale:true},
    {id:2,address,history,folder:'inbox',replied:true},
-   {id:1,address,history:[history[0]],folder:'inbox',attention:true}
+   {id:1,address,history:[history[0]],folder:'inbox',attention:true},
+   {id:null,address,history:[{direction:'outbound',subject:'Sent only',recipients:['guest@example.test'],previewRef:'xyz',received_at}],
+     folder:'sent',attention:false,cursorTime:1234,cursorKey:'sent-key'}
  ]};
  const f=fixture(null,[],null,'preview',[],{search:'?section=messaging',inbound});
  f.panel.init(['club_admin']);await f.panel.load();await f.click('Inbound');
  const requests=()=>f.calls.filter(c=>c.body?.action==='inbound_list').map(c=>c.body);
  assert.equal(requests()[0].threads,true);
+ assert.equal(requests()[0].sentMail,true);
  assert.equal(requests()[0].attention,true);
  const text=n=>[n.textContent,...n.children.flatMap(text)].join(' ');
  const view=text(f.nodes.get('operations-content'));
  for(const label of ['1 needs attention','Needs attention','Responded','Deleted · Last known status','Forwarded',
-   'Mailbox sync incomplete','Send synthetic email','Reply sent','2 messages']) assert.ok(view.includes(label),label);
+   'To guest@example.test','Sent only','Mailbox sync incomplete','Send synthetic email','Reply sent','2 messages']) assert.ok(view.includes(label),label);
  assert.doesNotMatch(view,/Mark reviewed/);
- assert.equal(f.buttons().filter(b=>b.textContent==='Preview').length,4);
+ assert.equal(f.buttons().filter(b=>b.textContent==='Preview' && b.className==='mail-preview-link').length,7);
  await f.click('Load older mail');
- assert.equal(requests().at(-1).before,1);
- assert.equal(requests().at(-1).beforeAddress,address);
+ assert.equal(requests().at(-1).before,1234);
+ assert.equal(requests().at(-1).beforeAddress,'sent-key');
  await f.click('Show all mail');
  assert.equal(requests().at(-1).attention,false);
  assert.equal(requests().at(-1).before,null);

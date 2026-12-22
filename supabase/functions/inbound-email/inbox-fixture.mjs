@@ -9,11 +9,16 @@ export async function loadInboxFixtures(db, url, failed) {
   const support = "support@snhpinballclub.com";
   const threads = [];
   if (!failed) {
-    for (const [i, scenario] of ["Unread", "Read", "Responded", "Reopened", "Forward", "Archive", "Trash", "Spam"].entries()) {
-      const folder = i >= 5 ? scenario.toLowerCase() : "inbox";
+    for (const [i, scenario] of ["Unread", "Read", "Responded", "Reopened", "Forward", "Archive", "Trash", "Spam", "Sent invitation", "Invitation answered"].entries()) {
+      const folder = i === 8 ? "sent" : i === 9 ? "inbox" : i >= 5 ? scenario.toLowerCase() : "inbox";
       const subject = "[STAGING TEST] " + scenario;
       const at = n => new Date(Date.UTC(2026,11,21,12,i,n)).toISOString();
       const emails = [{ id:id(i), direction:"inbound", from:"sample@example.test", subject, received_at:at(0) }];
+      if (i >= 8) {
+        emails[0] = {id:id(i,2),direction:"outbound",from:support,to:["guest@example.test"],subject,received_at:at(0)};
+        if (i === 9) emails.push({id:id(i,1),direction:"inbound",from:"guest@example.test",
+          subject:"Re: "+subject,received_at:at(1)});
+      }
       if (i >= 2 && i <= 4) {
         emails.push({id:id(i,2),direction:"outbound",from:support,subject:(i===4?"Fwd: ":"Re: ")+subject,
           to:[i===4?"other@example.test":"sample@example.test"],received_at:at(1)});

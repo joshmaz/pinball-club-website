@@ -1208,8 +1208,7 @@
     inboundRows.forEach(function (mail) {
       var row = el('tr', null, body);
       var history = mail.history;
-      var incoming = history && history.filter(function (message) { return message.direction === 'inbound'; });
-      var latest = history ? incoming[incoming.length - 1] : mail;
+      var info = history && window.SNHClubInbox.threadSummary(mail);
       var inbox = cell(row, date(history ? history[history.length - 1].received_at : mail.received_at));
       var recipients = history ? [mail.address] : mail.recipients;
       recipients.forEach(function (recipient) {
@@ -1219,27 +1218,16 @@
         link.href = 'https://resend.com/inboxes/' + address;
         link.target = '_blank'; link.rel = 'noopener noreferrer';
       });
-      var summary = cell(row, latest.sender || 'Message unavailable');
-      el('div', latest.subject || '(No subject)', summary);
+      var summary = cell(row, info ? info.correspondent : mail.sender);
+      el('div', info ? info.subject : mail.subject || '(No subject)', summary);
       if (history) {
-        var state = { archive: 'Archived', trash: 'Deleted', spam: 'Spam' }[mail.folder] ||
-          (mail.attention ? 'Needs attention' : mail.replied ? 'Responded' : 'Reviewed');
-        cell(row, state + (mail.stale ? ' · Last known status' : ''));
-        var details = el('details', null, cell(row, ''));
-        el('summary', history.length === 1 ? '1 message' : history.length + ' messages', details);
-        history.forEach(function (message) {
-          var label = message.direction === 'inbound' ? message.sender || 'Inbound' :
-            message.replied ? 'Reply sent' : 'Outgoing mail';
-          var line = el('div', label + ' · ' + date(message.received_at), details);
-          if (message.id) button('Preview', line, function () {
-            previewInbound(Object.assign({}, message, { recipients: recipients }));
-          });
-        });
+        cell(row, info.status);
+        window.SNHClubInbox.renderHistory(el('details', null, cell(row, '')), mail, previewInbound);
         return;
       }
       cell(row, labels[mail.classification]);
       var review = cell(row, mail.forwarded_at ? 'Forwarded' : mail.reviewed_at ? 'Reviewed ' + date(mail.reviewed_at) : '');
-      button('Preview', review, function () { previewInbound(mail); });
+      button('Preview', review, function () { previewInbound(mail); }).className = 'mail-preview-link';
       if (!mail.reviewed_at && !mail.forwarded_at) button('Mark reviewed', review, function () {
         mutate(async function () {
           await edge('inbound_review', { id: mail.id });
@@ -1266,15 +1254,15 @@
     dialog.addEventListener('close', function () { dialog.remove(); });
     dialog.showModal();
     try {
-      var result = await edge('inbound_preview', { id: mail.id });
+      var result = await edge('inbound_preview', { id: mail.id, previewRef: mail.previewRef, threads: true });
       preview.textContent = result.text || 'No plain-text preview is available.';
     } catch (error) { preview.textContent = error.message; }
   }
   async function fetchInbound(append) {
     var cursor = append && inboundCursor;
     var page = await edge('inbound_list', {
-      threads: true, attention: inboundAttention, before: cursor ? cursor.id : null,
-      beforeAddress: cursor ? cursor.address || '' : ''
+      threads: true, sentMail: true, attention: inboundAttention, before: cursor ? cursor.cursorTime || cursor.id : null,
+      beforeAddress: cursor ? cursor.cursorKey || cursor.address || '' : ''
     });
     inboundStale = !!page.mailboxes && page.mailboxes.some(function (box) { return box.stale; });
     inboundRows = append ? inboundRows.concat(page.rows) : page.rows;

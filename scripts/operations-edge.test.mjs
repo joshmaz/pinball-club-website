@@ -18,9 +18,12 @@ function setup(t,name,options={}) {
   const url=new URL(input); calls.push({url,init});
   if(url.hostname==='api.resend.com') {
    if (options.resendTimeout) throw new Error('timeout');
+   if(options.sentResponse) return Response.json(options.sentResponse);
    return Response.json({id:'mock-provider-id'},{status:options.resendStatus || 200});
   }
   if(url.pathname==='/rest/v1/rpc/snh_server_feature_flag') return Response.json(options.mirror === true);
+  if(url.pathname==='/rest/v1/rpc/snh_sent_preview') return Response.json(options.sent || null);
+  if(url.pathname==='/rest/v1/rpc/snh_inbox_conversations') return Response.json({attention:0,rows:[],mailboxes:[]});
   if(url.pathname==='/rest/v1/rpc/snh_inbox_page') return Response.json({attention:0,rows:[],mailboxes:[]});
   if(url.pathname==='/auth/v1/user') return Response.json({id:'user'});
   if(url.pathname==='/rest/v1/snh_inbound_email') return Response.json({resend_id:'resend-message'});
@@ -428,4 +431,22 @@ test('thread previews respect role, staging, feature flag and client capability'
  assert.equal((await admin.request(seed)).status,200);
  assert.equal(loaded,1);
  assert.equal((await (await admin.request(list)).json()).canRunFixtures,true);
+});
+
+test('sent previews require authorized mailbox evidence and fetch only the selected plain text',async t=>{
+ const sent={email:'5a6a9a10-4f27-4b10-2358-000000000008',thread:'5a6a9a10-4f27-4b10-9358-000000000008',address:'support@snhpinballclub.com'};
+ const request={action:'inbound_preview',threads:true,previewRef:'a'.repeat(64)};
+ const env={SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co'};
+ for(const opts of [{denied:true},{mirror:false},{sent:null}]){
+  const f=setup(t,'operations',{env,mirror:true,sent,...opts});
+  assert.ok([403,404].includes((await f.request(request)).status));
+  assert.ok(!f.calls.some(c=>c.url.hostname==='api.resend.com'));
+ }
+ const staged=setup(t,'operations',{env,mirror:true,sent,role:'inbox_member'});
+ assert.match((await (await staged.request(request)).json()).text,/visit the club/);
+ assert.ok(!staged.calls.some(c=>c.url.hostname==='api.resend.com'));
+ const live=setup(t,'operations',{env:{INBOX_SYNC_MODE:'live',RESEND_INBOX_API_KEY:'fixture'},mirror:true,sent,
+   sentResponse:{id:sent.email,direction:'outbound',text:'Reply',html:'hidden'}});
+ assert.deepEqual(await (await live.request(request)).json(),{text:'Reply'});
+ assert.ok(live.calls.some(c=>c.url.pathname==='/inboxes/support%40snhpinballclub.com/threads/'+sent.thread+'/emails/'+sent.email));
 });
