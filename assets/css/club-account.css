@@ -944,3 +944,31 @@
 #presence iframe + div { margin-top: .75rem; }
 #presence dd { margin: .15rem 0 .75rem; white-space: pre-line; }
 #presence summary { cursor: pointer; color: var(--club-teal); font-weight: 650; }
+#presence .presence-report { margin-top: 1.5rem; }
+#presence .presence-report h3 { margin: 0 0 .65rem; }
+#presence .presence-report button {
+  margin: .5rem .75rem .75rem 0;
+  min-height: 44px;
+  padding: .6rem 1rem;
+  background: var(--club-soft);
+  color: var(--club-teal);
+  border: 1px solid currentColor;
+  border-radius: var(--club-radius);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+#presence .presence-report [role="status"] { font-size: .9rem; }
+#presence .presence-report textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: .75rem;
+  padding: .75rem;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  color: inherit;
+  background: var(--club-surface);
+  border: 1px solid var(--club-line);
+  border-radius: var(--club-radius);
+}
