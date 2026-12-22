@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { compare } from '../assets/js/public-presence.mjs';
+import { mountPresence } from '../assets/js/public-presence.mjs';
+import { pinballProfile, pinsideProfile } from '../supabase/functions/public-presence/profiles.mjs';
 
-test('Executive access, release gate and manual review lifecycle', async t => {
+test('Dashboard migration retains the release gate and retires member writes', async t => {
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(`
@@ -31,56 +32,61 @@ test('Executive access, release gate and manual review lifecycle', async t => {
   `);
   await db.exec(readFileSync(new URL('../supabase/migrations/20261222120000_public_presence.sql', import.meta.url),'utf8'));
   const read = async () => (await db.query('select snh_public_presence() as inventory')).rows[0].inventory;
-  const write = async (action, payload={}, id=null, revision) =>
-    db.query('select snh_change_presence($1,$2,$3,$4)', [action,revision ?? (await read())?.revision ?? 0, JSON.stringify(payload),id]);
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261222130000_presence_dashboard.sql', import.meta.url),'utf8'));
   await db.exec('set role anon');
   await assert.rejects(read(), /permission denied/);
   await db.exec('set role authenticated');
   assert.equal(await read(), null);
-  await assert.rejects(write('profile'));
   await db.exec("reset role; update private.feature_flags set enabled=true; set test.account='no'; set role authenticated");
   assert.equal(await read(), null);
-  await assert.rejects(write('profile'));
-  await db.exec("set test.account='yes'; set test.role='games_admin'");
-  assert.equal((await read()).editable,false);
-  await assert.rejects(write('profile'));
+  await db.exec("set test.account='yes'; set test.role='none'");
+  assert.deepEqual(await read(), {available:true});
   await assert.rejects(db.query('select * from private.public_listings'));
-  await db.exec("reset role; update members set club_designation=null; set role authenticated");
-  assert.equal((await read()).editable,false);
-  await db.exec("set test.role='club_admin'");
-  const profile = {name:'Club',phone:null,hours:'Sunday'};
-  await write('profile',profile);
-  const listing = {source:'Local guide',owner_name:'Sam Smith',control:'Third-party',
-    url:'https://example.org/club',instructions:'Email editor'};
-  await assert.rejects(write('add',{...listing,url:'https://user:password@example.org'}));
-  await assert.rejects(write('add',{...listing,owner_name:' '}));
-  await write('add',listing);
-  const first = async () => (await read()).listings[0];
-  const { id } = await first();
-  await db.exec("reset role; update members set club_designation='board'; set test.role='none'; set role authenticated");
-  await write('edit',{...listing,notes:'Check hours'},id);
-  await assert.rejects(write('review',{},id));
-  await assert.rejects(write('review',{name:'N/A'},id));
-  const observed = {...profile, phone:'555',email:'N/A',description:'N/A',address:'N/A',website:'N/A',extras:'@club'};
-  await write('review',observed,id);
-  const item = await first();
-  assert.equal(item.reviewer,'Pat');
-  assert.equal(item.verified_on,(await read()).today);
-  assert.match(compare(profile,item,item.due).status,/Needs update · Due today/);
-  await write('unable',{},id);
-  await assert.rejects(write('review',{name:'Club'},id),/Recheck differing/);
-  assert.deepEqual((await first()).observed,observed);
-  assert.match(compare(profile,await first(),'2099-01-01').status,/Unable to verify · Needs update .*Overdue/);
-  await write('review',{...observed,phone:null},id);
-  assert.equal(compare(profile,await first(),item.verified_on).status,'Current');
-  await write('profile',{...profile,email:'club@example.org'});
-  assert.equal((await first()).needs_review,false);
-  await write('profile',{...profile,hours:'Saturday'});
-  assert.equal((await first()).needs_review,true);
-  assert.equal((await first()).observed.hours,'Sunday');
-  await assert.rejects(write('review',observed,id,0),/Inventory changed/);
-  await db.exec("reset role; update private.public_listings set verified_on='2027-08-31'; set role authenticated");
-  assert.equal((await first()).due,'2028-02-29');
-  await write('remove',{},id);
-  assert.equal((await read()).listings.length,0);
+  await assert.rejects(db.query("select snh_change_presence('add',0,'{}',null)"), /does not exist/);
+});
+
+test('Pinball Map exposes only the configured location and public lineup', () => {
+  const location = { id:8908, name:'Southern New Hampshire Pinball Club', street:'Bridge',
+    location_machine_xrefs:[{machine:{name:'Genie'},comments:['private']}], user:'private' };
+  const result = pinballProfile({location}, '8908');
+  assert.equal(result.machines,'Genie');
+  assert.equal(result.address,'Bridge');
+  assert.doesNotMatch(JSON.stringify(result),/private/);
+  assert.throws(() => pinballProfile({location},'9000'));
+});
+
+test('Pinside reads only the club profile, stopping before games and community content', () => {
+  const field = (textContent,value) => ({tagName:'H3',textContent,nextElementSibling:{textContent:value}});
+  const doc = {querySelector:()=>({textContent:'Southern New Hampshire Pinball Club'}),
+    querySelectorAll:()=>[{tagName:'P',textContent:'A pinball club in Nashua'},
+      field('Address','Nashua, NH'), field('Opening hours','Monday'), field('Contact','snhpinballclub.com'),
+      field('Games list','ignore'),field('Address','ignore')]};
+  assert.deepEqual(pinsideProfile(doc), {name:'Southern New Hampshire Pinball Club',
+    address:'Nashua, NH',hours:'Monday',website:'snhpinballclub.com',description:'A pinball club in Nashua'});
+  assert.throws(() => pinsideProfile({...doc,querySelector:()=>null}));
+});
+
+test('no third-party requests before tab selection and no manual editor', async t => {
+  class Node {
+    children = [];
+    append(...items) { this.children.push(...items); }
+    replaceChildren(...items) { this.children = items; }
+    setAttribute() {}
+  }
+  const nodes = {'presence-tab':{hidden:true},presence:new Node(),'executive-sections':{hidden:true}};
+  globalThis.document = {getElementById:id=>nodes[id],createElement:tag=>Object.assign(new Node(),{tag})};
+  t.after(()=>delete globalThis.document);
+  let calls = 0;
+  const client = {rpc:async()=>({data:null}),functions:{invoke:async()=>{calls++;return {data:{}};}}};
+  await mountPresence(client,()=>{});
+  assert.equal(nodes['presence-tab'].hidden,true);
+  client.rpc = async()=>({data:{available:true}});
+  await mountPresence(client,()=>{});
+  assert.equal(calls,0);
+  await nodes['presence-tab'].onclick();
+  assert.equal(calls,1);
+  const ui = JSON.stringify(nodes.presence);
+  for (const host of ['pinballmap.com','pinside.com','maps.google.com','maps.apple.com','instagram.com/snhpinball','facebook.com/snhpinball'])
+    assert.ok(ui.includes(host),host);
+  assert.doesNotMatch(ui,/form|textarea|input/);
 });

@@ -935,26 +935,10 @@
 
 .club-account #executive-sections button[hidden], .club-account #presence[hidden] { display: none; }
 #presence { overflow-wrap: anywhere; }
-#presence article, #presence form { margin-block: 1rem; }
-#presence .presence-grid {
-  display: grid;
-  grid-template-columns: 24% 1fr 1fr;
-  margin-block: 1rem;
-  font-size: .9rem;
-}
-#presence > .presence-grid { grid-template-columns: 24% 1fr; }
-#presence .presence-grid > * { border-bottom: 1px solid var(--club-line); padding: .45rem .2rem; white-space: pre-wrap; }
-#presence b { display: block; color: var(--club-teal); }
-#presence :is(input,textarea,select,button) {
-  border: 1px solid var(--club-control-line);
-  border-radius: var(--club-radius);
-  color: var(--club-ink);
-  background: var(--club-surface);
-  font: inherit;
-  min-height: 44px;
-  padding: .5rem;
-}
-#presence label { display: block; margin-top: .75rem; }
-#presence :is(input,textarea,select) { display: block; width: 100%; box-sizing: border-box; }
-#presence button { margin: .5rem .4rem .5rem 0; background: var(--club-soft); cursor: pointer; }
-#presence > a { margin-right: 1rem; }
+#presence nav { display: flex; gap: 1.5rem; margin-block: 1rem; flex-wrap: wrap; }
+#presence .executive-tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); }
+#presence iframe { display: block; width: 100%; height: 21rem; border: 0; border-radius: var(--club-radius); }
+#presence dl { margin: .75rem 0 0; }
+#presence dt { font-weight: 650; font-size: .85rem; color: var(--club-muted); }
+#presence dd { margin: .15rem 0 .75rem; }
+#presence summary { cursor: pointer; color: var(--club-teal); font-weight: 650; }

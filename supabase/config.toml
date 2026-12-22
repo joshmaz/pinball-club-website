@@ -76,3 +76,7 @@ verify_jwt = false
 [functions.inbound-email]
 # Resend signs webhooks. The separate scheduled path checks a dedicated secret.
 verify_jwt = false
+
+[functions.public-presence]
+# The handler checks a live account and the Executive release gate before fetching.
+verify_jwt = false
