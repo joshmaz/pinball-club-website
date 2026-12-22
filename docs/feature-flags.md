@@ -117,6 +117,8 @@ The server-only release flag `public_presence` gates Executive → Public Presen
 
 The dashboard has the same signed-in audience as Executive Overview. Opening the tab loads Google Maps and requests Pinball Map using the ingest token and location settings. Pinball Map results are cached for 12 hours by default. A failed refresh labels the previous result with its retrieval time.
 
+The [Kineticist page API](https://www.kineticist.com/docs/api) supplies the club description, address and machine count. The [NEPL venue page](https://nepl.org/locations/6bnrqlmjyp2lbp3) supplies the public business record, league hours, start time and fee. Both use fixed club URLs. The dashboard caches selected fields for 12 hours and falls back to source links if a refresh fails. Check the NEPL page layout if its schedule stops appearing.
+
 Pinside, Apple Maps, Facebook and Instagram each have a linked card explaining what the club would need to connect that source. Opening the dashboard makes no requests to those four services and stores no profile content from them.
 
 ### Google Maps details

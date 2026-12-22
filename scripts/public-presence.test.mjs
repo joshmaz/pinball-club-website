@@ -3,7 +3,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { mountPresence } from '../assets/js/public-presence-dashboard.mjs';
-import { googleProfile, pinballProfile } from '../supabase/functions/public-presence/profiles.mjs';
+import { googleProfile, pinballProfile, kineticistProfile, neplProfile } from '../supabase/functions/public-presence/profiles.mjs';
+
+test('Kineticist keeps the published address separate from its narrative and counts the full lineup', () => {
+  const data = {type:'locations', url:'https://www.kineticist.com/locations/southern-nh-pinball-club',
+    markdown:'# Club\n\nOld address\n\n## Address\nNew address\n\n## Machines\n20 machines on location (10 listed below)'};
+  assert.deepEqual(kineticistProfile({data}), {name:'Club',description:'Old address',address:'New address',count:20});
+  assert.throws(()=>kineticistProfile({data:{...data,url:'https://example.org/'}}));
+});
+
+test('NEPL distinguishes venue hours from league start and excludes unrelated details', () => {
+  const venue = {'@type':'LocalBusiness',url:'https://nepl.org/locations/6bnrqlmjyp2lbp3',
+    name:'Club',telephone:'555',address:{streetAddress:'48 Bridge St'},admin:'excluded'};
+  const html = '<script type="application/ld+json">'+JSON.stringify(venue)+'</script>'+
+    '<span>Hours Open</span><span>Monday evening</span><span>League Start Time</span><span>7:30 PM</span>'+
+    '<strong>Venue fee / coin drop: </strong>Free play</p>';
+  assert.deepEqual(neplProfile(html),{name:'Club',phone:'555',address:'48 Bridge St',
+    leagueHours:'Monday evening',leagueStart:'7:30 PM',fee:'Free play'});
+  assert.throws(()=>neplProfile(html.replace('6bnrqlmjyp2lbp3','another')));
+});
 
 test('Google Place Details uses only the club ID and sends no key to the browser', async () => {
   assert.deepEqual(await googleProfile('', () => assert.fail()), {configured:false});
