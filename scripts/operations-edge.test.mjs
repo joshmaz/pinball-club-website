@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "../supabase/functions/_shared/feature-flags.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -19,6 +20,8 @@ function setup(t,name,options={}) {
    if (options.resendTimeout) throw new Error('timeout');
    return Response.json({id:'mock-provider-id'},{status:options.resendStatus || 200});
   }
+  if(url.pathname==='/rest/v1/rpc/snh_server_feature_flag') return Response.json(options.mirror === true);
+  if(url.pathname==='/rest/v1/rpc/snh_inbox_page') return Response.json({attention:0,rows:[],mailboxes:[]});
   if(url.pathname==='/auth/v1/user') return Response.json({id:'user'});
   if(url.pathname==='/rest/v1/snh_inbound_email') return Response.json({resend_id:'resend-message'});
   if(url.pathname==='/rest/v1/members') {
@@ -62,11 +65,11 @@ function setup(t,name,options={}) {
   throw new Error('Unexpected fetch '+url);
  };
  t.mock.method(globalThis,'fetch',fakeFetch);
- new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveStagingSnapshotSource',sources[name])(
+ new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveStagingSnapshotSource','isFeatureEnabled','loadInboxFixtures',sources[name])(
  {env:{get:k=>env[k]},serve:fn=>{handler=fn;}},
  (url,key,opts)=>createClient(url,key,{...opts,global:{...opts?.global,fetch:fakeFetch}}),
  async()=>{if(options.providerFails) throw new Error('private-token');return {data:{userId:123}};},
- async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload, getInboundSample, options.forwardReceived, options.saveSnapshotSource);
+ async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload, getInboundSample, options.forwardReceived, options.saveSnapshotSource, isFeatureEnabled, options.loadFixtures);
  return {calls,request: (body,headers={Authorization:'Bearer user-session'})=>handler(new Request('https://function.test',{
  method:'POST',headers,body:JSON.stringify(body)}))};
 }
@@ -401,4 +404,28 @@ test('Club Administrator rescue reuses the forward helper with one destination a
  assert.deepEqual(JSON.parse(finish.init.body),{
   p_id:12,p_lease:'fixture-lease',p_outcome:'accepted',p_provider:'fixture-accepted',
  });
+});
+
+
+test('thread previews respect role, staging, feature flag and client capability', async t => {
+ const env={SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co'};
+ const list={action:'inbound_list',threads:true};
+ const seed={action:'inbound_sync_fixture',threads:true};
+ const denied=setup(t,'operations',{denied:true,env,mirror:true});
+ assert.equal((await denied.request(list)).status,403);
+ assert.ok(!denied.calls.some(c=>c.url.pathname.includes('snh_inbox_page')));
+ const member=setup(t,'operations',{role:'inbox_member',env,mirror:true});
+ const view=await (await member.request(list)).json();
+ assert.equal(view.canRunFixtures,false);
+ assert.equal(view.fixtures,true);
+ assert.equal((await member.request(seed)).status,403);
+ const disabled=setup(t,'operations',{env});
+ assert.equal((await disabled.request(seed)).status,403);
+ const production=setup(t,'operations',{mirror:true,env:{INBOX_SYNC_MODE:'live'}});
+ assert.equal((await production.request(seed)).status,403);
+ let loaded=0;
+ const admin=setup(t,'operations',{env,mirror:true,loadFixtures:async()=>loaded++});
+ assert.equal((await admin.request(seed)).status,200);
+ assert.equal(loaded,1);
+ assert.equal((await (await admin.request(list)).json()).canRunFixtures,true);
 });

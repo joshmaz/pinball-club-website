@@ -1,3 +1,5 @@
+import { isFeatureEnabled } from "../_shared/feature-flags.mjs";
+import { loadInboxFixtures } from "../inbound-email/inbox-fixture.mjs";
 import { sendInboundSample } from "../inbound-email/send-sample.ts";
 import { forwardReceived, mailbox, sendForwardPayload } from "../inbound-email/forward.mjs";
 import { getInboundSample } from "../inbound-email/samples.mjs";
@@ -187,20 +189,37 @@ Deno.serve(async req => {
       if (result.outcome === "retrying") return json({ error: "Acceptance is unconfirmed. Retry using the same destination." }, 503);
       return json({ error: "The forward could not be completed. The outcome is in the audit log." }, 409);
     }
+    const mirror = (action === "inbound_list" || action === "inbound_sync_fixture") &&
+      body.threads === true && (staging || Deno.env.get("INBOX_SYNC_MODE") === "live") &&
+      await isFeatureEnabled(db, "inbox_threads");
+    if (action === "inbound_sync_fixture") {
+      if (!staging || !clubAdmin || !mirror) return json({ error: "Staging only." }, 403);
+      await loadInboxFixtures(db, url, body.failed === true);
+      return json({ ok: true });
+    }
     if (action === "inbound_list") {
       const attention = ["pending", "message", "reply", "unknown"];
       const unassigned = body.unassigned === true;
       const before = Number.isSafeInteger(body.before) && body.before > 0 ? body.before : null;
+      if (mirror) {
+        const { data, error } = await db.rpc("snh_inbox_page", {
+          p_attention: !unassigned && body.attention === true, p_unassigned: unassigned, p_before: before,
+          p_key: typeof body.beforeAddress === "string" ? body.beforeAddress : "",
+        });
+        if (error || !data) return json({ error: "Inbox sync unavailable." }, 503);
+        return json({ ...data, rows: data.rows.slice(0, 50), more: data.rows.length > 50,
+          canForward: unassigned && clubAdmin, canRunFixtures: staging && clubAdmin, fixtures: staging });
+      }
       const fields = "id,sender,recipients,subject,received_at,classification,reviewed_at,forwarded_at";
       let query = db.from("snh_inbound_email").select(fields)
         .order("id", { ascending: false }).limit(51);
-      if (body.attention === true) query = query.is("reviewed_at", null).in("classification", attention);
+      if (body.attention === true) query = query.is("reviewed_at", null).is("forwarded_at", null).in("classification", attention);
       if (before) query = query.lt("id", before);
       const [page, count] = await Promise.all([
         unassigned ? db.rpc("snh_unassigned_inbox", { p_before: before }).select(fields)
           .order("id", { ascending: false }) : query,
         db.from("snh_inbound_email").select("id", { count: "exact", head: true })
-          .is("reviewed_at", null).in("classification", attention),
+          .is("reviewed_at", null).is("forwarded_at", null).in("classification", attention),
       ]);
       if (page.error || count.error) return json({ error: "Inbound mail could not load." }, 503);
       return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canForward: unassigned && clubAdmin, canSendSample: staging && clubAdmin });

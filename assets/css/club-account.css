@@ -691,6 +691,10 @@
   margin-top: .55rem;
   font-size: .875rem;
 }
+.club-inbox-history { grid-column: 1 / -1; font-size: .875rem; }
+.club-inbox-history summary { cursor: pointer; font-weight: 600; }
+.club-inbox-history p { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.club-inbox-mailboxes span.club-inbox-sync { font-size: .8rem; font-weight: 400; }
 .club-inbox-mailboxes p { margin: 0; color: var(--club-muted); }
 .club-inbox-mailboxes ul, .club-inbox-preview .club-inbox-mailbox-links {
   display: flex;

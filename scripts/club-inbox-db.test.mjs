@@ -1,3 +1,4 @@
+import { loadInboxFixtures } from "../supabase/functions/inbound-email/inbox-fixture.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -166,6 +167,9 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec(await readMigration('20261205155951_email_forwarding_aliases.sql'));
     await db.exec(await readMigration('20261205223934_rescue_unassigned_mail.sql'));
     await db.exec(await readMigration('20261212182107_email_alias_audit_labels.sql'));
+    await db.exec((await readMigration('20261205230000_feature_flag_foundation.sql'))
+      .split('create function private.snh_list_feature_flags')[0]);
+    await db.exec(await readMigration('20261222210000_inbox_threads.sql'));
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);
@@ -310,7 +314,43 @@ test('alias routing isolates private mail and tracks one accepted forward across
     assert.ok(log.every(run => run.outcome === 'unassigned' && run.subject === 'fixture subject'));
     assert.equal((await value('select public.snh_operations_email_event($1)', [first.id])).alias, alias);
     assert.doesNotMatch(JSON.stringify(await query('select * from public.audit_log')), /fixture subject|board@example/);
+    await db.exec('reset role');
+    await verifyMirror(db, value, stranded);
   } finally {
     await db.close();
   }
 });
+
+async function verifyMirror(db, value, stranded) {
+  const url = 'https://eptbdrwmcwogxcjleudv.supabase.co';
+  const client = { async rpc(name, args) {
+    const keys = Object.keys(args);
+    await db.query('select public.' + name + '(' + keys.map((key,i) => key+' => $'+(i+1)).join(',') + ')',
+      Object.values(args).map(v => Array.isArray(v) ? JSON.stringify(v) : v));
+    return {};
+  }};
+  const page = (attention=false) => value('select public.snh_inbox_page($1,false,null)', [attention]);
+  await db.exec('set role authenticated');
+  await assert.rejects(page(), {code:'42501'});
+  await db.exec('set role service_role');
+  const before = await page();
+  assert.ok(before.mailboxes.every(b => b.stale && b.unread === null));
+  assert.equal(before.rows.find(m => m.id === stranded).attention, false);
+  await assert.rejects(loadInboxFixtures(client,'https://production.example.com',false));
+  await loadInboxFixtures(client,url,false);
+  const first = await page();
+  assert.equal(first.attention,before.attention+4);
+  assert.equal(first.rows.filter(m => m.history).length,8);
+  assert.deepEqual(first.mailboxes.map(b => b.unread),[0,1,0]);
+  const pending = (await page(true)).rows.filter(m => m.history);
+  assert.deepEqual(pending.map(m => m.history[0].subject.split('] ')[1]).sort(),['Forward','Read','Reopened','Unread']);
+  assert.equal(pending.find(m => m.history.length === 3).history[1].replied,true);
+  await loadInboxFixtures(client,url,true);
+  const stale = await page();
+  assert.equal(stale.attention,first.attention);
+  assert.ok(stale.mailboxes.every(b => b.stale));
+  assert.deepEqual(stale.mailboxes.map(b => b.unread),[0,1,0]);
+  await loadInboxFixtures(client,url,false);
+  assert.equal((await page()).rows.length,first.rows.length);
+  assert.ok((await page()).mailboxes.every(b => !b.stale));
+}
