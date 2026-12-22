@@ -26,7 +26,7 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  },functions:{invoke:async(name,{body})=>{
  calls.push({name,body});
  if(name==='email-template-tester') return {data:body.action==='configuration'?messaging.config:{ok:true}};
- if(body.action==='inbound_list') return {data:{rows:[],attention:0}};
+ if(body.action==='inbound_list') return {data:messaging.inbound || {rows:[],attention:0}};
  return {data:name==='pinballmap-ingest'?{ok:true}:{providers:messaging.providers||[],dispatcher:{configured:true,mode}}};
  }}}};
  if(messaging.search!==undefined) {
@@ -367,4 +367,34 @@ test('unassigned email activity leads with the subject and links to inbound mail
  assert.equal(link.href,'members.html?panel=operations&section=messaging&mail=inbound');
  assert.equal(rows[1].children[3].children[0].textContent,'(No subject)');
  assert.equal(rows[1].children[3].children[1].textContent,'No route matched.');
+});
+
+test('Operations uses the server thread count, status, previews and mailbox cursor', async()=>{
+ const address='support@snhpinballclub.com';
+ const received_at='2026-12-21T12:00:00Z';
+ const history=[{id:1,direction:'inbound',sender:'sample@example.test',subject:'Question',received_at},
+   {direction:'outbound',replied:true,received_at}];
+ const inbound={attention:1,more:true,canRunFixtures:true,mailboxes:[{stale:true}],rows:[
+   {id:4,recipients:[address],received_at,forwarded_at:received_at,classification:'message'},
+   {id:3,address,history,folder:'trash',stale:true},
+   {id:2,address,history,folder:'inbox',replied:true},
+   {id:1,address,history:[history[0]],folder:'inbox',attention:true}
+ ]};
+ const f=fixture(null,[],null,'preview',[],{search:'?section=messaging',inbound});
+ f.panel.init(['club_admin']);await f.panel.load();await f.click('Inbound');
+ const requests=()=>f.calls.filter(c=>c.body?.action==='inbound_list').map(c=>c.body);
+ assert.equal(requests()[0].threads,true);
+ assert.equal(requests()[0].attention,true);
+ const text=n=>[n.textContent,...n.children.flatMap(text)].join(' ');
+ const view=text(f.nodes.get('operations-content'));
+ for(const label of ['1 needs attention','Needs attention','Responded','Deleted · Last known status','Forwarded',
+   'Mailbox sync incomplete','Send synthetic email','Reply sent','2 messages']) assert.ok(view.includes(label),label);
+ assert.doesNotMatch(view,/Mark reviewed/);
+ assert.equal(f.buttons().filter(b=>b.textContent==='Preview').length,4);
+ await f.click('Load older mail');
+ assert.equal(requests().at(-1).before,1);
+ assert.equal(requests().at(-1).beforeAddress,address);
+ await f.click('Show all mail');
+ assert.equal(requests().at(-1).attention,false);
+ assert.equal(requests().at(-1).before,null);
 });

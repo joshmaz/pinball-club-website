@@ -1176,6 +1176,7 @@
       tab.setAttribute('aria-pressed', String(view === messagingView));
     });
   }
+  var inboundStale = false;
   function renderInbound() {
     el('h4', 'Inbound email', content);
     var inboxLink = el('a', 'Open Club Inbox', el('p', null, content));
@@ -1195,36 +1196,58 @@
         });
       });
     }
-    el('p', inboundCount + ' need attention', content);
+    el('p', inboundCount == null ? 'Attention unavailable' : inboundCount +
+      (inboundCount === 1 ? ' needs attention' : ' need attention'), content);
+    if (inboundStale) el('p', 'Mailbox sync incomplete. Attention and unread counts may be out of date.', content);
     button(inboundAttention ? 'Show all mail' : 'Show needs attention', content, function () {
       inboundAttention = !inboundAttention;
       loadInbound(false);
     });
-    var body = table(['Received / inbox', 'Sender / subject', 'Classification', 'Review']);
+    var body = table(['Received / inbox', 'Sender / subject', 'Status', 'Review']);
     var labels = { pending: 'Awaiting classification', message: 'Message', reply: 'Reply', auto_reply: 'Automatic reply', bounce: 'Bounce notice', suspected_spam: 'Suspected spam', unknown: 'Unclassified' };
     inboundRows.forEach(function (mail) {
       var row = el('tr', null, body);
-      var inbox = cell(row, date(mail.received_at));
-      mail.recipients.forEach(function (recipient) {
+      var history = mail.history;
+      var incoming = history && history.filter(function (message) { return message.direction === 'inbound'; });
+      var latest = history ? incoming[incoming.length - 1] : mail;
+      var inbox = cell(row, date(history ? history[history.length - 1].received_at : mail.received_at));
+      var recipients = history ? [mail.address] : mail.recipients;
+      recipients.forEach(function (recipient) {
         var address = recipient.toLowerCase().trim();
         if (inboxes.indexOf(address) === -1) { el('div', recipient, inbox); return; }
         var link = el('a', 'Open ' + address.split('@')[0] + ' inbox', el('div', null, inbox));
         link.href = 'https://resend.com/inboxes/' + address;
         link.target = '_blank'; link.rel = 'noopener noreferrer';
       });
-      var summary = cell(row, mail.sender);
-      el('div', mail.subject || '(No subject)', summary);
+      var summary = cell(row, latest.sender || 'Message unavailable');
+      el('div', latest.subject || '(No subject)', summary);
+      if (history) {
+        var state = { archive: 'Archived', trash: 'Deleted', spam: 'Spam' }[mail.folder] ||
+          (mail.attention ? 'Needs attention' : mail.replied ? 'Responded' : 'Reviewed');
+        cell(row, state + (mail.stale ? ' · Last known status' : ''));
+        var details = el('details', null, cell(row, ''));
+        el('summary', history.length === 1 ? '1 message' : history.length + ' messages', details);
+        history.forEach(function (message) {
+          var label = message.direction === 'inbound' ? message.sender || 'Inbound' :
+            message.replied ? 'Reply sent' : 'Outgoing mail';
+          var line = el('div', label + ' · ' + date(message.received_at), details);
+          if (message.id) button('Preview', line, function () {
+            previewInbound(Object.assign({}, message, { recipients: recipients }));
+          });
+        });
+        return;
+      }
       cell(row, labels[mail.classification]);
-      var review = cell(row, mail.reviewed_at ? 'Reviewed ' + date(mail.reviewed_at) : '');
+      var review = cell(row, mail.forwarded_at ? 'Forwarded' : mail.reviewed_at ? 'Reviewed ' + date(mail.reviewed_at) : '');
       button('Preview', review, function () { previewInbound(mail); });
-      if (!mail.reviewed_at) button('Mark reviewed', review, function () {
+      if (!mail.reviewed_at && !mail.forwarded_at) button('Mark reviewed', review, function () {
         mutate(async function () {
           await edge('inbound_review', { id: mail.id });
           return { message: 'Message marked reviewed.' };
         });
       });
     });
-    if (!inboundRows.length) el('p', inboundAttention ? 'No inbound mail needs attention.' : 'No inbound mail recorded.', content);
+    if (!inboundRows.length && inboundCount != null) el('p', inboundStale ? 'No confirmed mail in this view.' : inboundAttention ? 'No inbound mail needs attention.' : 'No inbound mail recorded.', content);
     if (inboundCursor) button('Load older mail', content, function () { loadInbound(true); });
   }
   async function previewInbound(mail) {
@@ -1248,18 +1271,23 @@
     } catch (error) { preview.textContent = error.message; }
   }
   async function fetchInbound(append) {
-    var page = await edge('inbound_list', { attention: inboundAttention, before: append ? inboundCursor : null });
+    var cursor = append && inboundCursor;
+    var page = await edge('inbound_list', {
+      threads: true, attention: inboundAttention, before: cursor ? cursor.id : null,
+      beforeAddress: cursor ? cursor.address || '' : ''
+    });
+    inboundStale = !!page.mailboxes && page.mailboxes.some(function (box) { return box.stale; });
     inboundRows = append ? inboundRows.concat(page.rows) : page.rows;
-    inboundCursor = page.more ? page.rows[page.rows.length - 1].id : null;
+    inboundCursor = page.more ? page.rows[page.rows.length - 1] : null;
     inboundCount = page.attention;
-    canSendInboundSample = page.canSendSample === true;
+    canSendInboundSample = page.canSendSample === true || page.canRunFixtures === true;
   }
   async function loadInbound(append) {
     if (busy) return;
     busy = true; setBusy();
     try { await fetchInbound(append); status.textContent = 'Inbound mail refreshed.'; }
     catch (error) {
-      if (!append) { inboundRows = []; inboundCursor = null; inboundCount = 0; }
+      if (!append) { inboundRows = []; inboundCursor = null; inboundCount = null; inboundStale = false; }
       status.textContent = error.message;
     }
     finally { render(); busy = false; setBusy(); }
