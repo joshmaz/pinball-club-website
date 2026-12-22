@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { json, preflight } from '../_shared/photo-v2.ts';
 import { cachedResource, supabaseCacheStore } from '../_shared/external-api-cache.mjs';
-import { googleProfile, pinballProfile } from './profiles.mjs';
+import { googleProfile, pinballProfile, venueSources } from './profiles.mjs';
 
 async function get(url: URL | string) {
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) });
@@ -52,8 +52,18 @@ Deno.serve(async (req: Request) => {
         return location;
       }
     }).catch(() => null);
-    const [google, pinball] = await Promise.all([googleRequest, pinballRequest]);
-    const response = json({ pinball, google });
+    const venue = async (provider: keyof typeof venueSources) => {
+      const { key, load } = venueSources[provider];
+      const result = await cachedResource({
+        store, provider, resourceType: 'club_profile', key,
+        ttl: () => 43200, fetchPayload: () => load(get)
+      }).catch(() => null);
+      return result?.cache.stale ? null : result;
+    };
+    const [google, pinball, kineticist, nepl] = await Promise.all([
+      googleRequest, pinballRequest, venue('kineticist'), venue('nepl')
+    ]);
+    const response = json({ pinball, google, kineticist, nepl });
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   } catch {

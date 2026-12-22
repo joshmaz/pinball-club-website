@@ -1,6 +1,8 @@
 const club = 'Southern New Hampshire Pinball Club, Nashua, NH';
 const query = encodeURIComponent(club);
 const links = {
+  kineticist: 'https://www.kineticist.com/locations/southern-nh-pinball-club',
+  nepl: 'https://nepl.org/locations/6bnrqlmjyp2lbp3',
   google: 'https://www.google.com/maps/search/?api=1&query=' + query + '&query_place_id=ChIJuXA6EuOw44kRWpglWKi4k2A',
   apple: 'https://maps.apple.com/?q=' + query,
   facebook: 'https://www.facebook.com/snhpinball',
@@ -63,7 +65,8 @@ function renderProfile(container, result) {
     new Date(cache.fetched_at).toLocaleString()));
   const fields = element('dl');
   for (const [key, label] of Object.entries({
-    name:'Name', address:'Address', phone:'Phone', website:'Website', hours:'Regular hours', description:'Description'
+    name:'Name', address:'Address', phone:'Phone', website:'Website', hours:'Regular hours',
+    leagueHours:'League night hours', leagueStart:'League starts', fee:'Venue fee', description:'Description'
   })) {
     if (payload[key]) fields.append(element('dt', label), element('dd', payload[key]));
   }
@@ -105,6 +108,20 @@ export async function mountPresence(client, showSection) {
     details.setAttribute('role', 'status');
     google.append(embed('Google Maps · ' + club, 'https://maps.google.com/maps?q=' + query + '&output=embed'), details);
     grid.append(pinball, google);
+    const venues = new Map();
+    for (const [key, title] of [['kineticist','Kineticist'], ['nepl','New England Pinball League']]) {
+      const article = card(title, links[key]);
+      const content = element('div', 'Loading venue…');
+      content.setAttribute('role', 'status');
+      article.append(content);
+      if (key === 'kineticist') {
+        const credit = element('small', 'Powered by the ');
+        credit.append(link('Kineticist API', 'https://www.kineticist.com/docs/api'));
+        article.append(credit);
+      }
+      grid.append(article);
+      venues.set(key, content);
+    }
     root.replaceChildren(element('h3', 'Public Presence'), grid,
       element('h3', 'What’s needed to connect these profiles'), linkedProfiles());
 
@@ -122,6 +139,7 @@ export async function mountPresence(client, showSection) {
     if (/^https:\/\/pinballmap\.com\/map\/\?by_location_id=\d+$/.test(profiles?.pinball?.payload?.url))
       pinball.querySelector('a').href = profiles.pinball.payload.url;
     renderProfile(data, profiles?.pinball);
+    for (const [key, container] of venues) renderProfile(container, profiles?.[key]);
     if (profiles?.google?.configured === false) {
       details.replaceChildren(element('p', 'To show the address, phone, website and hours here, connect a Google Cloud project with billing enabled and a Places API (New) key.'));
     } else {

@@ -1,3 +1,48 @@
+const kineticistUrl = 'https://www.kineticist.com/locations/southern-nh-pinball-club';
+const neplUrl = 'https://nepl.org/locations/6bnrqlmjyp2lbp3';
+
+export function kineticistProfile({data}) {
+  if (data?.url !== kineticistUrl || data.type !== 'locations') throw new Error('Unexpected venue');
+  const markdown = data.markdown.replaceAll('\r', '');
+  const intro = markdown.split(/^## /m)[0].trim().split('\n');
+  const name = clean(intro.shift()?.replace(/^# /, ''));
+  const address = clean(markdown.match(/^## Address\s*\n([^\n]+)/m)?.[1]);
+  if (!name || !address) throw new Error('Incomplete venue');
+  const count = markdown.match(/^## Machines\s*\n(\d+) machines? on location/m);
+  return {name, address, description: clean(intro.join(' ')), count: count ? Number(count[1]) : null};
+}
+
+export function neplProfile(html) {
+  // Use the venue's published schema.org record, not league-wide or player data.
+  const blocks = html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+  for (const [, raw] of blocks) {
+    const venue = JSON.parse(raw);
+    if (venue['@type'] !== 'LocalBusiness' || venue.url !== neplUrl) continue;
+    const address = venue.address;
+    if (!venue.name || !address?.streetAddress) throw new Error('Incomplete venue');
+    return {
+      name: clean(venue.name), phone: clean(venue.telephone),
+      address: [address.streetAddress, address.addressLocality, address.addressRegion, address.postalCode]
+        .map(clean).filter(Boolean).join(', '),
+      leagueHours: clean(html.match(/>Hours Open<\/span>\s*<span[^>]*>([^<]+)/i)?.[1]),
+      leagueStart: clean(html.match(/>League Start Time<\/span>\s*<span[^>]*>([^<]+)/i)?.[1]),
+      fee: clean(html.match(/>Venue fee \/ coin drop:\s*<\/strong>([^<]+)/i)?.[1])
+    };
+  }
+  throw new Error('Missing club record');
+}
+
+export const venueSources = {
+  kineticist: {
+    key: 'southern-nh-pinball-club',
+    load: async get => kineticistProfile(await (await get('https://www.kineticist.com/api/v1/page?url=' + encodeURIComponent(kineticistUrl))).json())
+  },
+  nepl: {
+    key: '6bnrqlmjyp2lbp3',
+    load: async get => neplProfile(await (await get(neplUrl)).text())
+  }
+};
+
 // Fixed club Place ID. Never accept a billable search target from the caller.
 export async function googleProfile(key, request = fetch) {
   if (!key?.trim()) return { configured: false };

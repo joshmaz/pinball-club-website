@@ -102,9 +102,11 @@ test('no third-party requests before tab selection and no manual editor', async 
   assert.equal(calls,1);
   const ui = JSON.stringify(nodes.presence);
   const cards = nodes.presence.children.flatMap(child => child.children).filter(child=>child.tag==='article');
-  assert.equal(cards.length,6);
+  assert.equal(cards.length,8);
+  assert.match(ui,/Kineticist API/);
+  assert.match(ui,/New England Pinball League/);
   for (const [index, requirement] of ['Pinside+','Apple Developer','Facebook Page admin','Business or Creator'].entries()) {
-    assert.ok(cards[index+2].children[1].textContent.includes(requirement));
+    assert.ok(cards[index+4].children[1].textContent.includes(requirement));
   }
   for (const host of ['pinballmap.com','pinside.com','maps.google.com','maps.apple.com','instagram.com/snhpinball','facebook.com/snhpinball'])
     assert.ok(ui.includes(host),host);
