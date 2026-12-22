@@ -118,3 +118,9 @@ The server-only release flag `public_presence` gates Executive → Public Presen
 The dashboard has the same signed-in audience as Executive Overview. Opening the tab loads Google Maps and requests Pinball Map using the ingest token and location settings. Pinball Map results are cached for 12 hours by default. A failed refresh labels the previous result with its retrieval time.
 
 Pinside, Apple Maps, Facebook and Instagram each have a linked card explaining what the club would need to connect that source. Opening the dashboard makes no requests to those four services and stores no profile content from them.
+
+### Google Maps details
+
+The map works independently of Place Details. To add the club’s name, address, phone, website and regular weekly hours below it, enable Places API (New) in a billing-enabled Google Cloud project. Restrict a server key to that API, set a request quota, and store the key as `GOOGLE_PLACES_API_KEY` in the target Supabase project’s Edge Function secrets. Keep it out of browser configuration. Reload Executive and open Public Presence to verify the fields.
+
+Each authenticated dashboard load can trigger one [Place Details](https://developers.google.com/maps/documentation/places/web-service/place-details) call for the fixed club Place ID. The phone, website and hours use the [Enterprise pricing tier](https://developers.google.com/maps/billing-and-pricing/pricing). Google data is never added to the provider cache. A missing key displays setup instructions and a failed lookup leaves the map and other sources available.
