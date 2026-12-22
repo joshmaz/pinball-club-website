@@ -80,3 +80,7 @@ verify_jwt = false
 [functions.production-snapshot-publisher]
 # Handler authenticates separate Vault wake-up and GitHub reconciliation secrets.
 verify_jwt = false
+
+[functions.public-presence]
+# The handler checks a live account and the Executive release gate before fetching.
+verify_jwt = false

@@ -110,3 +110,19 @@ Use test-only fixtures for both values, hidden and absent keys, failures, admin 
 Use **Operations → Feature Flags** to review the environment and registered values. Runtime changes require confirmation and a reason. Record a lifecycle review with a retention reason and a next date after today in Eastern Time. A review updates the shared modification timestamp and actor, and leaves the runtime value and default intact. Concurrent runtime and review edits use the same timestamp. After a conflict, refresh the record and reconsider the change. Review and runtime history both appear in Operations Audit. The flag's **View audit history** action opens history filtered to that exact key. Overview counts overdue reviews separately from flags due today and treats them as maintenance.
 
 Apply the foundation before the administration migration, then publish the site. The administration migration requires no Edge deployment. For staging's partially reconciled history, deploy only the reviewed file with its canonical version. Use an isolated CLI work directory with empty migration files for the version IDs already confirmed in the hosted ledger, and copy in the one new, reviewed SQL file. Use the explicit staging project ref and `--skip-vault`. Proceed only when the dry run lists exactly the intended file. Verify the canonical version and deployed objects afterward. Keep the temporary version markers out of Git. Record any unrelated ledger drift separately.
+
+## Public Presence (#367)
+
+The server-only release flag `public_presence` gates Executive → Public Presence and the read-only Edge Function. Staging is enabled for testing. Keep production disabled until acceptance. Apply both migrations in order and deploy the `public-presence` function. The second migration retires manual writes and leaves any private legacy records untouched. Reload after flag changes.
+
+The dashboard has the same signed-in audience as Executive Overview. Opening the tab loads Google Maps and requests Pinball Map using the ingest token and location settings. Pinball Map results are cached for 12 hours by default. A failed refresh labels the previous result with its retrieval time.
+
+The [Kineticist page API](https://www.kineticist.com/docs/api) supplies the club description, address and machine count. The [NEPL venue page](https://nepl.org/locations/6bnrqlmjyp2lbp3) supplies the public business record, league hours, start time and fee. Both use fixed club URLs. The dashboard caches selected fields for 12 hours and falls back to source links if a refresh fails. Check the NEPL page layout if its schedule stops appearing.
+
+Pinside, Apple Maps, Facebook and Instagram each have a linked card explaining what the club would need to connect that source. Opening the dashboard makes no requests to those four services and stores no profile content from them.
+
+### Google Maps details
+
+The map works independently of Place Details. To add the club’s name, address, phone, website and regular weekly hours below it, enable Places API (New) in a billing-enabled Google Cloud project. Restrict a server key to that API, set a request quota, and store the key as `GOOGLE_PLACES_API_KEY` in the target Supabase project’s Edge Function secrets. Keep it out of browser configuration. Reload Executive and open Public Presence to verify the fields.
+
+Each authenticated dashboard load can trigger one [Place Details](https://developers.google.com/maps/documentation/places/web-service/place-details) call for the fixed club Place ID. The phone, website and hours use the [Enterprise pricing tier](https://developers.google.com/maps/billing-and-pricing/pricing). Google data is never added to the provider cache. A missing key displays setup instructions and a failed lookup leaves the map and other sources available.
