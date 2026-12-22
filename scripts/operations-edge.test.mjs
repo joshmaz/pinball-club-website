@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from "../supabase/functions/_shared/feature-flags.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -17,8 +18,13 @@ function setup(t,name,options={}) {
   const url=new URL(input); calls.push({url,init});
   if(url.hostname==='api.resend.com') {
    if (options.resendTimeout) throw new Error('timeout');
+   if(options.sentResponse) return Response.json(options.sentResponse);
    return Response.json({id:'mock-provider-id'},{status:options.resendStatus || 200});
   }
+  if(url.pathname==='/rest/v1/rpc/snh_server_feature_flag') return Response.json(options.mirror === true);
+  if(url.pathname==='/rest/v1/rpc/snh_sent_preview') return Response.json(options.sent || null);
+  if(url.pathname==='/rest/v1/rpc/snh_inbox_conversations') return Response.json({attention:0,rows:[],mailboxes:[]});
+  if(url.pathname==='/rest/v1/rpc/snh_inbox_page') return Response.json({attention:0,rows:[],mailboxes:[]});
   if(url.pathname==='/auth/v1/user') return Response.json({id:'user'});
   if(url.pathname==='/rest/v1/snh_inbound_email') return Response.json({resend_id:'resend-message'});
   if(url.pathname==='/rest/v1/members') {
@@ -62,11 +68,11 @@ function setup(t,name,options={}) {
   throw new Error('Unexpected fetch '+url);
  };
  t.mock.method(globalThis,'fetch',fakeFetch);
- new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveStagingSnapshotSource',sources[name])(
+ new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveStagingSnapshotSource','isFeatureEnabled','loadInboxFixtures',sources[name])(
  {env:{get:k=>env[k]},serve:fn=>{handler=fn;}},
  (url,key,opts)=>createClient(url,key,{...opts,global:{...opts?.global,fetch:fakeFetch}}),
  async()=>{if(options.providerFails) throw new Error('private-token');return {data:{userId:123}};},
- async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload, getInboundSample, options.forwardReceived, options.saveSnapshotSource);
+ async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload, getInboundSample, options.forwardReceived, options.saveSnapshotSource, isFeatureEnabled, options.loadFixtures);
  return {calls,request: (body,headers={Authorization:'Bearer user-session'})=>handler(new Request('https://function.test',{
  method:'POST',headers,body:JSON.stringify(body)}))};
 }
@@ -401,4 +407,46 @@ test('Club Administrator rescue reuses the forward helper with one destination a
  assert.deepEqual(JSON.parse(finish.init.body),{
   p_id:12,p_lease:'fixture-lease',p_outcome:'accepted',p_provider:'fixture-accepted',
  });
+});
+
+
+test('thread previews respect role, staging, feature flag and client capability', async t => {
+ const env={SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co'};
+ const list={action:'inbound_list',threads:true};
+ const seed={action:'inbound_sync_fixture',threads:true};
+ const denied=setup(t,'operations',{denied:true,env,mirror:true});
+ assert.equal((await denied.request(list)).status,403);
+ assert.ok(!denied.calls.some(c=>c.url.pathname.includes('snh_inbox_page')));
+ const member=setup(t,'operations',{role:'inbox_member',env,mirror:true});
+ const view=await (await member.request(list)).json();
+ assert.equal(view.canRunFixtures,false);
+ assert.equal(view.fixtures,true);
+ assert.equal((await member.request(seed)).status,403);
+ const disabled=setup(t,'operations',{env});
+ assert.equal((await disabled.request(seed)).status,403);
+ const production=setup(t,'operations',{mirror:true,env:{INBOX_SYNC_MODE:'live'}});
+ assert.equal((await production.request(seed)).status,403);
+ let loaded=0;
+ const admin=setup(t,'operations',{env,mirror:true,loadFixtures:async()=>loaded++});
+ assert.equal((await admin.request(seed)).status,200);
+ assert.equal(loaded,1);
+ assert.equal((await (await admin.request(list)).json()).canRunFixtures,true);
+});
+
+test('sent previews require authorized mailbox evidence and fetch only the selected plain text',async t=>{
+ const sent={email:'5a6a9a10-4f27-4b10-2358-000000000008',thread:'5a6a9a10-4f27-4b10-9358-000000000008',address:'support@snhpinballclub.com'};
+ const request={action:'inbound_preview',threads:true,previewRef:'a'.repeat(64)};
+ const env={SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co'};
+ for(const opts of [{denied:true},{mirror:false},{sent:null}]){
+  const f=setup(t,'operations',{env,mirror:true,sent,...opts});
+  assert.ok([403,404].includes((await f.request(request)).status));
+  assert.ok(!f.calls.some(c=>c.url.hostname==='api.resend.com'));
+ }
+ const staged=setup(t,'operations',{env,mirror:true,sent,role:'inbox_member'});
+ assert.match((await (await staged.request(request)).json()).text,/visit the club/);
+ assert.ok(!staged.calls.some(c=>c.url.hostname==='api.resend.com'));
+ const live=setup(t,'operations',{env:{INBOX_SYNC_MODE:'live',RESEND_INBOX_API_KEY:'fixture'},mirror:true,sent,
+   sentResponse:{id:sent.email,direction:'outbound',text:'Reply',html:'hidden'}});
+ assert.deepEqual(await (await live.request(request)).json(),{text:'Reply'});
+ assert.ok(live.calls.some(c=>c.url.pathname==='/inboxes/support%40snhpinballclub.com/threads/'+sent.thread+'/emails/'+sent.email));
 });

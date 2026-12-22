@@ -1,3 +1,5 @@
+import { isFeatureEnabled } from "../_shared/feature-flags.mjs";
+import { loadInboxFixtures } from "../inbound-email/inbox-fixture.mjs";
 import { sendInboundSample } from "../inbound-email/send-sample.ts";
 import { forwardReceived, mailbox, sendForwardPayload } from "../inbound-email/forward.mjs";
 import { getInboundSample } from "../inbound-email/samples.mjs";
@@ -187,23 +189,75 @@ Deno.serve(async req => {
       if (result.outcome === "retrying") return json({ error: "Acceptance is unconfirmed. Retry using the same destination." }, 503);
       return json({ error: "The forward could not be completed. The outcome is in the audit log." }, 409);
     }
+    const mirror = (action === "inbound_list" || action === "inbound_sync_fixture" || action === "inbound_preview") &&
+      body.threads === true && (staging || Deno.env.get("INBOX_SYNC_MODE") === "live") &&
+      await isFeatureEnabled(db, "inbox_threads");
+    if (action === "inbound_sync_fixture") {
+      if (!staging || !clubAdmin || !mirror) return json({ error: "Staging only." }, 403);
+      await loadInboxFixtures(db, url, body.failed === true);
+      return json({ ok: true });
+    }
     if (action === "inbound_list") {
       const attention = ["pending", "message", "reply", "unknown"];
       const unassigned = body.unassigned === true;
       const before = Number.isSafeInteger(body.before) && body.before > 0 ? body.before : null;
+      if (mirror) {
+        const { data, error } = await db.rpc(body.sentMail === true ? "snh_inbox_conversations" : "snh_inbox_page", {
+          p_attention: !unassigned && body.attention === true, p_unassigned: unassigned, p_before: before,
+          p_key: typeof body.beforeAddress === "string" ? body.beforeAddress : "",
+        });
+        if (error || !data) return json({ error: "Inbox sync unavailable." }, 503);
+        return json({ ...data, rows: data.rows.slice(0, 50), more: data.rows.length > 50,
+          canForward: unassigned && clubAdmin, canRunFixtures: staging && clubAdmin, fixtures: staging });
+      }
       const fields = "id,sender,recipients,subject,received_at,classification,reviewed_at,forwarded_at";
       let query = db.from("snh_inbound_email").select(fields)
         .order("id", { ascending: false }).limit(51);
-      if (body.attention === true) query = query.is("reviewed_at", null).in("classification", attention);
+      if (body.attention === true) query = query.is("reviewed_at", null).is("forwarded_at", null).in("classification", attention);
       if (before) query = query.lt("id", before);
       const [page, count] = await Promise.all([
         unassigned ? db.rpc("snh_unassigned_inbox", { p_before: before }).select(fields)
           .order("id", { ascending: false }) : query,
         db.from("snh_inbound_email").select("id", { count: "exact", head: true })
-          .is("reviewed_at", null).in("classification", attention),
+          .is("reviewed_at", null).is("forwarded_at", null).in("classification", attention),
       ]);
       if (page.error || count.error) return json({ error: "Inbound mail could not load." }, 503);
       return json({ rows: page.data.slice(0, 50), more: page.data.length > 50, attention: count.count, canForward: unassigned && clubAdmin, canSendSample: staging && clubAdmin });
+    }
+    if (action === "inbound_preview" && body.previewRef != null) {
+      if (!mirror || typeof body.previewRef !== "string" || !/^[a-f0-9]{64}$/.test(body.previewRef)) {
+        return json({ error: "Message unavailable." }, 403);
+      }
+      const { data: item, error } = await db.rpc("snh_sent_preview", { p_ref: body.previewRef });
+      if (error || !item || !uuid.test(item.thread) || !uuid.test(item.email)) {
+        return json({ error: "Message unavailable." }, 404);
+      }
+      if (staging) {
+        const samples: Record<string, string> = {
+          "02": "Yes, visitors are welcome on Saturday.",
+          "03": "Saturday works for us. Can you make it?",
+          "04": "Forwarding this question for your team to review.",
+          "08": "Would you like to visit the club this weekend?",
+          "09": "Can you join us for a tour on Saturday?",
+        };
+        const match = /^5a6a9a10-4f27-4b10-2358-0000000000(\d{2})$/.exec(item.email);
+        return match && samples[match[1]] ? json({ text: samples[match[1]] }) : json({ error: "Sample unavailable." });
+      }
+      const key = Deno.env.get("RESEND_INBOX_API_KEY") || Deno.env.get("RESEND_INBOUND_API_KEY");
+      if (!key) return json({ error: "Resend preview is temporarily unavailable." }, 503);
+      try {
+        const response = await fetch("https://api.resend.com/inboxes/" + encodeURIComponent(item.address) +
+          "/threads/" + item.thread + "/emails/" + item.email, {
+          headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(8000),
+        });
+        if (response.status === 404) return json({ error: "Resend no longer has this message." });
+        if (!response.ok) throw Error("Provider unavailable");
+        const mail = await response.json();
+        if (mail.id !== item.email || mail.direction !== "outbound") throw Error("Unexpected message");
+        return json({ text: typeof mail.text === "string" ? mail.text.slice(0, 50000) : "" });
+      } catch {
+        return json({ error: "Resend preview is temporarily unavailable." }, 503);
+      }
     }
     if (action === "inbound_preview" || action === "inbound_review") {
       if (!Number.isSafeInteger(body.id) || body.id < 1) return json({ error: "Invalid message ID." }, 400);

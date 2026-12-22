@@ -11,6 +11,7 @@
   var loading = false;
   var settingsLoaded = false;
   var cursor = null;
+  var cursorAddress = '';
 
   function element(parent, tag, text, className) {
     var node = document.createElement(tag);
@@ -75,12 +76,12 @@
     element(dialog, 'p', date(mail.received_at));
     var body = element(dialog, 'pre', 'Loading preview…');
     body.setAttribute('aria-live', 'polite');
-    renderReplyLinks(dialog, mail.recipients);
+    renderReplyLinks(dialog, mail.direction === 'outbound' ? [mail.sender] : mail.recipients);
     button(dialog, 'Close', function () { dialog.close(); }).autofocus = true;
     dialog.addEventListener('close', function () { dialog.remove(); }, { once: true });
     dialog.showModal();
     try {
-      var result = await request('inbound_preview', { id: mail.id });
+      var result = await request('inbound_preview', { id: mail.id, previewRef: mail.previewRef, threads: true });
       body.textContent = result.text || 'No plain-text preview is available.';
     } catch (error) {
       body.textContent = error.message;
@@ -126,6 +127,75 @@
     dialog.showModal();
   }
 
+  function threadSummary(thread) {
+    var inbound = thread.history.filter(function (mail) { return mail.direction === 'inbound'; });
+    var last = inbound[inbound.length - 1] || thread.history[thread.history.length - 1];
+    var state = { archive: 'Archived', trash: 'Deleted', spam: 'Spam' }[thread.folder] ||
+      (!inbound.length ? 'Sent' : thread.attention ? 'Needs attention' : thread.replied ? 'Responded' : 'Reviewed');
+    return {
+      subject: last.subject || '(No subject)',
+      correspondent: inbound.length ? last.sender || 'Message unavailable' :
+        last.recipients && last.recipients.length ? 'To ' + last.recipients.join(', ') : 'Sent from ' + thread.address,
+      status: state + (thread.stale ? ' · Last known status' : '')
+    };
+  }
+
+  function renderHistory(history, thread, openPreview) {
+    history.className = 'club-inbox-history';
+    element(history, 'summary', thread.history.length === 1 ? '1 message' : thread.history.length + ' messages');
+    thread.history.forEach(function (mail) {
+      var line = element(history, 'p');
+      var label = mail.direction === 'inbound' ? 'Received' : mail.replied ? 'Reply sent' : 'Sent';
+      element(line, 'strong', label);
+      element(line, 'span', '· ' + date(mail.received_at));
+      if (!mail.id && !mail.previewRef) return;
+      element(line, 'span', '·').setAttribute('aria-hidden', 'true');
+      var control = button(line, 'Preview', function () {
+        void openPreview(Object.assign({}, mail, { recipients: mail.recipients || [thread.address] }));
+      }, 'mail-preview-link');
+      control.setAttribute('aria-label', 'Preview ' + label + ' · ' + date(mail.received_at));
+      control.setAttribute('aria-haspopup', 'dialog');
+    });
+  }
+
+  function renderThread(list, thread) {
+    var row = element(list, 'li', null, 'club-inbox-mail');
+    var summary = element(row, 'div');
+    var info = threadSummary(thread);
+    element(summary, 'p', info.subject, 'club-inbox-subject');
+    element(summary, 'p', info.correspondent, 'club-inbox-sender');
+    element(summary, 'p', mailboxNames[mailboxKey(thread.address)] + ' · ' + info.status, 'club-inbox-recipient');
+    var time = thread.history[thread.history.length - 1].received_at;
+    element(row, 'time', date(time), 'club-inbox-recipient').dateTime = time;
+    renderHistory(element(row, 'details'), thread, preview);
+  }
+
+  function renderSync(page, status) {
+    var nav = document.querySelector('.club-inbox-mailboxes');
+    nav.querySelectorAll('.club-inbox-sync').forEach(function (node) { node.remove(); });
+    if (!page.mailboxes) return;
+    page.mailboxes.forEach(function (box) {
+      var link = nav.querySelector('a[href$="/' + box.address + '"]');
+      if (!link) return;
+      var count = box.unread == null ? 'Unread unavailable' :
+        box.unread + (box.unread === 1 ? ' unread thread' : ' unread threads');
+      if (box.stale && box.synced_at) count += ' · stale since ' + date(box.synced_at);
+      element(link, 'span', count, 'club-inbox-sync');
+    });
+    if (page.fixtures) element(nav, 'p', 'Staging sample data', 'club-inbox-sync');
+    if (page.canRunFixtures) {
+      [false, true].forEach(function (failed) {
+        button(nav, failed ? 'Simulate outage' : 'Load sample threads', async function () {
+          if (loading) return;
+          try {
+            await request('inbound_sync_fixture', { failed: failed, threads: true });
+            await loadPage(false, failed ? 'Simulated sync failure.' : 'Sample threads loaded.', true);
+          } catch (error) { status.textContent = error.message; }
+        }, 'btn btn-secondary club-inbox-sync');
+      });
+    }
+  }
+
   function renderMail(list, mail, status, canForward) {
     var row = element(list, 'li', null, 'club-inbox-mail');
     var summary = element(row, 'div');
@@ -141,11 +211,12 @@
     var time = element(details, 'time', date(mail.received_at));
     time.dateTime = mail.received_at;
     element(details, 'span', labels[mail.classification] || 'Unclassified', 'club-inbox-label');
-    button(details, 'Preview', function () { void preview(mail); })
+    button(details, 'Preview', function () { void preview(mail); }, 'mail-preview-link')
       .setAttribute('aria-label', 'Preview message: ' + subject);
     if (mail.forwarded_at) element(details, 'span', 'Forwarded', 'club-inbox-label');
     else if (canForward) button(details, 'Forward', function () { forward(mail); })
       .setAttribute('aria-label', 'Forward message: ' + subject);
+    if (mail.forwarded_at) return;
     if (mail.reviewed_at) {
       element(details, 'span', 'Reviewed', 'club-inbox-reviewed');
       return;
@@ -197,18 +268,27 @@
     var counter = document.getElementById('club-inbox-count');
     content.setAttribute('aria-busy', 'true');
     try {
-      var page = await request('inbound_list', { attention: mailFilter === 'attention', unassigned: mailFilter === 'unassigned', before: append ? cursor : null });
+      var page = await request('inbound_list', { threads: true, sentMail: true, beforeAddress: append ? cursorAddress : '', attention: mailFilter === 'attention', unassigned: mailFilter === 'unassigned', before: append ? cursor : null });
       counter.textContent = page.attention + (page.attention === 1 ? ' needs attention' : ' need attention');
-      page.rows.forEach(function (mail) { renderMail(list, mail, status, page.canForward); });
-      status.textContent = success || '';
+      renderSync(page, status);
+      page.rows.forEach(function (mail) {
+        if (mail.history) renderThread(list, mail);
+        else renderMail(list, mail, status, page.canForward);
+      });
+      var stale = page.mailboxes && page.mailboxes.some(function (box) { return box.stale; });
+      status.textContent = (success || '') + (stale ? ' Mailbox sync incomplete. Attention and unread counts may be out of date.' : '');
       if (!append && !page.rows.length) {
-        element(list, 'li', { attention: 'You’re all caught up.', all: 'No incoming mail yet.', unassigned: 'No unassigned mail.' }[mailFilter], 'club-inbox-empty');
+        element(list, 'li', { attention: stale ? 'No confirmed pending mail.' : 'You’re all caught up.', all: 'No incoming mail yet.', unassigned: 'No unassigned mail.' }[mailFilter], 'club-inbox-empty');
       }
-      cursor = page.more ? page.rows[page.rows.length - 1].id : null;
+      var tail = page.more && page.rows[page.rows.length - 1];
+      cursor = tail ? tail.cursorTime || tail.id : null;
+      cursorAddress = tail ? tail.cursorKey || tail.address || '' : '';
       pagination.replaceChildren();
       if (cursor) button(pagination, 'Load older mail', function () { void loadPage(true); });
       if (append || moveFocus) counter.focus();
     } catch (error) {
+      document.querySelectorAll('.club-inbox-mailboxes .club-inbox-sync').forEach(function (node) { node.remove(); });
+      counter.textContent = 'Attention unavailable';
       status.textContent = error.message;
     } finally {
       content.setAttribute('aria-busy', 'false');
@@ -416,6 +496,8 @@
   }
 
   window.SNHClubInbox = {
+    threadSummary: threadSummary,
+    renderHistory: renderHistory,
     load: function () {
       var settings = document.getElementById('club-inbox-settings');
       var details = document.getElementById('club-inbox-directory');
