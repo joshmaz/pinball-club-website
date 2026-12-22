@@ -932,3 +932,15 @@
 .dues-history i { background: #118079; }
 .dues-history i + i { background: #d49b39; }
 .dues-history strong, .dues-history span:last-child { text-align: right; }
+
+.club-account #executive-sections button[hidden], .club-account #presence[hidden] { display: none; }
+#presence { overflow-wrap: anywhere; }
+#presence .presence-links { align-items: stretch; }
+#presence .executive-tools + h3 { margin: 1.5rem 0 .75rem; }
+#presence .executive-tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); }
+#presence iframe { display: block; width: 100%; height: 21rem; border: 0; border-radius: var(--club-radius); }
+#presence dl { margin: .75rem 0 0; }
+#presence dt { font-weight: 650; font-size: .85rem; color: var(--club-muted); }
+#presence iframe + div { margin-top: .75rem; }
+#presence dd { margin: .15rem 0 .75rem; white-space: pre-line; }
+#presence summary { cursor: pointer; color: var(--club-teal); font-weight: 650; }
