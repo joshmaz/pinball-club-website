@@ -28,6 +28,26 @@ function card(title, href) {
   return article;
 }
 
+function linkedProfiles() {
+  const grid = element('div');
+  grid.className = 'executive-tools presence-links';
+  for (const [name, url, setup] of [
+    ['Pinside', links.pinside,
+      'Register an app with a Pinside+ Addict or higher account for club-wide use. Request only the club’s location profile.'],
+    ['Apple Maps', links.apple,
+      'Use an Apple Developer account to create a Maps Embed API token. Pair it with the club’s Place ID to display the live place card.'],
+    ['Facebook', links.facebook,
+      'A Facebook Page admin needs to authorize a Meta developer app to read the club’s public Page details.'],
+    ['Instagram', links.instagram,
+      'Use an Instagram professional account (Business or Creator) and authorize a Meta developer app to read the club’s profile.']
+  ]) {
+    const article = card(name, url);
+    article.append(element('p', setup));
+    grid.append(article);
+  }
+  return grid;
+}
+
 function embed(title, src) {
   return Object.assign(element('iframe'), { title, src, loading: 'lazy', referrerPolicy: 'no-referrer' });
 }
@@ -77,12 +97,9 @@ export async function mountPresence(client, showSection) {
     data.setAttribute('role', 'status');
     pinball.append(data);
     google.append(embed('Google Maps · ' + club, 'https://maps.google.com/maps?q=' + query + '&output=embed'));
-    const sources = element('nav');
-    sources.setAttribute('aria-label', 'Club listings and social profiles');
-    sources.append(link('Pinside ↗', links.pinside), link('Apple Maps ↗', links.apple),
-      link('Facebook ↗', links.facebook), link('Instagram ↗', links.instagram));
     grid.append(pinball, google);
-    root.replaceChildren(element('h3', 'Public Presence'), sources, grid);
+    root.replaceChildren(element('h3', 'Public Presence'), grid,
+      element('h3', 'What’s needed to connect these profiles'), linkedProfiles());
 
     let response;
     try {
