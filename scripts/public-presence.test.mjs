@@ -79,6 +79,8 @@ test('Executive access, release gate and manual review lifecycle', async t => {
   assert.equal((await first()).needs_review,true);
   assert.equal((await first()).observed.hours,'Sunday');
   await assert.rejects(write('review',observed,id,0),/Inventory changed/);
+  await db.exec("reset role; update private.public_listings set verified_on='2027-08-31'; set role authenticated");
+  assert.equal((await first()).due,'2028-02-29');
   await write('remove',{},id);
   assert.equal((await read()).listings.length,0);
 });
