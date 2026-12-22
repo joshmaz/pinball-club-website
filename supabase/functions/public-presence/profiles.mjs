@@ -5,8 +5,9 @@ function clean(value) {
 }
 
 export function pinballProfile(body, id) {
-  const place = body?.location ?? body;
-  if (String(place?.id) !== id || !/Southern New Hampshire Pinball Club|SNH Pinball Club|SNHPC/i.test(place.name))
+  const place = body?.location ?? body?.locations?.find(row => String(row.id) === id) ?? body;
+  // The configured location ID is stable when the club changes its display name.
+  if (String(place?.id) !== id || !clean(place.name))
     throw new Error('Unexpected location');
   const machines = place.location_machine_xrefs?.map(row => clean(row.machine?.name)).filter(Boolean);
   return {

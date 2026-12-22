@@ -51,6 +51,8 @@ test('Pinball Map exposes only the configured location and public lineup', () =>
   const result = pinballProfile({location}, '8908');
   assert.equal(result.machines,'Genie');
   assert.equal(result.address,'Bridge');
+  const abbreviated = {...location, name:'Southern NH Pinball Club'};
+  assert.equal(pinballProfile({location:abbreviated}, '8908').name, abbreviated.name);
   assert.doesNotMatch(JSON.stringify(result),/private/);
   assert.throws(() => pinballProfile({location},'9000'));
 });

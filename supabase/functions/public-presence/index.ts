@@ -6,7 +6,10 @@ import { pinballProfile, pinsideProfile, pinsideUrl } from './profiles.mjs';
 
 async function get(url: URL | string) {
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-  if (!response.ok) throw new Error('Profile unavailable');
+  if (!response.ok) {
+    console.warn('Club profile HTTP status', new URL(url).hostname, response.status);
+    throw new Error('Profile unavailable');
+  }
   return response;
 }
 
@@ -38,7 +41,8 @@ Deno.serve(async (req: Request) => {
         if (!token || !/^\d+$/.test(id)) throw new Error('Location unavailable');
         const endpoint = new URL('https://pinballmap.com/api/v1/locations/' + id + '.json');
         endpoint.searchParams.set('api_token', token);
-        const location = pinballProfile(await (await get(endpoint)).json(), id);
+        const body = await (await get(endpoint)).json();
+        const location = pinballProfile(body, id);
         if (!location.machines) {
           endpoint.pathname = '/api/v1/locations/' + id + '/machine_details.json';
           try {
