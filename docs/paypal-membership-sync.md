@@ -1,0 +1,60 @@
+# PayPal membership sync
+
+Proposed rollout for SNHPC-Membership-Sync-Production. Start with read-only collection and compare against the treasurer’s records. Keep manual entry available indefinitely for cash, corrections and outages. Keep membership access decisions with staff.
+
+## GitHub tracking
+
+Use [#360](https://github.com/joshmaz/pinball-club-website/issues/360) as the parent for staging parity and rollout. Keep the existing reconciliation screen as the single review queue. The sync must never modify PayPal subscriptions or change membership access.
+
+| Issue | Deliverable and acceptance check |
+| --- | --- |
+| [#362](https://github.com/joshmaz/pinball-club-website/issues/362) Read-only import | Compare the same reporting period with the manual export. Publish a completed import atomically. A failed page or retry must preserve the last good result. Show authorized operators the last success, latest failure and review counts. |
+| [#363](https://github.com/joshmaz/pinball-club-website/issues/363) Dues filtering | Agree on eligible identifiers with the Treasurer. Test dues, unrelated activity, ambiguous payments and a payer with both dues and gifts. Route unknowns to review and keep known gifts out of dues totals. |
+| [#361](https://github.com/joshmaz/pinball-club-website/issues/361) Recurring exceptions | Authorized reviewers can inspect, reverse or replace a decision with a reason. Reopen changed cases. Test an unchanged family renewal, a beneficiary change and a recurring gift. |
+
+Family allocations are a proposed extension to [#361](https://github.com/joshmaz/pinball-club-website/issues/361). Confirm how to represent multiple beneficiaries in the existing receipt history before enabling split posting. Until then, flag these payments for manual allocation. Automated posting is a later decision and is outside the initial import milestone.
+
+### Shared reporting and audit
+
+- [#350](https://github.com/joshmaz/pinball-club-website/issues/350) owns the monthly digest and stale-import reminders. Supply last successful import and aggregate review counts from the same reconciliation data. Show “No current import” for missing or stale data. Notify designated admins once when the last success exceeds five weeks, resetting after recovery. Keep details behind a signed-in, authorized link. Test fresh, stale, missing and unauthorized cases.
+- [#359](https://github.com/joshmaz/pinball-club-website/issues/359) and [#351](https://github.com/joshmaz/pinball-club-website/issues/351) can reuse authenticated aggregate job timestamps and failure counts for the private dashboard. Track successful collection separately from completed reconciliation. Neither dashboard work nor the digest blocks the importer.
+- Follow [#354](https://github.com/joshmaz/pinball-club-website/issues/354) for readable audit entries on rule changes and reversals. Include actor, stable record ID, safe label, change and reason. Send routine no-change runs to system logs.
+
+## First milestone
+
+1. Verify Jay’s live app belongs to the receiving club account and has Transaction Search enabled. Use separate sandbox credentials for development. Store credentials in server-side secrets only. Use [OAuth client credentials](https://developer.paypal.com/api/rest/authentication/) in a scheduled Supabase Edge Function. Never log tokens, payer details or raw responses.
+2. Build a staging-only importer with synthetic fixtures first. Call [List transactions](https://developer.paypal.com/api/transaction-search/v1/search-get) at GET /v1/reporting/transactions with transaction_info and payer_info. Pull balance-affecting activity including refunds. Avoid filtering to subscriptions. Confirm actual receipt fields with a limited live read before enabling scheduled collection.
+3. Compare two complete billing cycles with the manual report. Include known family and goodwill examples and a payer who does both if available. Check counts and gross totals by currency and category, missing rows, duplicate candidates and whether a stable agreement reference survives renewals. Document discrepancies without copying personal data into the repo. Leave existing receipts and access untouched.
+
+## Collection and recovery
+
+PayPal documents up to three hours of reporting lag, a 31-day maximum query window and three years of history. Start with hourly polling, ending three hours behind now and replaying the previous 48 hours. Use fixed UTC bounds, fetch every page, subdivide oversized ranges and advance the checkpoint only after durable writes. Serialize runs per account. Back off on throttling and transient errors, alert on failed or stale runs, and resume from the last complete checkpoint.
+
+Recheck the prior 90 days weekly in windows of at most 30 days and revisit older unresolved transactions individually. Link later reversal events to earlier receipts even outside that window. Show last successful coverage in club time. Never advance “Payments checked through” from a partial run or while relevant items remain unresolved. Suppress overdue suggestions when data is stale.
+
+## Records and review
+
+The [current importer](../assets/js/member-dues-reconciliation.js) accepts only Subscription Payment rows, groups by email and submits timestamps with one member to snh_reconcile_dues. Inspect the deployed function and permissions before designing migrations. Preserve the existing interface during the pilot.
+
+- **Payment** — One private record per financial event. Keep environment, receiving account, transaction and reference IDs, reference type, event code, status, UTC timestamps, signed gross in minor units, currency, fee separately and minimum payer identifiers for matching. PayPal transaction IDs can repeat. Test account + environment + transaction ID + event code + balance effect against actual reports. Update status on replay, quarantine conflicting identities and retain distinct related events.
+- **Rule** — Save a staff-approved purpose and optional member split against a verified recurring agreement, with expected gross, currency, cadence, effective dates and audit history. Show a preview before saving. Never apply a payer-wide exclusion based on email. If no reliable reference exists, investigate a dedicated plan or explicit checkout identifier. Until then, suggest matches for review.
+- **Allocation** — Link one payment to one or more roster members and periods or a donation amount. Require allocations to total the gross before posting. Store source, rule version, reviewer and reason. Enforce unique posting per allocation in a database transaction. Keep corrections auditable. Restrict raw payments and rule edits to authorized finance staff, with server-side permission checks.
+
+| Situation | Action |
+| --- | --- |
+| Successful incoming dues matching an approved rule | Propose the covered member and period. Enable automatic posting only after validation. |
+| Family payment | Confirm beneficiaries, amounts and periods once. Reuse the split on matching renewals. Count cash once and show coverage for each person. |
+| Recurring goodwill | Record as donation and exclude from dues, overdue monitoring and access suggestions. Keep separate dues from the same person eligible. |
+| Combined dues and gift | Require an explicit split. Never infer an extra member from the excess. |
+| Changed amount, competing rules, missing identity or unexpected currency | Hold for review. Offer one-time resolution or a new rule effective from a selected date. |
+| Pending, failed, refunded, disputed or reversed | Withhold new credit. Link adjustments to the original payment and flag affected allocations for staff review. Never automatically revoke access. |
+
+[PayPal event codes](https://developer.paypal.com/docs/transaction-search/transaction-event-codes/) include subscription payments (T0002) and donations (T0013). Treat these as clues. A recurring gift may look like dues. Amount and email alone cannot establish purpose.
+
+## Cutover and acceptance
+
+Extend the existing dues review to show why a row needs attention, its proposed split and any existing manual receipt. Capture optional PayPal IDs during manual entry. Link confirmed duplicates to existing receipts. For legacy rows compare payer and club-local timestamp, plus amount when available. Require confirmation for uncertain overlaps in either import direction. Keep cash distinct.
+
+Before enabling writes, replay overlapping pages and a failed run, test two same-day payments, a manual/API overlap, a family renewal, a donation alongside dues, a changed split and a partial refund. Verify unauthorized users cannot read payments or change rules. Require zero duplicate credits, explained report differences and treasurer approval of proposed allocations. Test that unchanged renewals need no repeat review.
+
+Enable posting separately from collection. Switch off posting to return to manual reconciliation without losing history. Track unresolved count, oldest exception and repeated exceptions per rule. Review with Jay how family changes take effect, how refunds affect coverage and which identifiers distinguish gifts in real reports.
