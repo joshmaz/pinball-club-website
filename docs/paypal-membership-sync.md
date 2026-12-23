@@ -22,6 +22,8 @@ Family allocations are a proposed extension to [#361](https://github.com/joshmaz
 
 ## First milestone
 
+The initial #362 client is sandbox-only. Run `node --test scripts/paypal-report.test.mjs` offline. For a sandbox check, supply `PAYPAL_SANDBOX_CLIENT_ID` and `PAYPAL_SANDBOX_SECRET` through the process environment and run `node scripts/paypal-dry-run.mjs`. It reports aggregate counts for 48 hours ending three hours ago. It does not write records, classify transactions or test live account coverage. Never use production credentials for this check.
+
 1. Verify Jay’s live app belongs to the receiving club account and has Transaction Search enabled. Use separate sandbox credentials for development. Store credentials in server-side secrets only. Use [OAuth client credentials](https://developer.paypal.com/api/rest/authentication/) in a scheduled Supabase Edge Function. Never log tokens, payer details or raw responses.
 2. Build a staging-only importer with synthetic fixtures first. Call [List transactions](https://developer.paypal.com/api/transaction-search/v1/search-get) at GET /v1/reporting/transactions with transaction_info and payer_info. Pull balance-affecting activity including refunds. Avoid filtering to subscriptions. Confirm actual receipt fields with a limited live read before enabling scheduled collection.
 3. Compare two complete billing cycles with the manual report. Include known family and goodwill examples and a payer who does both if available. Check counts and gross totals by currency and category, missing rows, duplicate candidates and whether a stable agreement reference survives renewals. Document discrepancies without copying personal data into the repo. Leave existing receipts and access untouched.

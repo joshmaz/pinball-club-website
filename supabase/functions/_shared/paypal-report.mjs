@@ -1,0 +1,85 @@
+// Sandbox only until reporting permissions and export parity are verified.
+const base = "https://api-m.sandbox.paypal.com";
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function request(url, options, send, sleep) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let response;
+    try {
+      response = await send(url, {
+        ...options, redirect: "error", signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      if (attempt === 2) throw new Error("PayPal connection failed");
+    }
+    if (response?.ok) {
+      try {
+        return await response.json();
+      } catch {
+        throw new Error("Invalid PayPal response");
+      }
+    }
+    if (response) {
+      await response.body?.cancel();
+      const status = response.status;
+      if (attempt === 2 || (status !== 429 && status < 500)) {
+        throw new Error("PayPal HTTP " + status);
+      }
+    }
+    const retry = response?.headers.get("retry-after");
+    const wait = retry ? (Number.isFinite(+retry) ? +retry * 1000 : Date.parse(retry) - Date.now()) : 0;
+    if (wait > 30000) throw new Error("PayPal requested a later retry");
+    await sleep(Math.max(1000 * 2 ** attempt, wait || 0));
+  }
+}
+
+export async function sandboxReport({ clientId, secret, start, end }, send = fetch, sleep = delay) {
+  if (!clientId || !secret) throw new Error("Missing PayPal sandbox credentials");
+  const span = end - start;
+  if (!(span > 0 && span <= 31 * 86400000)) throw new Error("Invalid PayPal date range");
+  const params = new URLSearchParams({
+    start_date: start.toISOString(), end_date: end.toISOString(),
+    fields: "transaction_info,payer_info", balance_affecting_records_only: "Y", page_size: "100",
+  });
+  const auth = await request(base + "/v1/oauth2/token", {
+    method: "POST",
+    headers: { Authorization: "Basic " + btoa(clientId + ":" + secret),
+      "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=client_credentials",
+  }, send, sleep);
+  if (typeof auth?.access_token !== "string" || !auth.access_token.trim()) {
+    throw new Error("Missing PayPal token");
+  }
+
+  const rows = [];
+  let total;
+  for (let page = 1; ; page++) {
+    params.set("page", String(page));
+    const batch = await request(base + "/v1/reporting/transactions?" + params, {
+      method: "GET", headers: { Authorization: "Bearer " + auth.access_token },
+    }, send, sleep);
+    total ??= batch?.total_items;
+    const entries = batch?.transaction_details ?? (total === 0 ? [] : null);
+    if (!Number.isSafeInteger(total) || total < 0 || batch.total_items !== total ||
+        batch.page !== page || !Array.isArray(entries) ||
+        entries.length !== Math.min(100, total - rows.length) ||
+        (batch.total_pages !== Math.ceil(total / 100) && !(total === 0 && batch.total_pages === 1))) {
+      throw new Error("Incomplete or inconsistent PayPal report");
+    }
+    for (const entry of entries) {
+      const info = entry?.transaction_info;
+      if (!info?.transaction_id || !info.transaction_event_code || !info.transaction_status) {
+        throw new Error("Incomplete PayPal transaction");
+      }
+      // Leave ambiguous identities for reconciliation. Reporting IDs can repeat.
+      rows.push({
+        id: info.transaction_id, event: info.transaction_event_code, status: info.transaction_status,
+        account: info.paypal_account_id, reference: info.paypal_reference_id,
+        referenceType: info.paypal_reference_id_type, initiated: info.transaction_initiation_date,
+        updated: info.transaction_updated_date, gross: info.transaction_amount, fee: info.fee_amount,
+        payerId: entry.payer_info?.account_id, email: entry.payer_info?.email_address,
+      });
+    }
+    if (rows.length === total) return rows;
+  }
+}
