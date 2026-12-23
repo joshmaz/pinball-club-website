@@ -46,6 +46,19 @@ function fixture(original = mail, statuses = [200]) {
   };
 }
 
+test('send rejections return safe diagnostic codes without provider content', async () => {
+  for (const [status,message,outcome,reason] of [
+    [403,'This API key is not authorized to send emails from example.org','configuration','sender_domain'],
+    [403,'private details','configuration','send_permission'],
+    [401,'private details','configuration','send_permission'],
+    [422,'private details','provider_rejected','message_invalid'],
+  ]) {
+    const {args}=fixture({...mail,attachments:[]});
+    args.fetcher=async()=>Response.json({message},{status});
+    assert.deepEqual(await forwardReceived(args),{outcome,reason});
+  }
+});
+
 test('manual Resend forward preserves both message parts and attachment bytes and keeps a single recipient', async () => {
   const f = fixture(mail, [429, 409, 200]);
   assert.deepEqual(await forwardReceived(f.args), { outcome: 'retrying' });
@@ -83,7 +96,7 @@ test('loop guards, bounce classification and last-moment eligibility block deliv
 
 test('Reply-To falls back to the original sender and permanent rejection is distinct from acceptance', async () => {
   const f = fixture({ ...mail, reply_to: ['invalid@example.org\r\nCc: other@example.org'] }, [422]);
-  assert.deepEqual(await forwardReceived(f.args), { outcome: 'provider_rejected' });
+  assert.deepEqual(await forwardReceived(f.args), { outcome: 'provider_rejected', reason: 'message_invalid' });
   assert.equal(JSON.parse(f.sends[0].body).reply_to, 'sender@example.org');
 });
 

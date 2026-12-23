@@ -51,6 +51,16 @@
     return match && match[1];
   }
 
+  function openMailbox(parent, address) {
+    var key = mailboxKey(address);
+    if (!key) return;
+    var link = element(parent, 'a', 'Open in Resend ↗');
+    link.href = 'https://resend.com/inboxes/' + key + '@snhpinballclub.com';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', 'Open in Resend (' + mailboxNames[key] + ' mailbox)');
+  }
+
   function renderReplyLinks(dialog, recipients) {
     var mailboxes = Array.from(new Set(recipients.map(mailboxKey).filter(Boolean)));
     if (!mailboxes.length) {
@@ -164,7 +174,8 @@
     var info = threadSummary(thread);
     element(summary, 'p', info.subject, 'club-inbox-subject');
     element(summary, 'p', info.correspondent, 'club-inbox-sender');
-    element(summary, 'p', mailboxNames[mailboxKey(thread.address)] + ' · ' + info.status, 'club-inbox-recipient');
+    var line = element(summary, 'p', mailboxNames[mailboxKey(thread.address)] + ' · ' + info.status + ' · ', 'club-inbox-recipient');
+    openMailbox(line, thread.address);
     var time = thread.history[thread.history.length - 1].received_at;
     element(row, 'time', date(time), 'club-inbox-recipient').dateTime = time;
     renderHistory(element(row, 'details'), thread, preview);
@@ -256,6 +267,9 @@
         control.setAttribute('aria-pressed', String(mailFilter === filter[1]));
       });
       button(controls, 'Refresh', function () { void loadPage(false, 'Inbox refreshed.', true); });
+      if (mailFilter === 'attention') {
+        element(content, 'p', 'These messages need a reply or a decision. Reading or previewing a message keeps it here.', 'club-inbox-recipient');
+      }
       var statusRegion = element(content, 'p', 'Loading mail…', 'club-inbox-status');
       statusRegion.id = 'club-inbox-status';
       statusRegion.setAttribute('role', 'status');
@@ -497,6 +511,7 @@
 
   window.SNHClubInbox = {
     threadSummary: threadSummary,
+    openMailbox: openMailbox,
     renderHistory: renderHistory,
     load: function () {
       var settings = document.getElementById('club-inbox-settings');

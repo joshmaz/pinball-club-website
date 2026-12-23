@@ -1214,6 +1214,11 @@
       recipients.forEach(function (recipient) {
         var address = recipient.toLowerCase().trim();
         if (inboxes.indexOf(address) === -1) { el('div', recipient, inbox); return; }
+        if (history) {
+          el('div', address.split('@')[0], inbox);
+          window.SNHClubInbox.openMailbox(inbox, address);
+          return;
+        }
         var link = el('a', 'Open ' + address.split('@')[0] + ' inbox', el('div', null, inbox));
         link.href = 'https://resend.com/inboxes/' + address;
         link.target = '_blank'; link.rel = 'noopener noreferrer';
