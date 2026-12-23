@@ -171,6 +171,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
       .split('create function private.snh_list_feature_flags')[0]);
     await db.exec(await readMigration('20261222201355_inbox_threads.sql'));
     await db.exec(await readMigration('20261222214124_inbox_sent_mail.sql'));
+    await db.exec(await readMigration('20261223020010_historical_inbox_replies.sql'));
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);
@@ -357,6 +358,14 @@ async function verifyMirror(db, value, stranded) {
   const pending = (await page(true)).rows.filter(m => m.history);
   assert.deepEqual(pending.map(m => m.history[0].subject.split('] ')[1]).sort(),['Forward','Invitation answered','Read','Reopened','Unread']);
   assert.equal(pending.find(m => m.history.length === 3).history[1].replied,true);
+  // Remove dashboard evidence without changing the historical messages.
+  await db.exec('reset role; delete from private.snh_inbox_sends');
+  assert.equal((await page()).attention,first.attention);
+  assert.equal((await page(true)).rows.find(m => m.history?.length === 3).history[1].replied,true);
+  await db.exec("update private.snh_inbox_threads set messages=jsonb_set(messages,'{1,at}',to_jsonb('2026-12-24T00:00:00Z'::text)) where messages->0->>'subject' like '%] Responded'");
+  assert.equal((await page()).attention,first.attention+1);
+  await db.exec('set role service_role');
+  await loadInboxFixtures(client,url,false);
   await loadInboxFixtures(client,url,true);
   const stale = await page();
   assert.equal(stale.attention,first.attention);

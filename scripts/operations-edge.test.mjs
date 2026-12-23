@@ -396,6 +396,25 @@ test('one-message rescue requires Club Administrator and staging only simulates 
  assert.ok(!shared.calls.some(call => call.url.pathname.endsWith('snh_finish_inbox_rescue')));
 });
 
+test('missing forwarding sender stops before claiming the message', async t => {
+ const f=setup(t,'operations',{env:{RESEND_API_KEY:'send',RESEND_INBOUND_API_KEY:'receive'}});
+ const response=await f.request({action:'inbound_forward_unassigned',id:12,destination:'test+fwd@example.org',confirmed:true});
+ assert.equal(response.status,503);
+ assert.match((await response.json()).error,/Nothing was sent/);
+ assert.ok(!f.calls.some(c=>c.url.pathname.includes('snh_claim_inbox_rescue')));
+});
+
+test('rescue explains sender domain rejection and records configuration failure', async t => {
+ const f=setup(t,'operations',{env:{EMAIL_FORWARD_FROM:'forward@mail.snhpinballclub.com',
+  RESEND_API_KEY:'send',RESEND_INBOUND_API_KEY:'receive'},rescueClaim:{outcome:'claimed',lease:'fixture',resend_id:'original'},
+  forwardReceived:async()=>({outcome:'configuration',reason:'sender_domain'})});
+ const response=await f.request({action:'inbound_forward_unassigned',id:12,destination:'fixture@example.org',confirmed:true});
+ assert.equal(response.status,503);
+ assert.match((await response.json()).error,/sender domain/);
+ const finish=f.calls.find(c=>c.url.pathname.endsWith('snh_finish_inbox_rescue'));
+ assert.equal(JSON.parse(finish.init.body).p_outcome,'configuration');
+});
+
 test('Club Administrator rescue reuses the forward helper with one destination and a stable original ID', async t => {
  const env = { EMAIL_FORWARD_FROM:'forward@snhpinballclub.com',
   RESEND_API_KEY:'fixture-send', RESEND_INBOUND_API_KEY:'fixture-receive' };

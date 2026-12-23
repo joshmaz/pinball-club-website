@@ -393,7 +393,7 @@ test('Operations uses the server thread count, status, previews and mailbox curs
  const text=n=>[n.textContent,...n.children.flatMap(text)].join(' ');
  const view=text(f.nodes.get('operations-content'));
  for(const label of ['1 needs attention','Needs attention','Responded','Deleted · Last known status','Forwarded',
-   'To guest@example.test','Sent only','Mailbox sync incomplete','Send synthetic email','Reply sent','2 messages']) assert.ok(view.includes(label),label);
+   'To guest@example.test','Sent only','Open in Resend','Mailbox sync incomplete','Send synthetic email','Reply sent','2 messages']) assert.ok(view.includes(label),label);
  assert.doesNotMatch(view,/Mark reviewed/);
  assert.equal(f.buttons().filter(b=>b.textContent==='Preview' && b.className==='mail-preview-link').length,7);
  await f.click('Load older mail');
