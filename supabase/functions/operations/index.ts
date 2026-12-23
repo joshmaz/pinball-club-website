@@ -178,6 +178,8 @@ Deno.serve(async req => {
             return current.data ? "ready" : "route_changed";
           },
         });
+      const reason = 'reason' in result ? result.reason : undefined;
+      if (reason) console.warn('inbox_rescue_failed', { id: body.id, reason });
       const recorded = await db.rpc("snh_finish_inbox_rescue", {
         p_id: body.id, p_lease: claim.data.lease, p_outcome: result.outcome, p_provider: result.providerId ?? null,
       });
@@ -187,7 +189,17 @@ Deno.serve(async req => {
       if (result.outcome === "accepted" || result.outcome === "fixture") return json({ ok: true, fixture: staging });
       if (result.outcome === "original_unavailable") return json({ error: "Resend no longer has the original message." }, 409);
       if (result.outcome === "retrying") return json({ error: "Acceptance is unconfirmed. Retry using the same destination." }, 503);
-      return json({ error: "The forward could not be completed. The outcome is in the audit log." }, 409);
+      if (reason === 'sender_domain') return json({ error: "Resend denied the forwarding sender domain. Ask the site administrator to match the sender address to the sending key’s allowed domain and reopen this forward." }, 503);
+      if (reason === 'send_permission') return json({ error: "Resend denied send access. Ask the site administrator to check the sending key and reopen this forward." }, 503);
+      if (reason === 'message_invalid') return json({ error: "Resend rejected the forwarded message format. Ask the site administrator to check the send request in Resend." }, 409);
+      const explanations: Record<string, string> = {
+        loop_blocked: "Forwarding stopped to prevent a mail loop.",
+        bounce_received: "Delivery failure notices cannot be forwarded.",
+        route_changed: "Routing changed while forwarding. Refresh the inbox.",
+        provider_rejected: "The provider or attachment checks rejected the forward. Ask the site administrator to check the Resend logs.",
+        configuration: "The forwarding configuration is incomplete. Contact the site administrator.",
+      };
+      return json({ error: explanations[result.outcome] || "Forwarding stopped. Check the message and the audit log." }, 409);
     }
     const mirror = (action === "inbound_list" || action === "inbound_sync_fixture" || action === "inbound_preview") &&
       body.threads === true && (staging || Deno.env.get("INBOX_SYNC_MODE") === "live") &&
