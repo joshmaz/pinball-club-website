@@ -148,7 +148,7 @@ Deno.serve(async req => {
       const sendKey = Deno.env.get("RESEND_API_KEY");
       if (!staging && (!receiveKey || !sendKey ||
         !/@(?:[a-z0-9-]+\.)*snhpinballclub\.com$/i.test(mailbox(from) || ""))) {
-        return json({ error: "Forwarding is not configured." }, 503);
+        return json({ error: "Nothing was sent. Ask the site administrator to check the forwarding sender and Resend keys before retrying." }, 503);
       }
       const claim = await db.rpc("snh_claim_inbox_rescue", {
         p_id: body.id, p_actor: auth.user.id, p_destination: destination,
