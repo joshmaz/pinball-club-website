@@ -9,7 +9,12 @@ export function mailbox(value) {
     ? address : undefined;
 }
 
-class ForwardError extends Error {}
+class ForwardError extends Error {
+  constructor(outcome, reason) {
+    super(outcome);
+    this.reason = reason;
+  }
+}
 
 async function result(response, onMissing = 'provider_rejected') {
   if (response.ok) return response.json();
@@ -28,6 +33,16 @@ export async function sendForwardPayload(fetcher, key, idempotencyKey, payload, 
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
     body: JSON.stringify(payload),
   });
+  // Never expose provider response bodies, addresses or credentials to the UI or logs.
+  if (response.status === 403 || response.status === 401) {
+    const detail = await response.json().catch(() => null);
+    const domainDenied = response.status === 403 &&
+      /not authorized to send emails from/i.test(detail?.message || '');
+    throw new ForwardError('configuration', domainDenied ? 'sender_domain' : 'send_permission');
+  }
+  if (response.status === 422 || response.status === 400) {
+    throw new ForwardError('provider_rejected', 'message_invalid');
+  }
   const accepted = await result(response);
   if (typeof accepted.id !== 'string' || !accepted.id) throw new ForwardError('retrying');
   return accepted.id;
@@ -94,6 +109,9 @@ export async function forwardReceived({ fetcher = fetch, getReceived, inboundId,
     }, signal);
     return { outcome: 'accepted', providerId };
   } catch (error) {
+    if (error instanceof ForwardError && error.reason) {
+      return { outcome: error.message, reason: error.reason };
+    }
     return { outcome: error instanceof ForwardError ? error.message : 'retrying' };
   }
 }
