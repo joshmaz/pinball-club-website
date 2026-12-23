@@ -172,6 +172,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec(await readMigration('20261222201355_inbox_threads.sql'));
     await db.exec(await readMigration('20261222214124_inbox_sent_mail.sql'));
     await db.exec(await readMigration('20261223020010_historical_inbox_replies.sql'));
+    await db.exec(await readMigration('20261223035400_inbox_reply_evidence.sql'));
     await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [actor, 'verified@example.org']);
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Member')", [member, actor]);
     await query("insert into public.member_roles values ($1,'club_admin')", [member]);
@@ -363,7 +364,28 @@ async function verifyMirror(db, value, stranded) {
   assert.equal((await page()).attention,first.attention);
   assert.equal((await page(true)).rows.find(m => m.history?.length === 3).history[1].replied,true);
   await db.exec("update private.snh_inbox_threads set messages=jsonb_set(messages,'{1,at}',to_jsonb('2026-12-24T00:00:00Z'::text)) where messages->0->>'subject' like '%] Responded'");
+  assert.equal((await page()).attention,first.attention);
+  const evidence = await db.query("select thread_id,messages->1->>'id' as email from private.snh_inbox_threads where messages->0->>'subject' like '%] Responded'");
+  const {thread_id,email}=evidence.rows[0];
+  const record = (source,draft,kind=null,parent=null) => db.query(
+    'select public.snh_inbox_send_evidence($1,$2,$3,$4,$5,$6,$7)',[support,thread_id,email,source,draft,kind,parent]);
+  await db.exec('set role authenticated');
+  await assert.rejects(record('system',null),{code:'42501'});
+  await db.exec('set role service_role');
+  await record('system',null);
+  await record('system',null);
+  assert.equal((await page()).attention,first.attention);
+  await record('agent',uid(99),'reply');
   assert.equal((await page()).attention,first.attention+1);
+  assert.equal((await value('select public.snh_inbox_page(true,false,null)')).attention,first.attention+1);
+  await db.exec('reset role; delete from private.snh_inbox_send_evidence');
+  await record('dashboard',uid(99),'standalone');
+  await record('system',null);
+  assert.equal((await page()).attention,first.attention+1);
+  await db.exec('delete from private.snh_inbox_send_evidence');
+  await record('dashboard',uid(99),'reply',uid(77));
+  assert.equal((await page()).attention,first.attention+1);
+  await db.exec('delete from private.snh_inbox_send_evidence');
   await db.exec('set role service_role');
   await loadInboxFixtures(client,url,false);
   await loadInboxFixtures(client,url,true);
