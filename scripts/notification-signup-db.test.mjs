@@ -361,6 +361,7 @@ try {
     'The delay before the first attempt still applies, and expired retries stay expired');
   {
     await migration('20261224010100_defer_signup_notices.sql');
+    await migration('20261224031000_branded_signup_notices.sql');
     await db.exec(`
       delete from notification_outbox;
       alter table auth.users add column created_at timestamptz default now();
@@ -374,8 +375,8 @@ try {
     const initial = await notices();
     assert.equal(initial.length, 1, 'Confirmation and repeated enqueue do not duplicate creation');
     assert.equal(initial[0].delayed, true);
-    assert.equal(initial[0].template_variables, null);
-    assert.doesNotMatch(initial[0].body, /Name:/);
+    assert.equal(initial[0].template_variables.NEW_USER_NAME, 'Not yet provided');
+    assert.match(initial[0].body, /Name: Not yet provided/);
     assert.deepEqual(await claimSignup(), []);
     await db.exec(`
       update members set first_name='Alex', last_name='Smith' where user_id='${uid(801)}';
@@ -400,8 +401,8 @@ try {
     `);
     assert.equal((await notices()).length, 2);
     const [unnamed] = await claimSignup();
-    assert.equal(unnamed.template_variables, null);
-    assert.doesNotMatch(unnamed.body, /Name:/);
+    assert.equal(unnamed.template_variables.NEW_USER_NAME, 'Not yet provided');
+    assert.match(unnamed.body, /Name: Not yet provided/);
     assert.match(unnamed.body, /Email: admin-created@example.org/);
     await db.exec(`
       insert into auth.users(id,email,email_confirmed_at) values ('${uid(803)}','blank@example.org',now());
@@ -409,8 +410,8 @@ try {
       update notification_outbox set available_at=now() where kind='member_signup' and attempts=0;
     `);
     const [blank] = await claimSignup();
-    assert.equal(blank.template_variables, null);
-    assert.doesNotMatch(blank.body, /Name:/);
+    assert.equal(blank.template_variables.NEW_USER_NAME, 'Not yet provided');
+    assert.match(blank.body, /Name: Not yet provided/);
     assert.match(blank.body, /Email: blank@example.org/);
   }
   console.log('PASS: real Auth trigger path without JWT, audit coexistence, recipient filtering, deduplication, profile edits, imports, no backfill, signed-in fallback, helper permissions, enqueue-only authorization, post-revocation delivery, and dispatch retry boundaries.');
