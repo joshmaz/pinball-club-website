@@ -180,6 +180,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await query("insert into public.members(id,user_id,display_name) values ($1,$2,'Fixture Webmaster')", [uid(7), webmaster]);
     await query("insert into public.member_roles values ($1,'club_admin')", [uid(7)]);
 
+    await db.exec(await readMigration('20261224010000_alias_member_labels.sql'));
     const directory = (edit, webmaster) => value('select public.snh_alias_directory($1,$2)', [edit, webmaster]);
     const save = (address, options = {}) => value(
       'select public.snh_save_alias($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -199,6 +200,20 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await assert.rejects(value('select public.snh_operations_forward_usage()'), { code: '42501' });
     await assert.rejects(save(alias, { member }), { code: '42501' });
     await db.exec('reset role');
+
+    await db.exec('begin');
+    for (const id of [901, 902]) {
+      await query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())', [uid(id), `alias${id}@example.org`]);
+      await query('insert into public.members(id,user_id,display_name) values ($1,$1,$2)', [uid(id), `alias${id}@example.org`]);
+    }
+    const choices = (await directory(true, true)).members;
+    assert.equal(choices.find(c => c.id === member).name, 'Fixture Member — verified@example.org');
+    assert.equal(choices.find(c => c.name === 'Club member — alias901@example.org').id, uid(901));
+    const selected = choices.find(c => c.name === 'Club member — alias902@example.org');
+    assert.equal(await save(alias, { member: selected.id }), true);
+    assert.equal((await directory(true, true)).aliases.find(a => a.address === alias).member_id, uid(902));
+    assert.deepEqual((await directory(false, false)).members, []);
+    await db.exec('rollback');
 
     assert.equal(await save(alias, { member }), true);
     assert.deepEqual((await directory(false, false)).aliases, [{ address: alias, name: 'Fixture Member' }]);
