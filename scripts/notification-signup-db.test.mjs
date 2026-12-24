@@ -369,7 +369,7 @@ try {
       update auth.users set email_confirmed_at=now() where id='${uid(801)}';
       select private.snh_enqueue_member_signup(m) from members m where user_id='${uid(801)}';
     `);
-    const notices = async () => (await db.query("select *, available_at-created_at=interval '10 minutes' as delayed from notification_outbox where kind='member_signup'")).rows;
+    const notices = async () => (await db.query("select *, available_at-created_at=interval '30 minutes' as delayed from notification_outbox where kind='member_signup'")).rows;
     const claimSignup = async () => (await db.query('select * from public.snh_claim_notification()')).rows;
     const initial = await notices();
     assert.equal(initial.length, 1, 'Confirmation and repeated enqueue do not duplicate creation');

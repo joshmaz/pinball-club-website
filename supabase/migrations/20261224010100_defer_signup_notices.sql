@@ -8,7 +8,7 @@ declare
   account_name text;
 begin
   if tg_op = 'INSERT' then
-    new.available_at := greatest(new.available_at, now() + interval '10 minutes');
+    new.available_at := greatest(new.available_at, now() + interval '30 minutes');
   elsif old.attempts <> 0 or new.attempts <> 1 or new.status <> 'sending' then
     return new;
   end if;

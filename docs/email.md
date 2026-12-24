@@ -189,7 +189,7 @@ and asks them to verify metadata, add or confirm third-party links, and generate
 the club description for additions. Queueing is tied to import-run completion,
 including a run that committed catalog changes before a later stage failed.
 
-Auth account creation queues a durable `member_signup` alert even if the user never finishes a profile. Both ordinary signups and Auth admin inserts (including preconfirmed accounts) use the same insert hook. Later confirmation does not queue another alert. New notices wait at least ten minutes before the existing dispatcher can claim them.
+Auth account creation queues a durable `member_signup` alert even if the user never finishes a profile. Both ordinary signups and Auth admin inserts (including preconfirmed accounts) use the same insert hook. Later confirmation does not queue another alert. New notices wait at least 30 minutes before the existing dispatcher can claim them.
 
 The initial preview reflects the enqueue snapshot. The first claim refreshes the profile inside the queue transaction. Named accounts use `snhpc-member-signup-alert-v1` with escaped HTML variables. When a name is absent or looks like an email, the dispatcher sends plain text with only the account email because the hosted template always prints a Name field. Both versions distinguish website signup from paid membership. Subsequent attempts reuse the saved payload and outbox ID.
 
