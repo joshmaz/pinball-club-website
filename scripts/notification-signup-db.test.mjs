@@ -359,5 +359,59 @@ try {
   assert.ok(Date.parse(overdue.delivery_deadline_at) <= Date.now() + 24*60*60*1000);
   assert.equal((await db.query('select * from public.snh_claim_notification()')).rows.length, 0,
     'The delay before the first attempt still applies, and expired retries stay expired');
+  {
+    await migration('20261224010100_defer_signup_notices.sql');
+    await db.exec(`
+      delete from notification_outbox;
+      alter table auth.users add column created_at timestamptz default now();
+      insert into member_roles values ('${uid(1)}','membership_editor'), ('${uid(1)}','club_admin');
+      insert into auth.users(id,email) values ('${uid(801)}','new@example.org');
+      update auth.users set email_confirmed_at=now() where id='${uid(801)}';
+      select private.snh_enqueue_member_signup(m) from members m where user_id='${uid(801)}';
+    `);
+    const notices = async () => (await db.query("select *, available_at-created_at=interval '30 minutes' as delayed from notification_outbox where kind='member_signup'")).rows;
+    const claimSignup = async () => (await db.query('select * from public.snh_claim_notification()')).rows;
+    const initial = await notices();
+    assert.equal(initial.length, 1, 'Confirmation and repeated enqueue do not duplicate creation');
+    assert.equal(initial[0].delayed, true);
+    assert.equal(initial[0].template_variables, null);
+    assert.doesNotMatch(initial[0].body, /Name:/);
+    assert.deepEqual(await claimSignup(), []);
+    await db.exec(`
+      update members set first_name='Alex', last_name='Smith' where user_id='${uid(801)}';
+      update notification_outbox set available_at=now() where kind='member_signup';
+    `);
+    const [first] = await claimSignup();
+    assert.deepEqual(first.template_variables, { NEW_USER_NAME:'Alex Smith', NEW_USER_EMAIL:'new@example.org' });
+    assert.match(first.body, /Name: Alex Smith/);
+    assert.deepEqual(await claimSignup(), [], 'Active lease prevents a second claim');
+    await db.exec(`
+      update members set first_name='Changed' where user_id='${uid(801)}';
+      update notification_outbox set locked_until=now()-interval '1 minute' where kind='member_signup';
+    `);
+    const [retry] = await claimSignup();
+    assert.equal(retry.id, first.id);
+    assert.equal(retry.body, first.body);
+    assert.deepEqual(retry.template_variables, first.template_variables);
+    // Auth admin creation with email already confirmed uses the same INSERT hook.
+    await db.exec(`
+      insert into auth.users(id,email,email_confirmed_at) values ('${uid(802)}','admin-created@example.org',now());
+      update notification_outbox set available_at=now() where kind='member_signup' and attempts=0;
+    `);
+    assert.equal((await notices()).length, 2);
+    const [unnamed] = await claimSignup();
+    assert.equal(unnamed.template_variables, null);
+    assert.doesNotMatch(unnamed.body, /Name:/);
+    assert.match(unnamed.body, /Email: admin-created@example.org/);
+    await db.exec(`
+      insert into auth.users(id,email,email_confirmed_at) values ('${uid(803)}','blank@example.org',now());
+      update members set display_name=null where user_id='${uid(803)}';
+      update notification_outbox set available_at=now() where kind='member_signup' and attempts=0;
+    `);
+    const [blank] = await claimSignup();
+    assert.equal(blank.template_variables, null);
+    assert.doesNotMatch(blank.body, /Name:/);
+    assert.match(blank.body, /Email: blank@example.org/);
+  }
   console.log('PASS: real Auth trigger path without JWT, audit coexistence, recipient filtering, deduplication, profile edits, imports, no backfill, signed-in fallback, helper permissions, enqueue-only authorization, post-revocation delivery, and dispatch retry boundaries.');
 } finally { await db.close(); }
