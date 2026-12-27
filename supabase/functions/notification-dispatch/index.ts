@@ -454,6 +454,20 @@ async function dispatch(db: SupabaseClient, mode = Deno.env.get("NOTIFICATION_DE
       }
     }
 
+    if (job.kind === "dues_digest" || job.kind === "dues_import_alert") {
+      const eligible = await db.rpc("snh_dues_notice_eligible", { p_job_id: job.id });
+      if (eligible.error) return response({ error: "Could not verify dues notice", sent, canceled, failed }, 503);
+      if (eligible.data !== true) {
+        const result = await db.rpc("snh_finish_notification", {
+          p_id: job.id, p_lease_id: job.lease_id, p_status: "canceled",
+          p_provider_id: null, p_error: "Dues notice is out of date or recipient is no longer eligible",
+        });
+        if (result.error || !result.data) return response({ error: "Could not cancel dues notice", sent, canceled, failed }, 500);
+        canceled++;
+        continue;
+      }
+    }
+
     if (job.kind === "inbound_email") {
       const eligible = await db.rpc("snh_inbox_alert_still_needed", { p_job_id: job.id });
       if (eligible.error) return response({ error: "Could not verify Club Inbox alert", sent, canceled, failed }, 503);

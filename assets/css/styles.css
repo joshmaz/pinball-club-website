@@ -3496,12 +3496,12 @@ footer {
   font-weight: 700;
 }
 
-.member-dues-panel > label,
-.member-dues-panel > textarea {
+.dues-manual > label,
+.dues-manual > textarea {
   display: block;
 }
 
-.member-dues-panel > textarea {
+.dues-manual > textarea {
   box-sizing: border-box;
   width: 100%;
   min-height: 9rem;
@@ -3527,6 +3527,50 @@ footer {
   width: min(100%, 32rem);
   margin-block: .85rem;
 }
+
+.paypal-payment-review {
+  overflow-wrap: anywhere;
+  margin-block: .75rem;
+}
+
+.paypal-payment-review :is(details, fieldset) {
+  margin-block: .65rem;
+  padding-inline-start: .8rem;
+  min-inline-size: 0;
+}
+
+.member-dues-panel .member-dues-field[hidden] {
+  display: none;
+}
+
+.dues-manual, .paypal-payment-review > div > details {
+  padding: .9rem 0;
+  border-top: 1px solid currentColor;
+}
+
+.dues-manual > summary, .paypal-payment-review > div > details > summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.paypal-payment-review .paypal-choice {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-block: .6rem;
+}
+
+.paypal-choice > details { flex: 1 1 16rem; min-width: 0; }
+.paypal-choice > button { width: auto; }
+.paypal-payment-review p:empty { display: none; }
+.paypal-memos {
+  margin-block: .75rem;
+  padding: .65rem 1rem;
+  border-inline-start: .2rem solid currentColor;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.paypal-memos p { margin: .25rem 0; white-space: pre-wrap; }
 
 .member-dues-field > :is(input, select) {
   box-sizing: border-box;

@@ -30,7 +30,10 @@ Official site for the Southern New Hampshire Pinball Club, including public page
 Supabase Auth handles website identity and sessions. Membership status and role
 assignments are maintained by club staff through the member tools. The website
 does not currently process dues, manage subscriptions, or receive payment
-provider webhooks. See [account deletion and membership trends](docs/account-deletion-and-membership-trends.md)
+provider webhooks. The [PayPal reporting workflow](docs/paypal-membership-sync.md)
+collects payment history on staging for comparison, monthly reports and review.
+It cannot change subscriptions or grant membership access.
+See [account deletion and membership trends](docs/account-deletion-and-membership-trends.md)
 for the documented boundary around future billing integrations.
 
 ## Project layout
