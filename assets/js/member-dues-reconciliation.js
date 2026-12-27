@@ -430,6 +430,8 @@
   const tabs = directoryTab.parentElement;
   const tabPanels = new Map([[directoryTab, directory], [duesTab, panel], [reviewTab, reviewPanel]]);
   const tabButtons = [...tabPanels.keys()];
+  const duesRoute = new URLSearchParams(window.location.search);
+  let openDues = duesRoute.get("panel") === "member-admin" && duesRoute.get("tab") === "dues";
   let reviewGeneration = 0;
   let reportThrough = "";
   const bulkFeedback = new Map();
@@ -1172,6 +1174,10 @@
         directory.setAttribute("role", "tabpanel");
         directory.setAttribute("aria-labelledby", directoryTab.id);
         directory.tabIndex = 0;
+        if (openDues) {
+          openDues = false;
+          selectTab(duesTab);
+        }
       } else {
         overviewGeneration++;
         if (overview) {

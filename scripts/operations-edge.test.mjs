@@ -47,6 +47,7 @@ function setup(t,name,options={}) {
   if(url.pathname==='/rest/v1/rpc/snh_notification_live_status') return Response.json({rolling_limit:100,per_run_limit:10,sent_last_24h:0,in_flight:0,used:0,remaining:100,eligible_pending:1,waiting_pending:0,expired_pending:0});
   if(url.pathname==='/rest/v1/rpc/snh_expire_notification_jobs') return Response.json(0);
   if(url.pathname==='/rest/v1/rpc/snh_claim_notification') return Response.json((options.claims || []).splice(0, 1));
+  if(url.pathname==='/rest/v1/rpc/snh_dues_notice_eligible') return Response.json(options.duesEligible ?? false);
   if(url.pathname==='/rest/v1/rpc/snh_inbox_alert_still_needed' || url.pathname==='/rest/v1/rpc/snh_finish_notification') return Response.json(true);
   if(url.pathname==='/rest/v1/rpc/snh_observe_notification_backlog') return Response.json(null);
   if(url.pathname==='/rest/v1/integration_status') return new Response(null,{status:201});
@@ -326,6 +327,22 @@ for (const mode of ['queue_test', 'live']) test('club inbox ' + mode + ' sends t
  assert.equal(email.template.id,'snhpc-club-inbox-alert-v1');
  assert.equal(email.text,undefined);
 });
+
+for (const kind of ['dues_digest','dues_import_alert']) {
+ for (const duesEligible of [false,true]) test(kind + ' rechecks eligibility before delivery ' + duesEligible, async t => {
+  const f = setup(t, 'notification-dispatch', {
+   env: {NOTIFICATION_DELIVERY_MODE:'live', RESEND_API_KEY:'private-provider', NOTIFICATION_FROM:'club@example.com'},
+   claims: [{id:'job',kind,recipient_email:'manager@example.com',subject:'Dues',body:'Aggregate counts only'}],
+   duesEligible,
+  });
+  const result = await f.request({}, {'x-notification-secret':'private-dispatch'});
+  assert.equal(result.status,200);
+  const body = await result.json();
+  assert.equal(body.canceled,duesEligible ? 0 : 1);
+  assert.equal(body.sent,duesEligible ? 1 : 0);
+  assert.equal(f.calls.filter(c=>c.url.hostname==='api.resend.com').length,duesEligible ? 1 : 0);
+ });
+}
 
 test('Address Directory roles are enforced at the Edge Function', async t => {
   const address = 'fixture@snhpinballclub.com';

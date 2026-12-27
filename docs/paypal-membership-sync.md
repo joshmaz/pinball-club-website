@@ -30,6 +30,14 @@ Run `node --test scripts/paypal-report.test.mjs` offline. The dry run defaults t
 
 ## Website reporting
 
+### Dues notices
+
+The staging PayPal collector runs at minute 17 each hour. The separate `snh-dues-notices` job checks at minute 35. The monthly digest is due on the first day of the month starting at 8 a.m. Eastern. Recipients must have a verified, active account and effective membership administrator access. The Treasurer needs that access to receive a digest. Only club administrators receive import alerts.
+
+The digest includes the last successful import, coverage cutoff, number of groups still awaiting review and a signed-in link to Reconcile dues. A missing or unhealthy import suppresses the count. The monitor alerts once after an explicit failure, a ten-minute timeout or a six-hour gap, then once more if coverage becomes more than five weeks old. A new successful import resets the incident. Email excludes member details, amounts and notes.
+
+Both scheduled jobs install inactive. Staging runs `private.run_dues_notices(false)` in preview mode. This records aggregate observations in `private.dues_notice_runs` without queueing mail. Preview the message in a rollback test with `scripts/dues-notices-check.sql`. The production dispatcher must support `snh_dues_notice_eligible` before enabling live notices. After explicit delivery approval, use the production-only job command `select private.run_dues_notices(true);`. The dispatcher checks eligibility, address and import health again before sending. Pause future notices by deactivating the notice job. Review pending outbox entries separately.
+
 In **Reconcile dues**, open **Monthly PayPal report** to review or download aggregate monthly totals. The report counts successful incoming USD payments in Eastern time before fees. Dues include family and prepaid payments once, in the month received. Donations, other payments and unclassified amounts remain separate. The report excludes manual entries and withdrawals. Review holds and adjustments separately. The report covers imported dates only.
 
 The historical check matched every overlapping imported receipt using Pacific export timestamps. The recurring goodwill gift explained the extra subscription receipts. For future checks, investigate gaps in website coverage and replay the reporting period as needed.

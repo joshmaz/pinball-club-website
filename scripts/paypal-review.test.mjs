@@ -21,6 +21,29 @@ class Node {
   descendants() { return [this, ...this.children.flatMap(n => n.descendants())]; }
 }
 
+test("digest link opens dues only for authorized reviewers", () => {
+  const nodes = new Map();
+  function find(id) {
+    if (!nodes.has(id)) nodes.set(id, Object.assign(new Node(id), {
+      querySelector: find, querySelectorAll: () => [], parentElement: {}, removeAttribute() {}, reset() {}
+    }));
+    return nodes.get(id);
+  }
+  const calls = [];
+  const window = {
+    location: { search: "?panel=member-admin&tab=dues" },
+    snhSupabase: { rpc(name) { calls.push(name); return new Promise(() => {}); } },
+    SNHMemberPortal: { listMembersForAdmin: () => [] }
+  };
+  vm.runInNewContext(script, { window, URLSearchParams, document: { getElementById: find } });
+  window.SNHDuesReconciliation.setRoles(["membership_editor"]);
+  assert.equal(find("member-dues-reconciliation").hidden, true);
+  assert.equal(calls.length, 0);
+  window.SNHDuesReconciliation.setRoles(["membership_admin"]);
+  assert.equal(find("member-dues-reconciliation").hidden, false);
+  assert.ok(calls.includes("snh_reconcile_dues"));
+});
+
 async function review(row, current = true) {
   const calls = [];
   const scope = {
