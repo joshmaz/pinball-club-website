@@ -3528,6 +3528,21 @@ footer {
   margin-block: .85rem;
 }
 
+.paypal-payment-review {
+  overflow-wrap: anywhere;
+  margin-block: .75rem;
+}
+
+.paypal-payment-review :is(details, fieldset) {
+  margin-block: .65rem;
+  padding-inline-start: .8rem;
+  min-inline-size: 0;
+}
+
+[data-dues-results] .member-dues-field[hidden] {
+  display: none;
+}
+
 .member-dues-field > :is(input, select) {
   box-sizing: border-box;
   width: 100%;

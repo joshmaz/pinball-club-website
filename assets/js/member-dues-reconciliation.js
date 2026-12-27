@@ -640,7 +640,133 @@
     }
   }
 
-  async function showPayPalStatus(container) {
+  const paypalKinds = {
+    review: "Needs review", hold: "Check status or currency", dues: "Standard dues",
+    special: "Approved rate", family: "Family dues", gift: "Donation", other: "Other payment",
+    reopen: "Reopened"
+  };
+
+  function paypalShares(parent, members, initial) {
+    const inputs = new Set();
+    const rows = element(parent, "div");
+    const feedback = element(parent, "p");
+    function add(share = {}) {
+      const row = element(rows, "fieldset");
+      const picker = field(row, "Beneficiary", "select");
+      element(picker, "option", "Use a roster name").value = "";
+      for (const member of members) element(picker, "option", member.name).value = member.id;
+      picker.value = share.member || "";
+      const name = field(row, "Roster name", "input", "text");
+      name.maxLength = 80;
+      name.value = share.roster || "";
+      const update = () => { name.parentElement.hidden = Boolean(picker.value); };
+      picker.addEventListener("change", update);
+      update();
+      const amount = field(row, "Share in USD", "input", "number");
+      amount.min = "0.01";
+      amount.step = "0.01";
+      amount.value = share.amount || "";
+      const read = () => ({ amount: amount.value, ...(picker.value
+        ? { member: picker.value } : { roster: name.value.trim() }) });
+      inputs.add(read);
+      action(row, "Remove beneficiary", () => { inputs.delete(read); row.remove(); }, feedback);
+    }
+    (initial?.length ? initial : [{}, {}]).forEach(add);
+    action(parent, "Add beneficiary", () => add(), feedback);
+    return () => Array.from(inputs, read => read());
+  }
+
+  async function showPayPalReview(container, members) {
+    const panel = element(container, "details");
+    panel.className = "paypal-payment-review";
+    const title = element(panel, "summary", "Review PayPal payments");
+    const feedback = element(panel, "p");
+    feedback.setAttribute("role", "status");
+    const body = element(panel, "div");
+    const date = value => new Date(value).toLocaleDateString("en-US", { timeZone: "America/New_York" });
+    const shares = list => (list || []).map(item =>
+      (item.roster || members.find(m => m.id === item.member)?.name || "Unavailable member")
+      + " $" + item.amount).join(", ");
+
+    async function refresh(args) {
+      const { data, error } = await window.snhSupabase.rpc("snh_paypal_review", args || {});
+      if (error) throw new Error(error.message);
+      if (!authorized || !panel.isConnected) return;
+      body.replaceChildren();
+      const pending = data.filter(row => row.missing_renewal || ["review", "hold"].includes(row.classification));
+      title.textContent = "PayPal payments · " + pending.length + " groups need review";
+      feedback.textContent = args ? "Review saved. No dues or membership access changed." : "";
+      for (const [label, entries] of [
+        ["Needs review", pending], ["Classified", data.filter(row => !pending.includes(row))]
+      ]) {
+        if (!entries.length) continue;
+        const section = element(body, "details");
+        element(section, "summary", label + " (" + entries.length + ")");
+        section.open = entries === pending;
+        for (const row of entries) {
+          const item = element(section, "details");
+          const caption = (row.payer || "Unknown payer") + " · " + row.currency + " " +
+            Number(row.gross).toFixed(2) + " × " + row.n + " · " + paypalKinds[row.classification];
+          element(item, "summary", caption);
+          element(item, "p", "Group " + row.anchor + " · " + row.code + " · " + row.status +
+            " · " + row.dates.map(date).join(", "));
+          if (row.segment > 1) element(item, "p", "Payment details or timing changed. Review separately.");
+          if (row.missing_renewal) element(item, "p", "No matching family payment within 38 days. Check coverage.");
+          if (row.source === "subscription" && row.classification === "review" && row.gross === 40)
+            element(item, "p", "Matches the standard rate. Confirm the purpose before saving.");
+          if (row.split?.length) element(item, "p", shares(row.split));
+          if (row.history.length) {
+            const history = element(item, "details");
+            element(history, "summary", "Decision history");
+            for (const h of row.history) element(history, "p", [date(h.at), paypalKinds[h.kind],
+              h.reason, shares(h.split), h.actor === "00000000-0000-0000-0000-000000000000"
+                ? "Staging setup" : h.actor].filter(Boolean).join(" · "));
+          }
+          if (row.classification === "hold") {
+            element(item, "p", "Check this transaction in PayPal before taking action.");
+            continue;
+          }
+          item.addEventListener("toggle", function init() {
+            if (!item.open) return;
+            item.removeEventListener("toggle", init);
+            element(item, "p", row.source === "subscription"
+              ? "Applies to this subscription and matching monthly renewals."
+              : row.source === "mobile"
+                ? "Only a family split repeats for monthly mobile payments from this payer at this amount."
+                : "Applies to this payment only.");
+            const choice = field(item, "Decision", "select");
+            element(choice, "option", "Choose a decision").value = "";
+            const options = ["dues", "special", "family", "gift", "other"];
+            if (row.classification !== "review") options.push("reopen");
+            for (const key of options) element(choice, "option",
+              key === "reopen" ? "Reopen for review" : paypalKinds[key]).value = key;
+            const family = element(item, "div");
+            let read;
+            choice.addEventListener("change", () => {
+              family.hidden = choice.value !== "family";
+              if (!family.hidden) read ||= paypalShares(family, members, row.split);
+            });
+            const reason = field(item, "Reason for this decision", "input", "text");
+            reason.maxLength = 240;
+            const status = element(item, "p");
+            status.setAttribute("role", "alert");
+            action(item, "Save review", async () => {
+              if (!choice.value || !reason.value.trim()) throw new Error("Choose a decision and enter a reason.");
+              const split = choice.value === "family" ? read() : [];
+              if (!window.confirm([caption, paypalKinds[choice.value], shares(split), reason.value.trim()]
+                .filter(Boolean).join("\n"))) return;
+              await refresh({ p_anchor: row.anchor, p_revision: row.revision, p_kind: choice.value,
+                p_split: split, p_reason: reason.value.trim() });
+            }, status, "club-button");
+          });
+        }
+      }
+    }
+    try { await refresh(); }
+    catch { feedback.textContent = "PayPal review unavailable. Reload to retry."; }
+  }
+
+  async function showPayPalStatus(container, members) {
     try {
       const { data, error } = await window.snhSupabase.rpc("snh_paypal_status");
       if (error || !data) throw new Error();
@@ -658,6 +784,7 @@
           ? "Staging masks payer identities, so manual receipt matching is unavailable."
           : data.matched + " possible manual matches, " + data.unmatched +
             " unmatched incoming payments including possible gifts.") + " No dues posted.");
+        void showPayPalReview(container, members);
       }
     } catch {
       element(container, "p", "PayPal status unavailable. Manual review is still available.");
@@ -746,7 +873,7 @@
     const openSections = new Set([...results.querySelectorAll("details[data-dues-section][open]")]
       .map(section => section.dataset.duesSection));
     results.replaceChildren();
-    void showPayPalStatus(element(results, "section"));
+    void showPayPalStatus(element(results, "section"), state.members);
 
     function showEntries(container, entries) {
       for (const { group, payer, review } of entries) {

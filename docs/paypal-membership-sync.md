@@ -38,6 +38,16 @@ Use `select private.queue_paypal_sync(true);` as a database operator for the ini
 
 The hourly job `snh-paypal-sync` is installed inactive. Enable it with cron.alter_job only after the Treasurer reviews the comparison. Disable it the same way to pause future runs. The job never posts dues or modifies membership. The allocation table is reserved for #361. Manual matching compares normalized email and whole-second timestamps in Pacific time for historical exports and Eastern time for club-local entries. Treat hits as candidates, not authorization to post. Run `scripts/paypal-import-check.sql` on idle staging to exercise rollback, replays and access checks.
 
+### Reviewing payments (#361 and #363)
+
+In **Reconcile dues**, expand **PayPal payments**. Membership administrators can review payment dates, payer, amount and previous decisions. Choose a classification, give a brief administrative reason and confirm. Use **Classified** to change a decision or reopen it. The decision history keeps the previous reasons, splits and actor IDs. Staging setup decisions use the all-zero actor ID and placeholder roster labels. Do not enter real payer identities on staging.
+
+Successful USD subscriptions with a recurring reference and payer ID use the agreement, payer and report account together. The standard price is a suggestion only. Matching payments 24–38 days apart continue the decision. Changed terms or timing start a separate review. Mobile family payments use the payer account and amount with the same interval check. Other mobile decisions require fresh review when the group grows. Check the group dates before confirming. For a changed household, reopen the rule and review the split. Beneficiary changes are not detectable from the PayPal feed.
+
+Each family share needs a member or roster label and a positive amount. The shares must total the payment. Decisions apply to the displayed group in comparison mode only. The manual import, dues receipts and membership access remain independent. PayPal-coded gifts start classified and can be reopened. Other unfamiliar incoming payments require review. Successful manual withdrawals are omitted. Unsupported statuses, adjustments and currencies remain on hold.
+
+Run the rollback checks in `scripts/paypal-review-check.sql` on staging. Run `node --test scripts/paypal-review.test.mjs scripts/paypal-report.test.mjs scripts/dues-membership-review.test.mjs` locally.
+
 ### Proposed follow-up
 
 PayPal documents up to three hours of reporting lag, a 31-day maximum query window and three years of history. Start with hourly polling, ending three hours behind now and replaying the previous 48 hours. Use fixed UTC bounds, fetch every page, subdivide oversized ranges and advance the checkpoint only after durable writes. Serialize runs per account. Back off on throttling and transient errors, alert on failed or stale runs, and resume from the last complete checkpoint.
