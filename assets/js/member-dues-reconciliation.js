@@ -682,7 +682,18 @@
     return () => Array.from(inputs, read => read());
   }
 
-  async function showPayPalReview(container, members) {
+  function paypalImportState(data, now = Date.now()) {
+    const success = Date.parse(data.success);
+    const through = Date.parse(data.through);
+    const fiveWeeks = 35 * 86400000;
+    if (!Number.isFinite(success) || !Number.isFinite(through)) return "missing";
+    if (now - Math.min(success, through) > fiveWeeks) return "stale";
+    if (data.running) return "running";
+    if (data.timeout || Date.parse(data.lastFailure) > success) return "failed";
+    return "current";
+  }
+
+  async function showPayPalReview(container, members, current) {
     const panel = element(container, "section");
     panel.className = "paypal-payment-review";
     const title = element(panel, "h3", "Review PayPal payments");
@@ -717,7 +728,8 @@
       const unusual = pending.filter(row => !routine.includes(row));
       const automatic = data.filter(row => row.classification === "dues" && !row.decision && row.source === "subscription");
       const done = data.filter(row => !pending.includes(row) && !automatic.includes(row));
-      title.textContent = pending.length ? "Choose how to count these payments" : "All payments reviewed";
+      title.textContent = !current ? "Previous import · " + pending.length + " groups awaiting review"
+        : pending.length ? "Choose how to count these payments" : "No decisions needed for this import";
       feedback.textContent = !args ? "" : args.p_kind === "reopen"
         ? "Reopened under Check individually." : "Saved. You can change this under Saved decisions. No dues posted.";
       for (const [key, label, entries, help] of [
@@ -858,17 +870,23 @@
       element(container, "p", (staging
         ? "Numbers identify payment groups, not members. Family names are placeholders. " : "") +
         "Saving a decision does not post dues or change access.");
-      element(container, "p", data.success ? "Payments through " + date(data.through) + " ET." : "No completed PayPal import.");
+      const state = paypalImportState(data);
+      if (state === "missing" || state === "stale") {
+        element(container, "strong", "No current import");
+        element(container, "p", state === "missing" ? "No complete PayPal report is available yet."
+          : "The latest report is more than five weeks old. Check for newer payments before changing access.");
+      }
+      if (state !== "missing") element(container, "p", "Payments through " + date(data.through) + " ET.");
       if (data.running) element(container, "p", "Import in progress.");
       if (data.timeout) element(container, "p", "Import timed out. Previous results retained.");
       if (data.lastFailure && (!data.success || Date.parse(data.lastFailure) > Date.parse(data.success)))
         element(container, "p", "Last failure during " + data.failure + " on " + date(data.lastFailure) + " ET.");
-      if (data.success) {
+      if (state !== "missing") {
         const info = element(container, "details");
         element(info, "summary", "Import details");
         element(info, "p", "Last successful import " + date(data.success) + " ET · " + data.total + " events.");
         if (!staging) element(info, "p", data.matched + " possible manual matches.");
-        void showPayPalReview(container, staging ? [] : members);
+        void showPayPalReview(container, staging ? [] : members, state === "current");
       }
     } catch {
       element(container, "p", "PayPal status unavailable. Manual review is still available.");

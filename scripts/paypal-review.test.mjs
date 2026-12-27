@@ -21,7 +21,7 @@ class Node {
   descendants() { return [this, ...this.children.flatMap(n => n.descendants())]; }
 }
 
-async function review(row) {
+async function review(row, current = true) {
   const calls = [];
   const scope = {
     document: { createElement: tag => new Node(tag) },
@@ -34,7 +34,7 @@ async function review(row) {
     + script.slice(script.indexOf("  const paypalKinds"), script.indexOf("  async function showPayPalStatus"));
   vm.runInNewContext("const authorized = true, staging = true;\n" + code, scope);
   const root = new Node("section");
-  await scope.showPayPalReview(root, []);
+  await scope.showPayPalReview(root, [], current);
   const item = root.descendants().find(n => n.listeners.toggle);
   if (item) { item.open = true; item.listeners.toggle(); }
   return { calls, root };
@@ -42,6 +42,23 @@ async function review(row) {
 
 const sample = { anchor: 7, revision: "v1", classification: "review", source: "mobile", code: "T0011",
   gross: 90, currency: "USD", n: 3, dates: ["2026-12-02"], history: [] };
+
+test("missing, stale, running and failed reports never imply an up-to-date review", async () => {
+  const state = vm.runInNewContext("(" + script.slice(script.indexOf("  function paypalImportState"),
+    script.indexOf("  async function showPayPalReview")) + ")");
+  const now = Date.parse("2026-12-27T12:00:00Z");
+  const fresh = { success: "2026-12-27T11:00:00Z", through: "2026-12-27T08:00:00Z" };
+  assert.equal(state({}, now), "missing");
+  assert.equal(state({ ...fresh, through: null }, now), "missing");
+  assert.equal(state({ ...fresh, through: "2026-11-22T11:59:59Z" }, now), "stale");
+  assert.equal(state({ ...fresh, running: true }, now), "running");
+  assert.equal(state({ ...fresh, timeout: true }, now), "failed");
+  assert.equal(state({ ...fresh, lastFailure: "2026-12-27T11:30:00Z" }, now), "failed");
+  assert.equal(state({ ...fresh, lastFailure: "2026-12-27T10:30:00Z" }, now), "current");
+  const previous = await review({ ...sample, classification: "other" }, false);
+  assert.ok(previous.root.descendants().some(n => n.textContent?.startsWith("Previous import")));
+  assert.ok(!previous.root.descendants().some(n => n.textContent?.startsWith("No decisions needed")));
+});
 
 test("family form sends only split, reason and versioned decision to review RPC", async () => {
   const { calls, root } = await review(sample);
