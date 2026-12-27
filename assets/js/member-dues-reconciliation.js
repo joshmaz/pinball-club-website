@@ -693,6 +693,54 @@
     return "current";
   }
 
+  function paypalMonthlyTotals(rows) {
+    const totals = new Map();
+    const calendar = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/New_York", year: "numeric", month: "2-digit"
+    });
+    for (const row of rows) {
+      for (const instant of row.dates) {
+        const parts = Object.fromEntries(calendar.formatToParts(new Date(instant)).map(p => [p.type, p.value]));
+        const month = parts.year + "-" + parts.month;
+        if (!totals.has(month)) totals.set(month, { count: 0, dues: 0, gifts: 0, other: 0, review: 0, excluded: 0 });
+        const entry = totals.get(month);
+        if (row.currency !== "USD" || row.status !== "S" || row.gross <= 0 || row.classification === "hold") {
+          entry.excluded++;
+          continue;
+        }
+        const category = ["dues", "special", "family"].includes(row.classification) ? "dues"
+          : row.classification === "gift" ? "gifts" : row.classification === "other" ? "other" : "review";
+        entry[category] += Math.round(row.gross * 100);
+        entry.count++;
+      }
+    }
+    return [...totals].sort(([a], [b]) => b.localeCompare(a));
+  }
+
+  function showMonthlyReport(container, data) {
+    const months = paypalMonthlyTotals(data);
+    if (!months.length) return;
+    const report = element(container, "details");
+    report.id = "paypal-monthly-report";
+    element(report, "summary", "Monthly PayPal report");
+    element(report, "p", "Gross USD received before fees, by payment date in Eastern time. Each payment counts once. Only imported dates are included, so the first and last months may be partial. Withdrawals and manual entries are omitted.");
+    const csv = ["Month (ET),Payments,Dues USD,Donations USD,Other USD,Unclassified USD,Gross USD,Excluded records"];
+    const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+    for (const [month, entry] of months) {
+      const amounts = [entry.dues, entry.gifts, entry.other, entry.review];
+      const total = amounts.reduce((sum, amount) => sum + amount, 0);
+      csv.push([month, entry.count, ...amounts.concat(total).map(cents => (cents / 100).toFixed(2)), entry.excluded].join(","));
+      const label = new Date(month + "-01T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+      element(report, "strong", label + " · " + money.format(total / 100) + " · " + entry.count + (entry.count === 1 ? " payment" : " payments"));
+      element(report, "p", ["Dues", "Donations", "Other", "Unclassified"].map((name, i) =>
+        name + " " + money.format(amounts[i] / 100)).join(" · "));
+      if (entry.excluded) element(report, "p", "Excluded records requiring separate review — " + entry.excluded);
+    }
+    const link = element(report, "a", "Download monthly totals (CSV)");
+    link.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv.join("\r\n") + "\r\n");
+    link.download = "paypal-monthly-totals-" + months[0][0] + ".csv";
+  }
+
   async function showPayPalReview(container, members, current) {
     const panel = element(container, "section");
     panel.className = "paypal-payment-review";
@@ -722,6 +770,8 @@
       const expanded = new Set(Array.from(body.children).filter(section => section.open).map(section => section.id));
       const first = !body.children.length;
       body.replaceChildren();
+      showMonthlyReport(body, data);
+      if (expanded.has("paypal-monthly-report")) body.children[0].open = true;
       const pending = data.filter(row => row.missing_renewal || ["review", "hold"].includes(row.classification));
       const routine = pending.filter(row => row.source === "subscription" && row.gross === 40 &&
         row.currency === "USD" && row.classification === "review" && row.segment === 1 && !row.history.length && !row.notes?.length);

@@ -1,6 +1,6 @@
 # PayPal membership sync
 
-Proposed rollout for SNHPC-Membership-Sync-Production. Start with read-only collection and compare against the treasurer’s records. Keep manual entry available indefinitely for cash, corrections and outages. Keep membership access decisions with staff.
+The website PayPal ledger is the reporting source for SNHPC-Membership-Sync-Production. Use previously imported receipts for historical checks. No new Treasurer spreadsheet is required. Keep manual entry available indefinitely for cash, corrections and outages. Keep membership access decisions with staff.
 
 ## GitHub tracking
 
@@ -8,7 +8,7 @@ Use [#360](https://github.com/joshmaz/pinball-club-website/issues/360) as the pa
 
 | Issue | Deliverable and acceptance check |
 | --- | --- |
-| [#362](https://github.com/joshmaz/pinball-club-website/issues/362) Read-only import | Compare the same reporting period with the manual export. Publish a completed import atomically. A failed page or retry must preserve the last good result. Show authorized operators the last success, latest failure and review counts. |
+| [#362](https://github.com/joshmaz/pinball-club-website/issues/362) Read-only import | Match existing imported receipts over overlapping dates. Publish a completed import atomically. A failed page or retry must preserve the last good result. Show authorized operators the last success, latest failure and review counts. |
 | [#363](https://github.com/joshmaz/pinball-club-website/issues/363) Dues filtering | Agree on eligible identifiers with the Treasurer. Test dues, unrelated activity, ambiguous payments and a payer with both dues and gifts. Route unknowns to review and keep known gifts out of dues totals. |
 | [#361](https://github.com/joshmaz/pinball-club-website/issues/361) Recurring exceptions | Authorized reviewers can inspect, reverse or replace a decision with a reason. Reopen changed cases. Test an unchanged family renewal, a beneficiary change and a recurring gift. |
 
@@ -22,21 +22,27 @@ Family allocations are a proposed extension to [#361](https://github.com/joshmaz
 
 ## First milestone
 
-Run `node --test scripts/paypal-report.test.mjs` offline. The dry run defaults to sandbox with PAYPAL_SANDBOX_CLIENT_ID and PAYPAL_SANDBOX_SECRET. For a one-time production check, set PAYPAL_LIVE_CLIENT_ID and PAYPAL_LIVE_SECRET in the process environment or ignored local .env and run `node --env-file-if-exists=.env scripts/paypal-dry-run.mjs --live`. Use the club account with Transaction Search enabled. Only OAuth and reporting endpoints are called. Output covers 48 hours ending three hours ago and contains aggregate counts only. No rows are saved or classified. This check alone does not establish export parity.
+Run `node --test scripts/paypal-report.test.mjs` offline. The dry run defaults to sandbox with PAYPAL_SANDBOX_CLIENT_ID and PAYPAL_SANDBOX_SECRET. For a one-time production check, set PAYPAL_LIVE_CLIENT_ID and PAYPAL_LIVE_SECRET in the process environment or ignored local .env and run `node --env-file-if-exists=.env scripts/paypal-dry-run.mjs --live`. Use the club account with Transaction Search enabled. Only OAuth and reporting endpoints are called. Output covers 48 hours ending three hours ago and contains aggregate counts only. No rows are saved or classified. This check alone does not verify historical coverage.
 
 1. Verify Jay’s live app belongs to the receiving club account and has Transaction Search enabled. Use separate sandbox credentials for development. Store credentials in server-side secrets only. Use [OAuth client credentials](https://developer.paypal.com/api/rest/authentication/) in a scheduled Supabase Edge Function. Never log tokens, payer details or raw responses.
 2. Build a staging-only importer with synthetic fixtures first. Call [List transactions](https://developer.paypal.com/api/transaction-search/v1/search-get) at GET /v1/reporting/transactions with transaction_info and payer_info. Pull balance-affecting activity including refunds. Avoid filtering to subscriptions. Confirm actual receipt fields with a limited live read before enabling scheduled collection.
-3. Compare two complete billing cycles with the manual report. Include known family and goodwill examples and a payer who does both if available. Check counts and gross totals by currency and category, missing rows, duplicate candidates and whether a stable agreement reference survives renewals. Document discrepancies without copying personal data into the repo. Leave existing receipts and access untouched.
+3. Compare the overlapping period with previously imported receipts. Include known family and goodwill examples and a payer who does both if available. Check counts and gross totals by currency and category, missing rows, duplicate candidates and whether a stable agreement reference survives renewals. Document discrepancies without copying personal data into the repo. Leave existing receipts and access untouched.
+
+## Website reporting
+
+In **Reconcile dues**, open **Monthly PayPal report** to review or download aggregate monthly totals. The report counts successful incoming USD payments in Eastern time before fees. Dues include family and prepaid payments once, in the month received. Donations, other payments and unclassified amounts remain separate. The report excludes manual entries and withdrawals. Review holds and adjustments separately. The report covers imported dates only.
+
+The historical check matched every overlapping imported receipt using Pacific export timestamps. The recurring goodwill gift explained the extra subscription receipts. For future checks, investigate gaps in website coverage and replay the reporting period as needed.
 
 ## Collection and recovery
 
 ### Operating the comparison importer (#362)
 
-Apply the two PayPal migrations in order, deploy `paypal-sync` and configure the two live secrets on the intended Supabase project only. The scheduler uses the project's existing `snh_pinballmap_ingest_supabase_url` Vault entry. Verify that URL before deployment. The staging migration masks transaction, account, reference and payer identifiers with a stable, private HMAC key. Keep that key stable across replays. The staging manual receipts use separate example addresses, so their match counts cannot establish parity.
+Apply the PayPal migrations in order, deploy `paypal-sync` and configure the two live secrets on the intended Supabase project only. The scheduler uses the project's existing `snh_pinballmap_ingest_supabase_url` Vault entry. Verify that URL before deployment. The staging migration masks transaction, account, reference and payer identifiers with a stable, private HMAC key. Keep that key stable across replays. The staging manual receipts use separate example addresses, so their match counts cannot establish parity.
 
 Use `select private.queue_paypal_sync(true);` as a database operator for the initial 90 days or a full replay. For incremental runs use `select private.queue_paypal_sync();`. Both stop three hours behind current time. A one-use job token authorizes the worker. It reads all pages before publishing. Check the membership administrator panel or query only started, succeeded, covered, batch_count, failed_at and failure from private.paypal_jobs. The last failure remains visible after recovery. A stalled job expires after ten minutes. Requeue after expiry. After an outage longer than 118 days, review the missing period separately before resetting coverage.
 
-The hourly job `snh-paypal-sync` is installed inactive. Enable it with cron.alter_job only after the Treasurer reviews the comparison. Disable it the same way to pause future runs. The job never posts dues or modifies membership. The allocation table is reserved for #361. Manual matching compares normalized email and whole-second timestamps in Pacific time for historical exports and Eastern time for club-local entries. Treat hits as candidates, not authorization to post. Run `scripts/paypal-import-check.sql` on idle staging to exercise rollback, replays and access checks.
+The hourly job `snh-paypal-sync` is installed inactive. The overlap check is complete. Use cron.alter_job to enable collection in the intended environment. Disable it the same way to pause future runs. The job never posts dues or modifies membership. The allocation table is reserved for #361. Manual matching compares normalized email and whole-second timestamps in Pacific time for historical exports and Eastern time for club-local entries. Treat hits as candidates, not authorization to post. Run `scripts/paypal-import-check.sql` on idle staging to exercise rollback, replays and access checks.
 
 ### Reviewing payments (#361 and #363)
 
