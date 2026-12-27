@@ -31,9 +31,27 @@ async function request(url, options, send, sleep) {
   }
 }
 
+// Only emit fixed vocabulary on staging. Free text can contain names or contact details.
+export function paymentMemo(value, production = false) {
+  if (typeof value !== "string") return null;
+  const note = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+  if (!note) return null;
+  if (production) return Array.from(note).slice(0, 1000).join("");
+  if (/\b(donat\w*|gift|goodwill)\b/i.test(note)) return "Donation";
+  if (/\bmembership\b/i.test(note)) {
+    const names = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+    const months = (note.match(/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/gi) || [])
+      .slice(0, 2).map(m => names.find(name => name.toLowerCase() === m.slice(0, 3).toLowerCase()));
+    return ["Membership", months.join(" – ")].filter(Boolean).join(" · ");
+  }
+  if (/\bNEPL\b/i.test(note)) return "League payment";
+  if (/\bvisit fee\b/i.test(note)) return "Visit fee";
+  return "Note hidden on staging";
+}
+
 // Query inclusive whole seconds. Use one second of overlap at internal
 // boundaries so fractional timestamps cannot fall between requests.
-export async function collectLive({ clientId, secret, start, end }, send = fetch, sleep = delay) {
+export async function collectLive({ clientId, secret, start, end, production = false }, send = fetch, sleep = delay) {
   const from = Date.parse(start), through = Date.parse(end);
   const windowMs = 30 * 86400000;
   if (!(through > from && through - from <= 4 * windowMs)) throw new Error("Invalid collection period");
@@ -41,7 +59,7 @@ export async function collectLive({ clientId, secret, start, end }, send = fetch
   let account;
   for (let cursor = from; cursor < through; cursor += windowMs) {
     const rows = await report("https://api-m.paypal.com", {
-      clientId, secret, start: new Date(cursor), end: new Date(Math.min(through, cursor + windowMs)),
+      clientId, secret, production, start: new Date(cursor), end: new Date(Math.min(through, cursor + windowMs)),
     }, send, sleep);
     for (const row of rows) {
       account ??= row.account;
@@ -75,7 +93,7 @@ export async function dryRun(args, env, end, send = fetch) {
     withEmail: rows.filter(row => row.email).length };
 }
 
-async function report(base, { clientId, secret, start, end }, send, sleep) {
+async function report(base, { clientId, secret, start, end, production = false }, send, sleep) {
   if (!clientId || !secret) throw new Error("Missing PayPal credentials");
   const span = end - start;
   if (!(span > 0 && span <= 31 * 86400000)) throw new Error("Invalid PayPal date range");
@@ -117,6 +135,7 @@ async function report(base, { clientId, secret, start, end }, send, sleep) {
       rows.push({
         id: info.transaction_id, event: info.transaction_event_code, status: info.transaction_status,
         account: batch.account_number, reference: info.paypal_reference_id,
+        memo: paymentMemo(info.transaction_note, production),
         referenceType: info.paypal_reference_id_type, initiated: info.transaction_initiation_date,
         updated: info.transaction_updated_date, gross: info.transaction_amount, fee: info.fee_amount,
         payerId: entry.payer_info?.account_id, email: entry.payer_info?.email_address,

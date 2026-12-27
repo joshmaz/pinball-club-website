@@ -32,7 +32,7 @@ async function review(row) {
   };
   const code = script.slice(script.indexOf("  function element("), script.indexOf("  async function request("))
     + script.slice(script.indexOf("  const paypalKinds"), script.indexOf("  async function showPayPalStatus"));
-  vm.runInNewContext("const authorized = true;\n" + code, scope);
+  vm.runInNewContext("const authorized = true, staging = true;\n" + code, scope);
   const root = new Node("section");
   await scope.showPayPalReview(root, []);
   const item = root.descendants().find(n => n.listeners.toggle);
@@ -54,7 +54,7 @@ test("family form sends only split, reason and versioned decision to review RPC"
   assert.equal(calls.length, 1);
   const text = root.descendants().filter(n => n.type === "text");
   ["A", "B", "C", "Confirmed"].forEach((value, i) => { text[i].value = value; });
-  root.descendants().filter(n => n.type === "number").forEach(n => { n.value = "30"; });
+  root.descendants().filter(n => n.type === "number" && n.parentElement.textContent.startsWith("Share")).forEach(n => { n.value = "30"; });
   await click("Save decision");
   assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), {
     name: "snh_paypal_review", args: { p_anchor: 7, p_revision: "v1", p_kind: "family",
@@ -89,4 +89,27 @@ test("individual decisions record a default audit note", async () => {
   root.descendants().find(n => n.tag === "select").value = "other";
   await root.descendants().find(n => n.textContent === "Save decision").listeners.click();
   assert.equal(calls[1].args.p_reason, "Selected Other payment");
+});
+
+test("automatic dues are separated from saved decisions and can be reopened", async () => {
+  const { root } = await review({ ...sample, classification: "dues", gross: 40, source: "subscription" });
+  assert.ok(root.descendants().some(n => n.textContent === "Automatically recognized dues (1)"));
+  assert.ok(root.descendants().some(n => n.value === "reopen"));
+});
+
+test("payment notes are text and prepaid months carry over into the new year", async () => {
+  const { root, calls } = await review({ ...sample, n: 1, gross: 135, suggested_rate: 45,
+    notes: [{ date: "2026-12-02", text: "<b>Membership</b>" }] });
+  assert.ok(root.descendants().some(n => n.textContent?.includes("<b>Membership</b>")));
+  const choice = root.descendants().find(n => n.tag === "select");
+  choice.value = "period";
+  choice.listeners.change();
+  root.descendants().find(n => n.type === "month").value = "2026-11";
+  const save = root.descendants().find(n => n.textContent === "Save decision");
+  await save.listeners.click();
+  assert.equal(calls[1].name, "snh_paypal_period");
+  assert.equal(calls[1].args.p_rate, 45);
+  assert.equal(calls[1].args.p_start, "2026-11-01");
+  const saved = await review({ ...sample, coverage_start: "2026-11-01", monthly_rate: 45, months_paid: 3 });
+  assert.ok(saved.root.descendants().some(n => n.textContent === "Nov 2026 – Jan 2027 · $45 per month"));
 });

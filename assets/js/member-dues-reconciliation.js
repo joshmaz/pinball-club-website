@@ -647,7 +647,7 @@
 
   const paypalKinds = {
     review: "Needs review", hold: "Check status or currency", dues: "Standard dues",
-    special: "Approved rate", family: "Family dues", gift: "Donation", other: "Other payment",
+    special: "Approved rate", period: "Dues for specific months", family: "Family dues", gift: "Donation", other: "Other payment",
     reopen: "Reopened"
   };
 
@@ -694,8 +694,18 @@
       (item.roster || members.find(m => m.id === item.member)?.name || "Unavailable member")
       + " $" + item.amount).join(", ");
 
-    async function refresh(args) {
-      const { data, error } = await window.snhSupabase.rpc("snh_paypal_review", args || {});
+    function coverage(start, months, rate) {
+      if (!start || !months || !rate) return "";
+      const month = offset => {
+        const d = new Date(start + "T00:00:00Z");
+        d.setUTCMonth(d.getUTCMonth() + offset);
+        return d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+      };
+      return month(0) + (months > 1 ? " – " + month(months - 1) : "") + " · $" + rate + " per month";
+    }
+
+    async function refresh(args, rpc = "snh_paypal_review") {
+      const { data, error } = await window.snhSupabase.rpc(rpc, args || {});
       if (error) throw new Error(error.message);
       if (!authorized || !panel.isConnected) return;
       const expanded = new Set(Array.from(body.children).filter(section => section.open).map(section => section.id));
@@ -703,15 +713,17 @@
       body.replaceChildren();
       const pending = data.filter(row => row.missing_renewal || ["review", "hold"].includes(row.classification));
       const routine = pending.filter(row => row.source === "subscription" && row.gross === 40 &&
-        row.currency === "USD" && row.classification === "review" && row.segment === 1 && !row.history.length);
+        row.currency === "USD" && row.classification === "review" && row.segment === 1 && !row.history.length && !row.notes?.length);
       const unusual = pending.filter(row => !routine.includes(row));
-      const done = data.filter(row => !pending.includes(row));
+      const automatic = data.filter(row => row.classification === "dues" && !row.decision && row.source === "subscription");
+      const done = data.filter(row => !pending.includes(row) && !automatic.includes(row));
       title.textContent = pending.length ? "Choose how to count these payments" : "All payments reviewed";
       feedback.textContent = !args ? "" : args.p_kind === "reopen"
         ? "Reopened under Check individually." : "Saved. You can change this under Saved decisions. No dues posted.";
       for (const [key, label, entries, help] of [
         ["questions", "Check individually", unusual, "Check what each payment covers. Open a row to choose its purpose."],
         ["routine", "Likely standard dues", routine, "Each row is one $40 subscription. Confirm it once for the payments shown and matching monthly renewals."],
+        ["automatic", "Automatically recognized dues", automatic, "These $40 recurring subscriptions need no action. Open one to change or reopen it."],
         ["saved", "Saved decisions", done, "No action needed. Open a row to see the decision or change it. This includes donations identified by PayPal."]
       ]) {
         if (!entries.length) continue;
@@ -732,6 +744,13 @@
             row.missing_renewal ? "Missing renewal" : row.classification === "review" ? "" : paypalKinds[row.classification]]
             .filter(Boolean).join(" · ");
           element(item, "summary", caption);
+          if (row.coverage_start) element(item, "strong", coverage(row.coverage_start, row.months_paid, row.monthly_rate));
+          if (row.notes?.length) {
+            const memos = element(item, "div");
+            memos.className = "paypal-memos";
+            element(memos, "strong", staging ? "PayPal note summaries · names hidden" : "PayPal payment notes");
+            for (const memo of row.notes) element(memos, "p", date(memo.date) + " · " + memo.text);
+          }
           element(item, "p", method + " · " + row.dates.map(date).join(", "));
           if (key === "routine") {
             const message = element(line, "p");
@@ -749,7 +768,7 @@
           if (row.history.length) {
             const history = element(item, "details");
             element(history, "summary", "Decision history");
-            for (const h of row.history) element(history, "p", [date(h.at), paypalKinds[h.kind],
+            for (const h of row.history) element(history, "p", [date(h.at), paypalKinds[h.kind], coverage(h.start, h.months, h.rate),
               h.reason, shares(h.split), h.actor === "00000000-0000-0000-0000-000000000000"
                 ? "Staging setup" : h.actor].filter(Boolean).join(" · "));
           }
@@ -768,12 +787,30 @@
             const choice = field(item, "Decision", "select");
             element(choice, "option", "Choose a decision").value = "";
             const options = ["dues", "special", "family", "gift", "other"];
+            if (row.n === 1 && ["T0011", "T0000"].includes(row.code)) options.splice(1, 0, "period");
             if (row.classification !== "review") options.push("reopen");
             for (const key of options) element(choice, "option",
               key === "reopen" ? "Reopen for review" : paypalKinds[key]).value = key;
             const family = element(item, "div");
+            const period = element(item, "div");
+            period.hidden = true;
+            const start = field(period, "First month covered", "input", "month");
+            start.value = row.coverage_start?.slice(0, 7) || "";
+            const rate = field(period, "Monthly rate in USD", "input", "number");
+            rate.min = rate.step = "0.01";
+            rate.value = row.monthly_rate || row.suggested_rate || "";
+            const preview = element(period, "p");
+            function showPeriod() {
+              const months = Math.round(row.gross * 100) / Math.round(Number(rate.value) * 100);
+              preview.textContent = start.value && Number.isInteger(months) && months >= 1 && months <= 36
+                ? coverage(start.value + "-01", months, rate.value) : "";
+            }
+            start.addEventListener("input", showPeriod);
+            rate.addEventListener("input", showPeriod);
+            showPeriod();
             let read;
             choice.addEventListener("change", () => {
+              period.hidden = choice.value !== "period";
               family.hidden = choice.value !== "family";
               if (!family.hidden) read ||= paypalShares(family, members, row.split);
             });
@@ -783,6 +820,14 @@
             status.setAttribute("role", "alert");
             action(item, "Save decision", async () => {
               if (!choice.value) throw new Error("Choose a decision.");
+              if (choice.value === "period") {
+                showPeriod();
+                if (!preview.textContent) throw new Error("Choose a starting month and a rate that covers whole months.");
+                if (!window.confirm([caption, preview.textContent].join("\n"))) return;
+                await refresh({ p_anchor: row.anchor, p_revision: row.revision, p_start: start.value + "-01",
+                  p_rate: Number(rate.value), p_reason: reason.value.trim() }, "snh_paypal_period");
+                return;
+              }
               const split = choice.value === "family" ? read() : [];
               if (choice.value === "family") {
                 if (split.length < 2 || split.some(s => !(s.roster || s.member) || !(Number(s.amount) > 0)))

@@ -24,6 +24,7 @@ Deno.serve(async request => {
     const rows = await collectLive({
       clientId: Deno.env.get("PAYPAL_LIVE_CLIENT_ID"),
       secret: Deno.env.get("PAYPAL_LIVE_SECRET"),
+      production: Deno.env.get("SUPABASE_URL") === "https://dawypferbucqanrkcdkj.supabase.co",
       start: range.start, end: range.end,
     });
     stage = "publish";

@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectLive, dryRun, sandboxReport } from "../supabase/functions/_shared/paypal-report.mjs";
+import { collectLive, dryRun, sandboxReport, paymentMemo } from "../supabase/functions/_shared/paypal-report.mjs";
+
+test("non-production reports only return fixed vocabulary for payment memos", () => {
+  assert.equal(paymentMemo("Person Nov - Jan membership. private@example.org"), "Membership · Nov – Jan");
+  assert.equal(paymentMemo("Name October membership"), "Membership · Oct");
+  assert.equal(paymentMemo("Someone, private@example.org"), "Note hidden on staging");
+  assert.equal(paymentMemo("Example visit fee"), "Visit fee");
+  assert.equal(paymentMemo("NEPL week 8"), "League payment");
+  assert.equal(paymentMemo("Example\ntext", true), "Example text");
+  assert.equal(paymentMemo("   "), null);
+});
 
 test("90-day collection uses the report owner even for withdrawals and deduplicates boundaries", async () => {
   const ranges = [];
