@@ -407,6 +407,11 @@
   const input = panel.querySelector("textarea");
   const status = panel.querySelector("[data-dues-status]");
   const results = panel.querySelector("[data-dues-results]");
+  const paypalImport = panel.querySelector("[data-paypal-import]");
+  const staging = (window.SNH_CONFIG?.supabaseUrl || window.snhSupabase?.supabaseUrl || "")
+    .startsWith("https://eptbdrwmcwogxcjleudv.supabase.co");
+  if (staging) panel.querySelector(".dues-manual > summary").textContent =
+    "Sample records and manual spreadsheet import · separate from PayPal";
   const preview = panel.querySelector("[data-dues-preview]");
   let groups = new Map();
   let generation = 0;
@@ -653,6 +658,7 @@
     function add(share = {}) {
       const row = element(rows, "fieldset");
       const picker = field(row, "Beneficiary", "select");
+      picker.parentElement.hidden = !members.length;
       element(picker, "option", "Use a roster name").value = "";
       for (const member of members) element(picker, "option", member.name).value = member.id;
       picker.value = share.member || "";
@@ -677,9 +683,9 @@
   }
 
   async function showPayPalReview(container, members) {
-    const panel = element(container, "details");
+    const panel = element(container, "section");
     panel.className = "paypal-payment-review";
-    const title = element(panel, "summary", "Review PayPal payments");
+    const title = element(panel, "h3", "Review PayPal payments");
     const feedback = element(panel, "p");
     feedback.setAttribute("role", "status");
     const body = element(panel, "div");
@@ -692,24 +698,49 @@
       const { data, error } = await window.snhSupabase.rpc("snh_paypal_review", args || {});
       if (error) throw new Error(error.message);
       if (!authorized || !panel.isConnected) return;
+      const expanded = new Set(Array.from(body.children).filter(section => section.open).map(section => section.id));
+      const first = !body.children.length;
       body.replaceChildren();
       const pending = data.filter(row => row.missing_renewal || ["review", "hold"].includes(row.classification));
-      title.textContent = "PayPal payments · " + pending.length + " groups need review";
-      feedback.textContent = args ? "Review saved. No dues or membership access changed." : "";
-      for (const [label, entries] of [
-        ["Needs review", pending], ["Classified", data.filter(row => !pending.includes(row))]
+      const routine = pending.filter(row => row.source === "subscription" && row.gross === 40 &&
+        row.currency === "USD" && row.classification === "review" && row.segment === 1 && !row.history.length);
+      const unusual = pending.filter(row => !routine.includes(row));
+      const done = data.filter(row => !pending.includes(row));
+      title.textContent = pending.length ? "Choose how to count these payments" : "All payments reviewed";
+      feedback.textContent = !args ? "" : args.p_kind === "reopen"
+        ? "Reopened under Check individually." : "Saved. You can change this under Saved decisions. No dues posted.";
+      for (const [key, label, entries, help] of [
+        ["questions", "Check individually", unusual, "Check what each payment covers. Open a row to choose its purpose."],
+        ["routine", "Likely standard dues", routine, "Each row is one $40 subscription. Confirm it once for the payments shown and matching monthly renewals."],
+        ["saved", "Saved decisions", done, "No action needed. Open a row to see the decision or change it. This includes donations identified by PayPal."]
       ]) {
         if (!entries.length) continue;
         const section = element(body, "details");
+        section.id = "paypal-" + key;
         element(section, "summary", label + " (" + entries.length + ")");
-        section.open = entries === pending;
+        element(section, "p", help);
+        section.open = first ? entries === (unusual.length ? unusual : routine) : expanded.has(section.id);
         for (const row of entries) {
-          const item = element(section, "details");
-          const caption = (row.payer || "Unknown payer") + " · " + row.currency + " " +
-            Number(row.gross).toFixed(2) + " × " + row.n + " · " + paypalKinds[row.classification];
+          const line = element(section, "div");
+          line.className = "paypal-choice";
+          const item = element(line, "details");
+          const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: row.currency }).format(row.gross);
+          const method = row.source === "subscription" ? "Subscription" : row.source === "mobile" ? "Mobile payment" : "Payment";
+          const payer = row.payer?.startsWith("Masked payer ") ? "" : row.payer;
+          const caption = [amount, row.n > 1 ? row.n + " payments" : date(row.dates[0]),
+            payer || method + " #" + row.anchor,
+            row.missing_renewal ? "Missing renewal" : row.classification === "review" ? "" : paypalKinds[row.classification]]
+            .filter(Boolean).join(" · ");
           element(item, "summary", caption);
-          element(item, "p", "Group " + row.anchor + " · " + row.code + " · " + row.status +
-            " · " + row.dates.map(date).join(", "));
+          element(item, "p", method + " · " + row.dates.map(date).join(", "));
+          if (key === "routine") {
+            const message = element(line, "p");
+            message.setAttribute("role", "alert");
+            action(line, "Confirm standard dues", () => refresh({
+              p_anchor: row.anchor, p_revision: row.revision, p_kind: "dues", p_split: [],
+              p_reason: "Confirmed standard monthly dues"
+            }), message, "club-button");
+          }
           if (row.segment > 1) element(item, "p", "Payment details or timing changed. Review separately.");
           if (row.missing_renewal) element(item, "p", "No matching family payment within 38 days. Check coverage.");
           if (row.source === "subscription" && row.classification === "review" && row.gross === 40)
@@ -746,17 +777,24 @@
               family.hidden = choice.value !== "family";
               if (!family.hidden) read ||= paypalShares(family, members, row.split);
             });
-            const reason = field(item, "Reason for this decision", "input", "text");
+            const reason = field(item, "Note (optional)", "input", "text");
             reason.maxLength = 240;
             const status = element(item, "p");
             status.setAttribute("role", "alert");
-            action(item, "Save review", async () => {
-              if (!choice.value || !reason.value.trim()) throw new Error("Choose a decision and enter a reason.");
+            action(item, "Save decision", async () => {
+              if (!choice.value) throw new Error("Choose a decision.");
               const split = choice.value === "family" ? read() : [];
-              if (!window.confirm([caption, paypalKinds[choice.value], shares(split), reason.value.trim()]
+              if (choice.value === "family") {
+                if (split.length < 2 || split.some(s => !(s.roster || s.member) || !(Number(s.amount) > 0)))
+                  throw new Error("Enter at least two beneficiaries and a positive share for each.");
+                if (split.reduce((sum, s) => sum + Math.round(Number(s.amount) * 100), 0) !== Math.round(row.gross * 100))
+                  throw new Error("The shares must add up to " + amount + ".");
+              }
+              if ((split.length || row.classification !== "review") &&
+                !window.confirm([caption, paypalKinds[choice.value], shares(split), reason.value.trim()]
                 .filter(Boolean).join("\n"))) return;
               await refresh({ p_anchor: row.anchor, p_revision: row.revision, p_kind: choice.value,
-                p_split: split, p_reason: reason.value.trim() });
+                p_split: split, p_reason: reason.value.trim() || "Selected " + paypalKinds[choice.value] });
             }, status, "club-button");
           });
         }
@@ -771,20 +809,21 @@
       const { data, error } = await window.snhSupabase.rpc("snh_paypal_status");
       if (error || !data) throw new Error();
       const date = value => new Date(value).toLocaleString("en-US", { timeZone: "America/New_York" });
-      element(container, "strong", "PayPal comparison only");
-      element(container, "p", data.success
-        ? "Last import " + date(data.success) + " ET. Payments checked through " + date(data.through) + " ET."
-        : "No completed PayPal import.");
+      element(container, "h3", staging ? "PayPal preview · real payments, names hidden" : "PayPal payments");
+      element(container, "p", (staging
+        ? "Numbers identify payment groups, not members. Family names are placeholders. " : "") +
+        "Saving a decision does not post dues or change access.");
+      element(container, "p", data.success ? "Payments through " + date(data.through) + " ET." : "No completed PayPal import.");
       if (data.running) element(container, "p", "Import in progress.");
       if (data.timeout) element(container, "p", "Import timed out. Previous results retained.");
-      if (data.lastFailure) element(container, "p", "Last failure during " + data.failure + " on " + date(data.lastFailure) + " ET.");
+      if (data.lastFailure && (!data.success || Date.parse(data.lastFailure) > Date.parse(data.success)))
+        element(container, "p", "Last failure during " + data.failure + " on " + date(data.lastFailure) + " ET.");
       if (data.success) {
-        const staging = window.snhSupabase.supabaseUrl?.startsWith("https://eptbdrwmcwogxcjleudv.supabase.co");
-        element(container, "p", data.total + " events. " + (staging
-          ? "Staging masks payer identities, so manual receipt matching is unavailable."
-          : data.matched + " possible manual matches, " + data.unmatched +
-            " unmatched incoming payments including possible gifts.") + " No dues posted.");
-        void showPayPalReview(container, members);
+        const info = element(container, "details");
+        element(info, "summary", "Import details");
+        element(info, "p", "Last successful import " + date(data.success) + " ET · " + data.total + " events.");
+        if (!staging) element(info, "p", data.matched + " possible manual matches.");
+        void showPayPalReview(container, staging ? [] : members);
       }
     } catch {
       element(container, "p", "PayPal status unavailable. Manual review is still available.");
@@ -873,7 +912,7 @@
     const openSections = new Set([...results.querySelectorAll("details[data-dues-section][open]")]
       .map(section => section.dataset.duesSection));
     results.replaceChildren();
-    void showPayPalStatus(element(results, "section"), state.members);
+    if (!paypalImport.children.length) void showPayPalStatus(element(paypalImport, "section"), state.members);
 
     function showEntries(container, entries) {
       for (const { group, payer, review } of entries) {
@@ -984,6 +1023,7 @@
   }
 
   function clear() {
+    paypalImport.replaceChildren();
     generation++;
     groups = new Map();
     bulkFeedback.clear();

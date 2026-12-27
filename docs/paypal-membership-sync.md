@@ -40,7 +40,7 @@ The hourly job `snh-paypal-sync` is installed inactive. Enable it with cron.alte
 
 ### Reviewing payments (#361 and #363)
 
-In **Reconcile dues**, expand **PayPal payments**. Membership administrators can review payment dates, payer, amount and previous decisions. Choose a classification, give a brief administrative reason and confirm. Use **Classified** to change a decision or reopen it. The decision history keeps the previous reasons, splits and actor IDs. Staging setup decisions use the all-zero actor ID and placeholder roster labels. Do not enter real payer identities on staging.
+In **Reconcile dues**, start with **Check individually** for unusual payments. **Likely standard dues** lets you confirm a new $40 subscription in one click. Notes are optional. Without a note, the interface records the selected decision in the audit history. Use **Saved decisions** to change a decision or reopen it. Staging uses numbered payment groups and placeholder roster labels. Do not enter real payer identities on staging. The separate manual import section holds sample records on staging.
 
 Successful USD subscriptions with a recurring reference and payer ID use the agreement, payer and report account together. The standard price is a suggestion only. Matching payments 24–38 days apart continue the decision. Changed terms or timing start a separate review. Mobile family payments use the payer account and amount with the same interval check. Other mobile decisions require fresh review when the group grows. Check the group dates before confirming. For a changed household, reopen the rule and review the split. Beneficiary changes are not detectable from the PayPal feed.
 
