@@ -22,13 +22,23 @@ Family allocations are a proposed extension to [#361](https://github.com/joshmaz
 
 ## First milestone
 
-The initial #362 client is sandbox-only. Run `node --test scripts/paypal-report.test.mjs` offline. For a sandbox check, supply `PAYPAL_SANDBOX_CLIENT_ID` and `PAYPAL_SANDBOX_SECRET` through the process environment and run `node scripts/paypal-dry-run.mjs`. It reports aggregate counts for 48 hours ending three hours ago. It does not write records, classify transactions or test live account coverage. Never use production credentials for this check.
+Run `node --test scripts/paypal-report.test.mjs` offline. The dry run defaults to sandbox with PAYPAL_SANDBOX_CLIENT_ID and PAYPAL_SANDBOX_SECRET. For a one-time production check, set PAYPAL_LIVE_CLIENT_ID and PAYPAL_LIVE_SECRET in the process environment or ignored local .env and run `node --env-file-if-exists=.env scripts/paypal-dry-run.mjs --live`. Use the club account with Transaction Search enabled. Only OAuth and reporting endpoints are called. Output covers 48 hours ending three hours ago and contains aggregate counts only. No rows are saved or classified. This check alone does not establish export parity.
 
 1. Verify Jay’s live app belongs to the receiving club account and has Transaction Search enabled. Use separate sandbox credentials for development. Store credentials in server-side secrets only. Use [OAuth client credentials](https://developer.paypal.com/api/rest/authentication/) in a scheduled Supabase Edge Function. Never log tokens, payer details or raw responses.
 2. Build a staging-only importer with synthetic fixtures first. Call [List transactions](https://developer.paypal.com/api/transaction-search/v1/search-get) at GET /v1/reporting/transactions with transaction_info and payer_info. Pull balance-affecting activity including refunds. Avoid filtering to subscriptions. Confirm actual receipt fields with a limited live read before enabling scheduled collection.
 3. Compare two complete billing cycles with the manual report. Include known family and goodwill examples and a payer who does both if available. Check counts and gross totals by currency and category, missing rows, duplicate candidates and whether a stable agreement reference survives renewals. Document discrepancies without copying personal data into the repo. Leave existing receipts and access untouched.
 
 ## Collection and recovery
+
+### Operating the comparison importer (#362)
+
+Apply the two PayPal migrations in order, deploy `paypal-sync` and configure the two live secrets on the intended Supabase project only. The scheduler uses the project's existing `snh_pinballmap_ingest_supabase_url` Vault entry. Verify that URL before deployment. The staging migration masks transaction, account, reference and payer identifiers with a stable, private HMAC key. Keep that key stable across replays. The staging manual receipts use separate example addresses, so their match counts cannot establish parity.
+
+Use `select private.queue_paypal_sync(true);` as a database operator for the initial 90 days or a full replay. For incremental runs use `select private.queue_paypal_sync();`. Both stop three hours behind current time. A one-use job token authorizes the worker. It reads all pages before publishing. Check the membership administrator panel or query only started, succeeded, covered, batch_count, failed_at and failure from private.paypal_jobs. The last failure remains visible after recovery. A stalled job expires after ten minutes. Requeue after expiry. After an outage longer than 118 days, review the missing period separately before resetting coverage.
+
+The hourly job `snh-paypal-sync` is installed inactive. Enable it with cron.alter_job only after the Treasurer reviews the comparison. Disable it the same way to pause future runs. The job never posts dues or modifies membership. The allocation table is reserved for #361. Manual matching compares normalized email and whole-second timestamps in Pacific time for historical exports and Eastern time for club-local entries. Treat hits as candidates, not authorization to post. Run `scripts/paypal-import-check.sql` on idle staging to exercise rollback, replays and access checks.
+
+### Proposed follow-up
 
 PayPal documents up to three hours of reporting lag, a 31-day maximum query window and three years of history. Start with hourly polling, ending three hours behind now and replaying the previous 48 hours. Use fixed UTC bounds, fetch every page, subdivide oversized ranges and advance the checkpoint only after durable writes. Serialize runs per account. Back off on throttling and transient errors, alert on failed or stale runs, and resume from the last complete checkpoint.
 

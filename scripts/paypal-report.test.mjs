@@ -1,6 +1,44 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sandboxReport } from "../supabase/functions/_shared/paypal-report.mjs";
+import { collectLive, dryRun, sandboxReport } from "../supabase/functions/_shared/paypal-report.mjs";
+
+test("90-day collection uses the report owner even for withdrawals and deduplicates boundaries", async () => {
+  const ranges = [];
+  const send = async (url, options) => {
+    if (options.method === "POST") return Response.json(token);
+    ranges.push(new URL(url).searchParams);
+    const page = batch(1, 1);
+    page.account_number = "club";
+    Object.assign(page.transaction_details[0].transaction_info,
+      { transaction_event_code: "T0403", transaction_amount: { value: "-10.00" } });
+    return Response.json(page);
+  };
+  const rows = await collectLive({ ...config, end: new Date(90 * 86400000) }, send);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].account, "club");
+  assert.equal(ranges.length, 3);
+  assert.equal(ranges[0].get("end_date"), ranges[1].get("start_date"));
+});
+
+test("live requires explicit selection, isolates credentials and returns counts only", async () => {
+  const env = { PAYPAL_LIVE_CLIENT_ID: "example", PAYPAL_LIVE_SECRET: "fixture" };
+  const calls = [];
+  const send = async (url, options) => {
+    calls.push([options.method, url.split("?")[0]]);
+    return Response.json(calls.length === 1 ? token : batch(1, 2));
+  };
+  const end = new Date(172800000);
+  await assert.rejects(dryRun([], env, end, send), /SANDBOX/);
+  await assert.rejects(dryRun(["--live"], {}, end, send), /LIVE/);
+  await assert.rejects(dryRun(["--live", "extra"], env, end, send), /Expected/);
+  assert.deepEqual(await dryRun(["--live"], env, end, send), {
+    environment: "live", start: new Date(0), end, records: 2, withReference: 0, withEmail: 2,
+  });
+  assert.deepEqual(calls, [
+    ["POST", "https://api-m.paypal.com/v1/oauth2/token"],
+    ["GET", "https://api-m.paypal.com/v1/reporting/transactions"],
+  ]);
+});
 
 const config = { clientId: "sample", secret: "fake", start: new Date(0), end: new Date(86400000) };
 const token = { access_token: "test-token" };

@@ -1,5 +1,3 @@
-// Sandbox only until reporting permissions and export parity are verified.
-const base = "https://api-m.sandbox.paypal.com";
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function request(url, options, send, sleep) {
@@ -33,8 +31,52 @@ async function request(url, options, send, sleep) {
   }
 }
 
-export async function sandboxReport({ clientId, secret, start, end }, send = fetch, sleep = delay) {
-  if (!clientId || !secret) throw new Error("Missing PayPal sandbox credentials");
+// Query inclusive whole seconds. Use one second of overlap at internal
+// boundaries so fractional timestamps cannot fall between requests.
+export async function collectLive({ clientId, secret, start, end }, send = fetch, sleep = delay) {
+  const from = Date.parse(start), through = Date.parse(end);
+  const windowMs = 30 * 86400000;
+  if (!(through > from && through - from <= 4 * windowMs)) throw new Error("Invalid collection period");
+  const unique = new Map();
+  let account;
+  for (let cursor = from; cursor < through; cursor += windowMs) {
+    const rows = await report("https://api-m.paypal.com", {
+      clientId, secret, start: new Date(cursor), end: new Date(Math.min(through, cursor + windowMs)),
+    }, send, sleep);
+    for (const row of rows) {
+      account ??= row.account;
+      if (!account || account !== row.account) throw new Error("Inconsistent PayPal account");
+      const key = JSON.stringify([row.account, row.id, row.event, Math.sign(Number(row.gross?.value))]);
+      if (unique.has(key) && unique.get(key) !== JSON.stringify(row)) {
+        throw new Error("Ambiguous reporting identity");
+      }
+      unique.set(key, JSON.stringify(row));
+    }
+  }
+  return Array.from(unique.values(), value => JSON.parse(value));
+}
+
+export function sandboxReport(config, send = fetch, sleep = delay) {
+  return report("https://api-m.sandbox.paypal.com", config, send, sleep);
+}
+
+export async function dryRun(args, env, end, send = fetch) {
+  const live = args.length === 1 && args[0] === "--live";
+  if (args.length && !live) throw new Error("Expected --live or no arguments");
+  const prefix = live ? "PAYPAL_LIVE_" : "PAYPAL_SANDBOX_";
+  const start = new Date(end.getTime() - 48 * 3600000);
+  const clientId = env[prefix + "CLIENT_ID"];
+  const secret = env[prefix + "SECRET"];
+  if (!clientId || !secret) throw new Error("Missing " + prefix + "CLIENT_ID or " + prefix + "SECRET");
+  const rows = await report(live ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com",
+    { clientId, secret, start, end }, send, delay);
+  return { environment: live ? "live" : "sandbox", start, end, records: rows.length,
+    withReference: rows.filter(row => row.reference).length,
+    withEmail: rows.filter(row => row.email).length };
+}
+
+async function report(base, { clientId, secret, start, end }, send, sleep) {
+  if (!clientId || !secret) throw new Error("Missing PayPal credentials");
   const span = end - start;
   if (!(span > 0 && span <= 31 * 86400000)) throw new Error("Invalid PayPal date range");
   const params = new URLSearchParams({
@@ -74,7 +116,7 @@ export async function sandboxReport({ clientId, secret, start, end }, send = fet
       // Leave ambiguous identities for reconciliation. Reporting IDs can repeat.
       rows.push({
         id: info.transaction_id, event: info.transaction_event_code, status: info.transaction_status,
-        account: info.paypal_account_id, reference: info.paypal_reference_id,
+        account: batch.account_number, reference: info.paypal_reference_id,
         referenceType: info.paypal_reference_id_type, initiated: info.transaction_initiation_date,
         updated: info.transaction_updated_date, gross: info.transaction_amount, fee: info.fee_amount,
         payerId: entry.payer_info?.account_id, email: entry.payer_info?.email_address,

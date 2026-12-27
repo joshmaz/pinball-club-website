@@ -640,6 +640,30 @@
     }
   }
 
+  async function showPayPalStatus(container) {
+    try {
+      const { data, error } = await window.snhSupabase.rpc("snh_paypal_status");
+      if (error || !data) throw new Error();
+      const date = value => new Date(value).toLocaleString("en-US", { timeZone: "America/New_York" });
+      element(container, "strong", "PayPal comparison only");
+      element(container, "p", data.success
+        ? "Last import " + date(data.success) + " ET. Payments checked through " + date(data.through) + " ET."
+        : "No completed PayPal import.");
+      if (data.running) element(container, "p", "Import in progress.");
+      if (data.timeout) element(container, "p", "Import timed out. Previous results retained.");
+      if (data.lastFailure) element(container, "p", "Last failure during " + data.failure + " on " + date(data.lastFailure) + " ET.");
+      if (data.success) {
+        const staging = window.snhSupabase.supabaseUrl?.startsWith("https://eptbdrwmcwogxcjleudv.supabase.co");
+        element(container, "p", data.total + " events. " + (staging
+          ? "Staging masks payer identities, so manual receipt matching is unavailable."
+          : data.matched + " possible manual matches, " + data.unmatched +
+            " unmatched incoming payments including possible gifts.") + " No dues posted.");
+      }
+    } catch {
+      element(container, "p", "PayPal status unavailable. Manual review is still available.");
+    }
+  }
+
   async function render(message, previewImport, focusTarget) {
     const current = ++generation;
     const open = results.querySelector("details[data-payer][open]");
@@ -722,6 +746,7 @@
     const openSections = new Set([...results.querySelectorAll("details[data-dues-section][open]")]
       .map(section => section.dataset.duesSection));
     results.replaceChildren();
+    void showPayPalStatus(element(results, "section"));
 
     function showEntries(container, entries) {
       for (const { group, payer, review } of entries) {
