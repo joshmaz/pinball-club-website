@@ -30,6 +30,14 @@ Run `node --test scripts/paypal-report.test.mjs` offline. The dry run defaults t
 
 ## Website reporting
 
+### Phase two · Combined dues history
+
+Club dues and Membership review read the same administrator-only `snh_dues_history()` snapshot. The last successful sync is when collection finished. Payments checked through is the end of the completed search window. The most recent dues payment can be earlier. The chart ends at that window in New York time and marks partial months.
+
+Count each current paying account once and each covered person separately. Apply explicit coverage periods even when a payment came later. Exclude gifts, holds and undecided payments. Retain manual receipts unless PayPal has the same email and receipt timestamp to the second in Pacific or Eastern time. Changed addresses and imprecise timestamps may require manual reconciliation. Never infer a member link from a name.
+
+On masked staging, exclude sample manual addresses ending in @example.test. Run `scripts/unified-dues-check.sql` on staging to check overlap, exclusions and permissions in a rolled-back transaction. Verify the chart and review agree at the default date. Access changes remain manual. To roll back the interface, restore the previous frontend. The additive database objects can stay in place.
+
 ### Dues notices
 
 The staging PayPal collector runs at minute 17 each hour. The separate `snh-dues-notices` job checks at minute 35. The monthly digest is due on the first day of the month starting at 8 a.m. Eastern. Recipients must have a verified, active account and effective membership administrator access. The Treasurer needs that access to receive a digest. Only club administrators receive import alerts.
