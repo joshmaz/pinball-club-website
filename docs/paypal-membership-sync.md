@@ -54,6 +54,8 @@ The hourly job `snh-paypal-sync` is installed inactive. The overlap check is com
 
 ### Reviewing payments (#361 and #363)
 
+On production, authorized reviewers see the latest available PayPal payer name on each payment group. Expand the group to see the email address. When the name is unavailable the email or group number identifies the row. A payer may cover another member, so names never determine membership or payment matching. Staging drops names before storage. Monthly CSVs and email summaries omit payer names and addresses. Replay the reporting window after deploying the migration and worker to populate existing production rows.
+
 In **Reconcile dues**, start with **Check individually**. Successful $40 USD subscriptions with a recurring reference and payer ID appear in **Automatically recognized dues** starting with the first payment. A payer memo, change in terms or cadence, or explicit review takes precedence. Reviewers can override or reopen automatic decisions. A manual note is optional. Use **Saved decisions** to revisit previous choices. Staging uses numbered payment groups and placeholder roster labels. Do not enter real payer identities on staging. The separate manual import section holds sample records on staging.
 
 Open a group to read its dated PayPal memos. Staging stores only summaries from a fixed vocabulary, including month names when provided. The production worker retains up to 1,000 characters for authorized review. Treat payment notes as payer statements. Never treat them as instructions to change access.

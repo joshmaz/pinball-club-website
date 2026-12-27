@@ -12,6 +12,21 @@ test("non-production reports only return fixed vocabulary for payment memos", ()
   assert.equal(paymentMemo("   "), null);
 });
 
+test("only production retains PayPal names, with structured fallback", async () => {
+  const send = async (_, options) => {
+    if (options.method === "POST") return Response.json(token);
+    const page = batch(1, 4);
+    page.account_number = "club";
+    const names = [{ alternate_full_name: "  Jo\nSmith " }, { full_name: "Example LLC" },
+      { given_name: "María", surname: "Pérez" }, undefined];
+    page.transaction_details.forEach((entry, i) => { entry.payer_info.payer_name = names[i]; });
+    return Response.json(page);
+  };
+  assert.deepEqual((await collectLive({ ...config, production: true }, send)).map(r => r.payerName),
+    ["Jo Smith", "Example LLC", "María Pérez", null]);
+  assert.ok((await collectLive(config, send)).every(r => r.payerName === null));
+});
+
 test("90-day collection uses the report owner even for withdrawals and deduplicates boundaries", async () => {
   const ranges = [];
   const send = async (url, options) => {

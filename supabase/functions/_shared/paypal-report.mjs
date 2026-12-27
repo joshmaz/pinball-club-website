@@ -31,6 +31,13 @@ async function request(url, options, send, sleep) {
   }
 }
 
+function payerDisplayName(name) {
+  const clean = value => typeof value === "string" ? value.replace(/\s+/gu, " ").trim() : "";
+  const full = clean(name?.alternate_full_name) || clean(name?.full_name)
+    || [name?.given_name, name?.middle_name, name?.surname].map(clean).filter(Boolean).join(" ");
+  return full ? Array.from(full).slice(0, 256).join("") : null;
+}
+
 // Only emit fixed vocabulary on staging. Free text can contain names or contact details.
 export function paymentMemo(value, production = false) {
   if (typeof value !== "string") return null;
@@ -136,6 +143,7 @@ async function report(base, { clientId, secret, start, end, production = false }
         id: info.transaction_id, event: info.transaction_event_code, status: info.transaction_status,
         account: batch.account_number, reference: info.paypal_reference_id,
         memo: paymentMemo(info.transaction_note, production),
+        payerName: production ? payerDisplayName(entry.payer_info?.payer_name) : null,
         referenceType: info.paypal_reference_id_type, initiated: info.transaction_initiation_date,
         updated: info.transaction_updated_date, gross: info.transaction_amount, fee: info.fee_amount,
         payerId: entry.payer_info?.account_id, email: entry.payer_info?.email_address,

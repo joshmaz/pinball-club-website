@@ -802,12 +802,15 @@
           const item = element(line, "details");
           const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: row.currency }).format(row.gross);
           const method = row.source === "subscription" ? "Subscription" : row.source === "mobile" ? "Mobile payment" : "Payment";
-          const payer = row.payer?.startsWith("Masked payer ") ? "" : row.payer;
-          const caption = [amount, row.n > 1 ? row.n + " payments" : date(row.dates[0]),
-            payer || method + " #" + row.anchor,
+          const hidden = staging || row.payer?.startsWith("Masked payer ");
+          const name = hidden ? "" : row.payer_name;
+          const email = hidden ? "" : row.payer;
+          const caption = [name || email || method + " #" + row.anchor,
+            amount, row.n > 1 ? row.n + " payments" : date(row.dates[0]),
             row.missing_renewal ? "Missing renewal" : row.classification === "review" ? "" : paypalKinds[row.classification]]
             .filter(Boolean).join(" · ");
           element(item, "summary", caption);
+          if (name && email) element(item, "p", "PayPal email · " + email);
           if (row.coverage_start) element(item, "strong", coverage(row.coverage_start, row.months_paid, row.monthly_rate));
           if (row.notes?.length) {
             const memos = element(item, "div");

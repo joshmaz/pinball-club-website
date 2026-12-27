@@ -44,7 +44,7 @@ test("digest link opens dues only for authorized reviewers", () => {
   assert.ok(calls.includes("snh_reconcile_dues"));
 });
 
-async function review(row, current = true) {
+async function review(row, current = true, staging = true) {
   const calls = [];
   const scope = {
     document: { createElement: tag => new Node(tag) },
@@ -55,7 +55,8 @@ async function review(row, current = true) {
   };
   const code = script.slice(script.indexOf("  function element("), script.indexOf("  async function request("))
     + script.slice(script.indexOf("  const paypalKinds"), script.indexOf("  async function showPayPalStatus"));
-  vm.runInNewContext("const authorized = true, staging = true;\n" + code, scope);
+  scope.staging = staging;
+  vm.runInNewContext("const authorized = true;\n" + code, scope);
   const root = new Node("section");
   await scope.showPayPalReview(root, [], current);
   const item = root.descendants().find(n => n.listeners.toggle);
@@ -84,9 +85,20 @@ test("monthly report uses Eastern receipt months, counts payments once and separ
   assert.equal(result[2][1].dues, 9000);
 });
 
+test("payer name is a production-only label with email fallback", async () => {
+  const row = { ...sample, payer_name: "Demo Person", payer: "demo@example.org" };
+  const live = await review(row, true, false);
+  assert.ok(live.root.descendants().some(n => n.tag === "summary" && n.textContent.startsWith("Demo Person ·")));
+  assert.ok(live.root.descendants().some(n => n.textContent === "PayPal email · demo@example.org"));
+  const fallback = await review({ ...row, payer_name: null }, true, false);
+  assert.ok(fallback.root.descendants().some(n => n.tag === "summary" && n.textContent.startsWith("demo@example.org ·")));
+  const masked = await review(row);
+  assert.ok(!masked.root.descendants().some(n => /Demo Person|demo@example/.test(n.textContent)));
+});
+
 test("monthly CSV contains aggregate data only", async () => {
-  const { root } = await review({ ...sample, payer: "private@example.invalid", classification: "special",
-    gross: 135, notes: [{ date: sample.dates[0], text: "Personal note" }] });
+  const { root } = await review({ ...sample, payer_name: "Personal name", payer: "private@example.invalid", classification: "special",
+    gross: 135, notes: [{ date: sample.dates[0], text: "Personal note" }] }, true, false);
   const csv = decodeURIComponent(root.descendants().find(n => n.download).href);
   assert.match(csv, /2026-12,1,135.00,0.00,0.00,0.00,135.00,0/);
   assert.doesNotMatch(csv, /private|Personal/);
