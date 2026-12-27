@@ -84,3 +84,7 @@ verify_jwt = false
 [functions.public-presence]
 # The handler checks a live account and the Executive release gate before fetching.
 verify_jwt = false
+
+[functions.paypal-sync]
+# A single-use job ID must be claimed through a service-only RPC.
+verify_jwt = false
