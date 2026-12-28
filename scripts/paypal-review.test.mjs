@@ -163,6 +163,13 @@ test("missing, stale, running and failed reports never imply an up-to-date revie
   const fresh = { success: "2026-12-27T11:00:00Z", through: "2026-12-27T08:00:00Z" };
   assert.equal(state({}, now), "missing");
   assert.equal(state({ ...fresh, through: null }, now), "missing");
+  const age = hours => state({success:new Date(now-hours*3600000).toISOString(),
+    through:new Date(now-(hours+3)*3600000).toISOString()},now);
+  assert.equal(age(13),"current");
+  assert.equal(age(17.99),"current");
+  assert.equal(age(18),"delayed");
+  assert.equal(age(35.99),"delayed");
+  assert.equal(age(36),"stale");
   assert.equal(state({ ...fresh, through: "2026-11-22T11:59:59Z" }, now), "stale");
   assert.equal(state({ ...fresh, running: true }, now), "running");
   assert.equal(state({ ...fresh, timeout: true }, now), "failed");
