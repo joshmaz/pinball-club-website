@@ -32,7 +32,31 @@ export function neplProfile(html) {
   throw new Error('Missing club record');
 }
 
+export function npcProfile(html) {
+  // NPC publishes every venue together. Only read the matching Nashua article.
+  const matches = [...html.matchAll(/<article\b([^>]*)>([\s\S]*?)<\/article>/gi)]
+    .filter(([, attrs]) => /\bdata-title="Southern NH Pinball Club"/i.test(attrs)
+      && /\bdata-town="Nashua, NH"/i.test(attrs));
+  if (matches.length !== 1) throw new Error('Missing or ambiguous NPC venue');
+  const article = matches[0][2];
+  const fields = new Map();
+  for (const [, label, value] of article.matchAll(/<span class="pbt-location__label">([^<]+):<\/span>([^<]*)/gi)) {
+    fields.set(label, clean(value).replaceAll('&amp;', '&').replaceAll('&#8217;', '’'));
+  }
+  const address = fields.get('Address');
+  if (!/Nashua, NH/i.test(address) || !fields.get('League Nights')) throw new Error('Incomplete NPC venue');
+  return {
+    name: 'Southern NH Pinball Club', address,
+    leagueStart: fields.get('League Start Date'), leagueHours: fields.get('League Nights'),
+    fee: fields.get('Fees'), finals: fields.get('Finals Date'), description: fields.get('Info')
+  };
+}
+
 export const venueSources = {
+  npc: {
+    key: 'southern-nh-pinball-club',
+    load: async get => npcProfile(await (await get('https://npcpinball.org/locations/')).text())
+  },
   kineticist: {
     key: 'southern-nh-pinball-club',
     load: async get => kineticistProfile(await (await get('https://www.kineticist.com/api/v1/page?url=' + encodeURIComponent(kineticistUrl))).json())

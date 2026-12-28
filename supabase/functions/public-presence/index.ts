@@ -60,10 +60,10 @@ Deno.serve(async (req: Request) => {
       }).catch(() => null);
       return result?.cache.stale ? null : result;
     };
-    const [google, pinball, kineticist, nepl] = await Promise.all([
-      googleRequest, pinballRequest, venue('kineticist'), venue('nepl')
+    const [google, pinball, kineticist, nepl, npc] = await Promise.all([
+      googleRequest, pinballRequest, venue('kineticist'), venue('nepl'), venue('npc')
     ]);
-    const response = json({ pinball, google, kineticist, nepl });
+    const response = json({ pinball, google, kineticist, nepl, npc });
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   } catch {
