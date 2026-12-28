@@ -38,6 +38,12 @@ Count each current paying account once and each covered person separately. Apply
 
 On masked staging, exclude sample manual addresses ending in @example.test. Run `scripts/unified-dues-check.sql` on staging to check overlap, exclusions and permissions in a rolled-back transaction. Verify the chart and review agree at the default date. Access changes remain manual. To roll back the interface, restore the previous frontend. The additive database objects can stay in place.
 
+### Administrative directory
+
+Expand a month for the linked and unlinked lists and the paying account count. Expand an individual administrative directory record for coverage and a rolling year of receipts through the dashboard cutoff. The last payment can predate that window. Earlier records remain available for reconciliation. Only confirmed member IDs associate payments with directory records. Missing links do not establish missed payments.
+
+The directory reuses the membership administrator's combined dues data. Only PayPal subscription records are labeled as subscriptions. The directory omits dollar amounts, fees, notes and transaction identifiers. Masked staging accounts may have no linked history.
+
 ### Phase three · Operations
 
 Club administrators can check **Operations → Jobs → PayPal membership sync** or use **Run PayPal now**. Confirming queues the standard overlapping search. Refresh Jobs for completion. A run in progress blocks another for ten minutes. The button leaves both schedules and website access unchanged. Integrations shows endpoint presence and the last successful API sync. It does not independently test credentials.

@@ -3,13 +3,27 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { mountPresence } from '../assets/js/public-presence-dashboard.mjs';
-import { googleProfile, pinballProfile, kineticistProfile, neplProfile } from '../supabase/functions/public-presence/profiles.mjs';
+import { googleProfile, pinballProfile, kineticistProfile, neplProfile, npcProfile } from '../supabase/functions/public-presence/profiles.mjs';
 
 test('Kineticist keeps the published address separate from its narrative and counts the full lineup', () => {
   const data = {type:'locations', url:'https://www.kineticist.com/locations/southern-nh-pinball-club',
     markdown:'# Club\n\nOld address\n\n## Address\nNew address\n\n## Machines\n20 machines on location (10 listed below)'};
   assert.deepEqual(kineticistProfile({data}), {name:'Club',description:'Old address',address:'New address',count:20});
   assert.throws(()=>kineticistProfile({data:{...data,url:'https://example.org/'}}));
+});
+
+test('NPC keeps only the Nashua club schedule and excludes personal contacts', () => {
+  const field = (label, value) => '<span class="pbt-location__label">'+label+':</span>'+value+'</li>';
+  const club = '<article data-title="Southern NH Pinball Club" data-town="Nashua, NH">'+
+    field('Address','48 Bridge St, Nashua, NH 03060')+field('League Nights','Doors at 6:30')+
+    field('League Start Date','Thursday, January 28th')+field('Contact','private')+'</article>';
+  const other = '<article>'+field('Fees','Other venue')+'</article>';
+  const data = npcProfile(other+club+other);
+  assert.equal(data.leagueHours,'Doors at 6:30');
+  assert.equal(data.leagueStart,'Thursday, January 28th');
+  assert.doesNotMatch(JSON.stringify(data),/private|Other venue/);
+  for (const page of [other,club+club,club.replace('League Nights','Missing'),'Offline'])
+    assert.throws(()=>npcProfile(page));
 });
 
 test('NEPL distinguishes venue hours from league start and excludes unrelated details', () => {
@@ -121,11 +135,11 @@ test('no third-party requests before tab selection and no manual editor', async 
   const section = nodes.presence.children.at(-1);
   const ui = JSON.stringify(nodes.presence.children.slice(0, -1));
   const cards = nodes.presence.children.flatMap(child => child.children).filter(child=>child.tag==='article');
-  assert.equal(cards.length,8);
+  assert.equal(cards.length,9);
   assert.match(ui,/Kineticist API/);
   assert.match(ui,/New England Pinball League/);
   for (const [index, requirement] of ['Pinside+','Apple Developer','Facebook Page admin','Business or Creator'].entries()) {
-    assert.ok(cards[index+4].children[1].textContent.includes(requirement));
+    assert.ok(cards[index+5].children[1].textContent.includes(requirement));
   }
   for (const host of ['pinballmap.com','pinside.com','maps.google.com','maps.apple.com','instagram.com/snhpinball','facebook.com/snhpinball'])
     assert.ok(ui.includes(host),host);
@@ -136,10 +150,10 @@ test('no third-party requests before tab selection and no manual editor', async 
   const field = preview.children.at(-1);
   assert.equal(button.type, 'button');
   assert.equal(field.readOnly, true);
-  assert.equal(field.value.match(/https:\/\//g).length, 10);
+  assert.equal(field.value.match(/https:\/\//g).length, 11);
   for (const url of ['snhpinballclub.com/', 'maps.apple.com/place?', 'www.google.com/maps/search/',
     'facebook.com/snhpinball', 'instagram.com/snhpinball', 'pinballmap.com/map/', 'pinside.com/pinball/biz/',
-    'pinside.com/pinball/map/', 'kineticist.com/locations/', 'nepl.org/locations/']) {
+    'pinside.com/pinball/map/', 'kineticist.com/locations/', 'nepl.org/locations/', 'npcpinball.org/locations/']) {
     assert.ok(field.value.includes(url), url);
   }
   assert.match(field.value, /Unable to verify/);
