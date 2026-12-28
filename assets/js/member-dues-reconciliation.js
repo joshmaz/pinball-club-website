@@ -413,25 +413,51 @@
       const list = element(details, "ul");
       for (const payer of latest.unlinked) element(list, "li", (payer.name || "Unnamed payer") + " · last paid " + payer.last);
     }
-    element(root, "h4", "Current payers by month");
-    element(root, "p", "Paying accounts and people covered at month end. Family payments count once per payer. Prepaid months count when covered.");
+    drawCoverageChart(root, history, rows);
+  }
+
+  function drawCoverageChart(root, history, rows) {
+    const latest = history.at(-1);
+    const names = new Map(rows.map(row => [row.member_id, window.SNHMemberPortal.adminMemberName(row)]));
+    element(root, "h4", "Current members by month");
+    element(root, "p", "Open a month to see people covered by dues at month end. Each family member counts separately. Prepaid months count when covered.");
     const chart = element(root, "div");
     chart.className = "dues-history";
-    const peak = Math.max(1, ...history.map(point => point.total));
+    const peak = Math.max(1, ...history.map(point => point.covered));
     for (const point of history) {
-      const row = element(chart, "div");
+      const month = element(chart, "details");
+      const row = element(month, "summary");
       const label = new Date(point.date + "T00:00:00Z").toLocaleDateString("en-US", {
         month: "short", year: "numeric", timeZone: "UTC"
       });
-      element(row, "span", point.partial ? label + " *" : label);
+      const heading = element(row, "span", point.partial ? label + " *" : label);
+      heading.className = "dues-month";
       const track = element(row, "span");
       track.setAttribute("aria-hidden", "true");
-      element(track, "i").style.width = (100 * point.total / peak) + "%";
-      element(row, "strong", point.total);
-      element(row, "span", point.covered + " people");
+      for (const group of [point.linked, point.unlinked]) {
+        element(track, "i").style.width = (100 * group.length / peak) + "%";
+      }
+      element(row, "strong", point.covered + (point.covered === 1 ? " member" : " members"));
+      element(row, "small", point.linked.length + " linked · " + point.unlinked.length + " unlinked · " +
+        point.total + (point.total === 1 ? " paying account" : " paying accounts"));
+      const lists = element(month, "div");
+      lists.className = "dues-rosters";
+      const linkedNames = point.linked.map(id => names.get(id) || point.people.get("member:" + id)?.name || "Linked member");
+      const unlinkedNames = point.unlinked.map(person => person.name || "Unnamed member");
+      for (const [title, labels] of [["Linked", linkedNames], ["Unlinked", unlinkedNames]]) {
+        const group = element(lists, "div");
+        element(group, "strong", title + " (" + labels.length + ")");
+        if (!labels.length) continue;
+        const list = element(group, "ul");
+        for (const name of labels.sort((a,b) => a.localeCompare(b))) element(list, "li", name);
+      }
     }
     if (latest.partial) element(root, "small", "* Partial month through " + latest.date);
-    element(root, "p", "Bars show paying accounts. People are counted using current links and saved coverage decisions.");
+    const legend = element(root, "p");
+    legend.className = "dues-legend";
+    element(legend, "span", "Teal = linked");
+    element(legend, "span", "Gold = unlinked");
+    element(legend, "span", "All months use today’s website account matches.");
   }
 
 
@@ -802,9 +828,13 @@
           const hidden = staging || row.payer?.startsWith("Masked payer ");
           const name = hidden ? "" : row.payer_name;
           const email = hidden ? "" : row.payer;
+          const recurring = row.source === "subscription" && !row.coverage_start &&
+            (key === "automatic" || row.n > 1 && ["dues", "special"].includes(row.classification));
           const caption = [name || email || method + " #" + row.anchor,
-            amount, row.n > 1 ? row.n + " payments" : date(row.dates[0]),
-            row.missing_renewal ? "Missing renewal" : row.classification === "review" ? "" : paypalKinds[row.classification]]
+            recurring ? amount + "/month" : amount,
+            row.missing_renewal ? "Missing renewal" : key === "automatic" ? "Automatic dues" :
+              row.classification === "review" ? "" : paypalKinds[row.classification],
+            (row.n > 1 || recurring ? "Last payment " : "") + date(row.dates.at(-1))]
             .filter(Boolean).join(" · ");
           element(item, "summary", caption);
           if (name && email) element(item, "p", "PayPal email · " + email);
@@ -815,7 +845,15 @@
             element(memos, "strong", staging ? "PayPal note summaries · names hidden" : "PayPal payment notes");
             for (const memo of row.notes) element(memos, "p", date(memo.date) + " · " + memo.text);
           }
-          element(item, "p", method + " · " + row.dates.map(date).join(", "));
+          const payments = element(item, "details");
+          element(payments, "summary", "Payment history (" + row.n + ")");
+          const list = element(payments, "ul");
+          const matches = new Set(row.manual_event_ids || []);
+          for (let i = row.dates.length - 1; i >= 0; i--) {
+            const matched = matches.has(row.event_ids?.[i]);
+            element(list, "li", date(row.dates[i]) + " · " + method + " · " + amount +
+              (matched ? " · Also in manual history · No duplicate credit" : ""));
+          }
           if (key === "routine") {
             const message = element(line, "p");
             message.setAttribute("role", "alert");
