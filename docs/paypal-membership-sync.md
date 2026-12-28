@@ -56,7 +56,7 @@ The digest includes the last successful import, coverage cutoff, number of group
 
 Both scheduled jobs install inactive. Staging runs `private.run_dues_notices(false)` in preview mode. This records aggregate observations in `private.dues_notice_runs` without queueing mail. Preview the message in a rollback test with `scripts/dues-notices-check.sql`. The production dispatcher must support `snh_dues_notice_eligible` before enabling live notices. After explicit delivery approval, use the production-only job command `select private.run_dues_notices(true);`. The dispatcher checks eligibility, address and import health again before sending. Pause future notices by deactivating the notice job. Review pending outbox entries separately.
 
-In **Reconcile dues**, open **Monthly PayPal report** to review or download aggregate monthly totals. The report counts successful incoming USD payments in Eastern time before fees. Dues include family and prepaid payments once, in the month received. Donations, other payments and unclassified amounts remain separate. The report excludes manual entries and withdrawals. Review holds and adjustments separately. The report covers imported dates only.
+Membership administrators can review individual payments in **Reconcile dues** and expand the payer chart in **Club dues**. The membership tools do not provide monthly financial totals or a CSV export. Reviewers still have access to individual transaction amounts, dates and notes.
 
 The historical check matched every overlapping imported receipt using Pacific export timestamps. The recurring goodwill gift explained the extra subscription receipts. For future checks, investigate gaps in website coverage and replay the reporting period as needed.
 
@@ -72,7 +72,7 @@ The hourly job `snh-paypal-sync` is installed inactive. The overlap check is com
 
 ### Reviewing payments (#361 and #363)
 
-On production, authorized reviewers see the latest available PayPal payer name on each payment group. Expand the group to see the email address. When the name is unavailable the email or group number identifies the row. A payer may cover another member, so names never determine membership or payment matching. Staging drops names before storage. Monthly CSVs and email summaries omit payer names and addresses. Replay the reporting window after deploying the migration and worker to populate existing production rows.
+On production, authorized reviewers see the latest available PayPal payer name on each payment group. Expand the group to see the email address. When the name is unavailable the email or group number identifies the row. A payer may cover another member, so names never determine membership or payment matching. Staging drops names before storage. Email summaries omit payer names and addresses. Replay the reporting window after deploying the migration and worker to populate existing production rows.
 
 In **Reconcile dues**, start with **Check individually**. Successful $40 USD subscriptions with a recurring reference and payer ID appear in **Automatically recognized dues** starting with the first payment. A payer memo, change in terms or cadence, or explicit review takes precedence. Reviewers can override or reopen automatic decisions. A manual note is optional. Use **Saved decisions** to revisit previous choices. Staging uses numbered payment groups and placeholder roster labels. Do not enter real payer identities on staging. The separate manual import section holds sample records on staging.
 
