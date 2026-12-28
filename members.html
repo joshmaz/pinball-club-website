@@ -1767,6 +1767,7 @@
         finally { adminSaving = false; adminRender(); }
       });
       box.appendChild(form);
+      window.SNHDuesReconciliation?.renderMemberPayments?.(box, row.member_id);
       if (window.SNHMemberClubDocuments) window.SNHMemberClubDocuments.renderDesignation(box, row, userRoles, async function () {
         await onMemberAdminPanelShown(true);
         memberAdminStatus.textContent = "Club designation saved for " + adminMemberName(row) + ".";
