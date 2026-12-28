@@ -16,6 +16,7 @@ class Node {
   }
   append(node) { this.children.push(node); node.parentElement = this; }
   replaceChildren() { this.children = []; }
+  remove() { this.removed = true; }
   setAttribute() {}
   addEventListener(type, fn) { this.listeners[type] = fn; }
   removeEventListener(type) { delete this.listeners[type]; }
@@ -38,6 +39,10 @@ test("digest link opens dues only for authorized reviewers", () => {
   };
   vm.runInNewContext(script, { window, URLSearchParams, document: { getElementById: find } });
   window.SNHDuesReconciliation.setRoles(["membership_editor"]);
+  const box = new Node("div");
+  window.SNHDuesReconciliation.renderMemberPayments(box,"a");
+  assert.equal(box.children.length,0);
+  assert.ok(find("[data-member-payments]").removed);
   assert.equal(find("member-dues-reconciliation").hidden, true);
   assert.equal(calls.length, 0);
   window.SNHDuesReconciliation.setRoles(["membership_admin"]);
@@ -79,6 +84,44 @@ test("monthly bars split covered people using current links and separate paying 
   assert.deepEqual(nodes.filter(n=>n.tag==="i").map(n=>n.style.width),["25%","75%"]);
   assert.deepEqual(nodes.filter(n=>n.tag==="li").map(n=>n.textContent),["Website name","B","C","D"]);
   assert.ok(nodes.some(n=>n.textContent==="1 linked · 3 unlinked · 2 paying accounts"));
+  const summary = nodes.find(n=>n.tag==="summary");
+  assert.ok(!summary.descendants().some(n=>n.textContent?.includes?.("paying accounts")));
+  assert.ok(summary.descendants().some(n=>n.tag==="strong" && String(n.textContent)==="4"));
+});
+
+function directoryPayments(credits, id="a") {
+  const scope = {document:{createElement:tag => new Node(tag)}};
+  vm.runInNewContext(script.slice(script.indexOf("  function element("),script.indexOf("  async function request(")) +
+    script.slice(script.indexOf("  function shiftMonths"),script.indexOf("  function overdue")) +
+    script.slice(script.indexOf("  function membershipPaymentStatus"),script.indexOf("  function membershipAccessSuggestion")) +
+    script.slice(script.indexOf("  function coverageSnapshot"),script.indexOf("  function duesHistory")) +
+    script.slice(script.indexOf("  function paymentArrangement"),script.indexOf("  let directorySnapshot")),scope);
+  const root = new Node("section");
+  const latest = scope.coverageSnapshot(credits,"2026-12-28");
+  scope.drawMemberPayments(root,id,{latest,health:"current"},()=>{});
+  return root.descendants().map(n=>n.textContent).join(" ");
+}
+
+test("directory history uses the rolling year, newest first, without financial fields",()=>{
+  const rows = [
+    {member_id:"a",received:"2025-12-28",kind:"manual"},
+    {member_id:"a",received:"2025-12-29",kind:"manual"},
+    {member_id:"a",received:"2026-12-15",subscription:true,amount:987,notes:"private",email:"hidden@example.org"},
+    {member_id:"b",received:"2026-12-21",kind:"family"}
+  ];
+  const text = directoryPayments(rows);
+  assert.match(text,/Current as of Dec 28, 2026.*Monthly subscription.*Jan 14, 2027.*2 payments.*Dec 15, 2026 · PayPal.*Dec 29, 2025 · Manual import/);
+  assert.doesNotMatch(text,/987|private|hidden|Dec 28, 2025|Dec 21, 2026/);
+  assert.match(directoryPayments(rows,"b"),/Family membership.*PayPal family payment/);
+  const unknown = directoryPayments(rows,"c");
+  assert.match(unknown,/No linked payment history.*Review payment matching/);
+  assert.doesNotMatch(unknown,/late|overdue|renewal/i);
+});
+
+test("directory uses the actual prepaid period and keeps older receipts out of history",()=>{
+  const text = directoryPayments([{member_id:"a",received:"2026-12-03",coverage_start:"2026-11-01",months_paid:3}]);
+  assert.match(text,/Prepaid dues.*Jan 31, 2027.*1 payment in.*Nov 1, 2026 – Jan 31, 2027/);
+  assert.match(directoryPayments([{member_id:"a",received:"2024-01-01"}]),/No payments recorded in the last 12 months/);
 });
 
 test("automatic dues lead with the latest payment and flag only matched receipts", async () => {
