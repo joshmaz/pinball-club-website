@@ -45,7 +45,7 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
 test('non-admin never loads Operations data',async()=>{const f=fixture();f.panel.init(['membership_admin']);await f.panel.load();assert.equal(f.calls.length,0);});
 test('PayPal separates activity, last successful counts and notice mode, and confirms manual runs',async()=>{
  const counts={checked:2,added:0,changed:0,unchanged:2};
- const paypal={health:'current',endpoint:true,scheduled:true,schedule:'17 * * * *',success:'2026-12-27T20:17:01Z',
+ const paypal={health:'current',endpoint:true,scheduled:true,schedule:'0 10,11,22,23 * * *',success:'2026-12-27T20:17:01Z',
    counts,failures:0,timeout:false,notices:{scheduled:true,mode:'Preview',status:'succeeded',started:new Date().toISOString()}};
  const f=fixture(null,[],null,'preview',[{job:'paypal_sync',status:'succeeded',paypal:counts,trigger:'scheduled',
    started_at:'2026-12-27T20:17:00Z',finished_at:paypal.success}],{paypal});
@@ -54,7 +54,7 @@ test('PayPal separates activity, last successful counts and notice mode, and con
  f.panel.init(['club_admin']);await f.panel.load();
  assert.match(text(content),/Healthy.*2 checked · 0 new · 0 updated · 2 unchanged/);
  await f.click('Integrations');assert.match(text(content),/PayPal Transaction Search.*Sync endpoint configured/);
- await f.click('View PayPal jobs');assert.match(text(content),/Hourly at :17.*Preview only/);
+ await f.click('View PayPal jobs');assert.match(text(content),/6 AM and 6 PM Eastern.*18 hours.*36 hours.*Preview only/);
  f.confirm(false);await f.click('Run PayPal now');assert.ok(!f.calls.some(c=>c.name==='snh_operations_run_paypal'));
  f.confirm(true);await f.click('Run PayPal now');assert.equal(f.calls.filter(c=>c.name==='snh_operations_run_paypal').length,1);
  await f.click('View PayPal history');assert.match(text(content),/succeeded \(scheduled\).*2 unchanged · 1.0 s/);

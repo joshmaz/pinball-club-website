@@ -370,8 +370,9 @@
       timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short"
     }) + " ET";
     const healthy = state.health === "current";
-    element(root, "strong", !healthy ? "PayPal sync needs attention" :
-      state.scheduled ? "Hourly PayPal sync active" : "PayPal schedule paused");
+    element(root, "strong", state.health === "stale" ? "PayPal sync stale · 36-hour threshold reached" :
+      !healthy ? "PayPal sync needs attention" :
+      state.scheduled ? "PayPal sync · 6 AM and 6 PM Eastern" : "PayPal schedule paused");
     if (state.success) element(root, "p", "Last successful sync · " + stamp(state.success)
       + "  |  Payments checked through · " + stamp(state.through));
     else element(root, "p", "No completed PayPal sync. Showing recorded manual payments only.");
@@ -840,11 +841,13 @@
   function paypalImportState(data, now = Date.now()) {
     const success = Date.parse(data.success);
     const through = Date.parse(data.through);
-    const fiveWeeks = 35 * 86400000;
+    const hour = 3600000;
     if (!Number.isFinite(success) || !Number.isFinite(through)) return "missing";
-    if (now - Math.min(success, through) > fiveWeeks) return "stale";
+    const age = now - Math.min(success, through + 3 * hour);
+    if (age >= 36 * hour) return "stale";
     if (data.running) return "running";
     if (data.timeout || Date.parse(data.lastFailure) > success) return "failed";
+    if (age >= 18 * hour) return "delayed";
     return "current";
   }
 
@@ -1045,8 +1048,9 @@
       if (state === "missing" || state === "stale") {
         element(container, "strong", "No current import");
         element(container, "p", state === "missing" ? "No complete PayPal report is available yet."
-          : "The latest report is more than five weeks old. Check for newer payments before changing access.");
+          : "The 36-hour sync threshold has been reached. Check for newer payments before changing access.");
       }
+      if (state === "delayed") element(container, "strong", "PayPal sync delayed · 18-hour threshold reached. Check Operations before changing access.");
       if (state !== "missing") element(container, "p", "Payments through " + date(data.through) + " ET.");
       if (data.running) element(container, "p", "Import in progress.");
       if (data.timeout) element(container, "p", "Import timed out. Previous results retained.");
