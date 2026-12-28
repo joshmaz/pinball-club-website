@@ -451,15 +451,16 @@
           </section>
 
           <section id="member-membership-review" role="tabpanel" aria-labelledby="member-membership-review-tab" tabindex="0" hidden>
-            <p>Compare recorded PayPal dues with website access as of the end of your report. Check PayPal before reducing access, since recent payments may still need to be imported or linked.</p>
+            <p>Compare dues coverage with current website access. PayPal payments and earlier manual receipts are combined. Changing the review date does not change access.</p>
             <div class="membership-report-heading">
               <h3 data-membership-cutoff>PayPal report cutoff</h3>
               <form data-membership-report>
-                <label class="member-dues-field">PayPal report through <input type="date" name="through" aria-describedby="membership-report-help"></label>
+                <label class="member-dues-field">Review date (optional) <input type="date" name="through" aria-describedby="membership-report-help"></label>
                 <button type="submit" class="members-sidebar-link">Update comparison</button>
+                <button type="button" class="members-sidebar-link" data-use-sync>Use latest sync</button>
               </form>
             </div>
-            <p id="membership-report-help">Leave blank to check for possible upgrades using the latest recorded payment. Enter the confirmed report end date to also check for possible reductions.</p>
+            <p id="membership-report-help">Leave blank to use the latest sync. Earlier dates show historical coverage, including later payments for those months. To check for possible reductions, verify recent payments and enter the latest cutoff date.</p>
             <p data-membership-review-status role="status"></p>
             <div data-membership-review-results></div>
           </section>

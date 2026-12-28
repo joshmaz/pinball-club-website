@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../assets/js/member-dues-reconciliation.js', import.meta.url), 'utf8');
 const context = {};
 vm.runInNewContext(script.replace('  const panel = document.getElementById("member-dues-reconciliation");',
-  '  globalThis.reviewRules = { duesHistory, paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine }; return;'), context);
+  '  globalThis.reviewRules = { duesHistory, coverageSnapshot, reviewDate, paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine }; return;'), context);
 const { paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine } = context.reviewRules;
 
 test('possible reductions require a confirmed report cutoff and no newer payment', () => {
@@ -69,11 +69,41 @@ test('October payments remain current for an October report reviewed in November
 
 test('dues history merges linked addresses, excludes future receipts and separates grace', () => {
   const history = context.reviewRules.duesHistory({
-    payers: [{email:'a', member_id:'1'}, {email:'b', member_id:'1'}, {email:'c', review_enabled:true}],
-    receipts: {a:['2026-01-30'], b:['2026-01-31','2026-03-02'], c:['2026-01-28','2026-04-01']}
+    credits: [
+      ...['2026-01-30','2026-01-31','2026-03-02'].map(received =>
+        ({ payer_key: 'member:1', member_id: '1', received })),
+      ...['2026-01-28','2026-04-01'].map(received =>
+        ({ payer_key: 'c', roster_key: 'c', monitored: true, received }))
+    ]
   }, '2026-03-10');
   assert.deepEqual(Array.from(history, p => [p.date,p.total,p.unlinked.length,p.grace,p.partial]), [
     ['2026-01-31',2,1,0,false], ['2026-02-28',0,0,1,false], ['2026-03-02',1,0,1,true]
   ]);
-  assert.equal(context.reviewRules.duesHistory({payers:[]}, '2026-03-10').length, 0);
+  assert.equal(context.reviewRules.duesHistory({credits:[]}, '2026-03-10').length, 0);
+});
+
+test('sync cutoff, payment date and beneficiary coverage are distinct', () => {
+  const state = { cutoff: '2026-12-27', credits: [
+    { payer_key:'p', member_id:'a', received:'2026-12-26' },
+    ...['b','c','d'].map(roster_key => ({ payer_key:'family', roster_key, received:'2026-12-02', monitored:true })),
+    { payer_key:'prepaid', roster_key:'prepaid', received:'2026-12-02', coverage_start:'2026-11-01', months_paid:3 }
+  ] };
+  const history = context.reviewRules.duesHistory(state,'2026-12-28');
+  assert.deepEqual(Array.from(history, point => [point.date,point.total,point.covered,point.partial]),
+    [['2026-11-30',1,1,false],['2026-12-27',3,5,true]]);
+  assert.equal(history[0].people.get('prepaid').last,'2026-12-02');
+  assert.equal(history[1].linked.length,1);
+  const january = context.reviewRules.coverageSnapshot(state.credits,'2027-01-31');
+  assert.equal(january.people.get('prepaid').status,'current');
+  assert.equal(january.people.get('prepaid').until,'2027-02-01');
+  assert.equal(context.reviewRules.coverageSnapshot(state.credits,'2027-02-01').total,0);
+});
+
+test('a month with no new receipts still appears through the synced date', () => {
+  const history = context.reviewRules.duesHistory({cutoff:'2026-12-03',credits:[
+    {payer_key:'a',roster_key:'a',received:'2026-11-01',monitored:true}
+  ]},'2026-12-04');
+  assert.equal(history.at(-1).date,'2026-12-03');
+  assert.equal(history.at(-1).total,0);
+  assert.equal(history.at(-1).grace,1);
 });
