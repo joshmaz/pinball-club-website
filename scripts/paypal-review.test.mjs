@@ -7,6 +7,7 @@ const script = readFileSync(new URL("../assets/js/member-dues-reconciliation.js"
 
 class Node {
   constructor(tag) {
+    this.style = {};
     this.tag = tag;
     this.value = "";
     this.children = [];
@@ -66,6 +67,30 @@ async function review(row, current = true, staging = true) {
 
 const sample = { anchor: 7, revision: "v1", classification: "review", source: "mobile", code: "T0011",
   gross: 90, currency: "USD", status: "S", n: 3, dates: ["2026-12-02"], history: [] };
+
+test("monthly bars split covered people using current links and separate paying accounts", () => {
+  const scope = {document:{createElement:tag => new Node(tag)},window:{SNHMemberPortal:{adminMemberName:r=>r.name}}};
+  vm.runInNewContext(script.slice(script.indexOf("  function element("),script.indexOf("  async function request(")) +
+    script.slice(script.indexOf("  function drawCoverageChart"),script.indexOf("  let overviewGeneration")),scope);
+  const root = new Node("section");
+  scope.drawCoverageChart(root,[{date:"2026-12-27",partial:true,total:2,covered:4,linked:["a"],
+    unlinked:[{name:"C"},{name:"B"},{name:"D"}]}],[{member_id:"a",name:"Website name"}]);
+  const nodes = root.descendants();
+  assert.deepEqual(nodes.filter(n=>n.tag==="i").map(n=>n.style.width),["25%","75%"]);
+  assert.deepEqual(nodes.filter(n=>n.tag==="li").map(n=>n.textContent),["Website name","B","C","D"]);
+  assert.ok(nodes.some(n=>n.textContent==="1 linked · 3 unlinked · 2 paying accounts"));
+});
+
+test("automatic dues lead with the latest payment and flag only matched receipts", async () => {
+  const { root } = await review({...sample,source:"subscription",classification:"dues",gross:40,
+    dates:["2026-10-02T12:00Z","2026-11-02T12:00Z","2026-12-02T12:00Z"],
+    event_ids:[10,11,12],manual_event_ids:[10,11]});
+  const nodes=root.descendants();
+  assert.ok(nodes.some(n=>n.tag==="summary" && n.textContent.includes("$40.00/month · Automatic dues · Last payment 12/2/2026")));
+  assert.ok(nodes.some(n=>n.textContent==="Payment history (3)"));
+  assert.deepEqual(nodes.filter(n=>n.textContent?.includes("Also in manual history")).map(n=>n.textContent.split(" · ")[0]),
+    ["11/2/2026","10/2/2026"]);
+});
 
 test("payer name is a production-only label with email fallback", async () => {
   const row = { ...sample, payer_name: "Demo Person", payer: "demo@example.org" };
