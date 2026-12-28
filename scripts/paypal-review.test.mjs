@@ -56,7 +56,7 @@ async function review(row, current = true, staging = true) {
   const code = script.slice(script.indexOf("  function element("), script.indexOf("  async function request("))
     + script.slice(script.indexOf("  const paypalKinds"), script.indexOf("  async function showPayPalStatus"));
   scope.staging = staging;
-  vm.runInNewContext("const authorized = true;\n" + code, scope);
+  vm.runInNewContext("const authorized = true, overviewRows = null;\n" + code, scope);
   const root = new Node("section");
   await scope.showPayPalReview(root, [], current);
   const item = root.descendants().find(n => n.listeners.toggle);
