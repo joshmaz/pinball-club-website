@@ -67,24 +67,6 @@ async function review(row, current = true, staging = true) {
 const sample = { anchor: 7, revision: "v1", classification: "review", source: "mobile", code: "T0011",
   gross: 90, currency: "USD", status: "S", n: 3, dates: ["2026-12-02"], history: [] };
 
-test("monthly report uses Eastern receipt months, counts payments once and separates non-dues", () => {
-  const totals = vm.runInNewContext("(" + script.slice(script.indexOf("  function paypalMonthlyTotals"),
-    script.indexOf("  function showMonthlyReport")) + ")");
-  const rows = [
-    { ...sample, classification: "family", dates: ["2026-11-01T01:00:00Z", "2026-11-30T14:00:00Z"] },
-    { ...sample, classification: "special", gross: 135, months_paid: 3 },
-    { ...sample, classification: "gift", gross: 10.80 },
-    { ...sample, classification: "other", gross: 10 },
-    { ...sample, gross: 5 },
-    { ...sample, status: "P" }, { ...sample, currency: "EUR" }, { ...sample, classification: "hold" }
-  ];
-  const result = JSON.parse(JSON.stringify(totals(rows)));
-  assert.deepEqual(result[0], ["2026-12", { count: 4, dues: 13500, gifts: 1080, other: 1000, review: 500, excluded: 3 }]);
-  assert.equal(result[1][1].dues, 9000);
-  assert.equal(result[2][0], "2026-10");
-  assert.equal(result[2][1].dues, 9000);
-});
-
 test("payer name is a production-only label with email fallback", async () => {
   const row = { ...sample, payer_name: "Demo Person", payer: "demo@example.org" };
   const live = await review(row, true, false);
@@ -96,17 +78,19 @@ test("payer name is a production-only label with email fallback", async () => {
   assert.ok(!masked.root.descendants().some(n => /Demo Person|demo@example/.test(n.textContent)));
 });
 
-test("monthly CSV contains aggregate data only", async () => {
-  const { root } = await review({ ...sample, payer_name: "Personal name", payer: "private@example.invalid", classification: "special",
-    gross: 135, notes: [{ date: sample.dates[0], text: "Personal note" }] }, true, false);
-  const csv = decodeURIComponent(root.descendants().find(n => n.download).href);
-  assert.match(csv, /2026-12,1,135.00,0.00,0.00,0.00,135.00,0/);
-  assert.doesNotMatch(csv, /private|Personal/);
+test("individual payments remain reviewable without financial summaries or exports", async () => {
+  for (const staging of [true, false]) {
+    const { root } = await review(sample, true, staging);
+    const nodes = root.descendants();
+    assert.ok(nodes.some(n => n.tag === "summary" && n.textContent.includes("$90.00")));
+    assert.ok(!nodes.some(n => n.download || n.href?.startsWith("data:text/csv") ||
+      n.id === "paypal-monthly-report" || /Monthly PayPal report|Download monthly totals/.test(n.textContent)));
+  }
 });
 
 test("missing, stale, running and failed reports never imply an up-to-date review", async () => {
   const state = vm.runInNewContext("(" + script.slice(script.indexOf("  function paypalImportState"),
-    script.indexOf("  function paypalMonthlyTotals")) + ")");
+    script.indexOf("  async function showPayPalReview")) + ")");
   const now = Date.parse("2026-12-27T12:00:00Z");
   const fresh = { success: "2026-12-27T11:00:00Z", through: "2026-12-27T08:00:00Z" };
   assert.equal(state({}, now), "missing");

@@ -15,6 +15,8 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  const data={integrations:messaging.integrations||[],messages:{pending:4,failed:2},notification_health:notificationHealth,cache:{total:3,expired:1,cleanup_eligible:0},jobs:jobs,policies:[
  {provider:'matchplay',policy:'event',default_seconds:7200,seconds:7200,overridden:true}]};
  const window={SNHMemberAuditPanel:{load:async()=>{calls.push({name:'audit'});}},confirm:()=>confirmation,snhSupabase:{rpc:async(name,args)=>{
+ if(name==='snh_operations_paypal') return {data:messaging.paypal};
+ if(name==='snh_operations_run_paypal') {calls.push({name,args});return {data:true};}
  calls.push({name,args});
  if(name==='snh_operations_system_log_page') {
   const start=args.p_before_id ? systemLog.findIndex(run=>run.id===args.p_before_id)+1 : 0;
@@ -41,6 +43,23 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  click:async text=>{const b=root.querySelectorAll('button').find(n=>n.textContent===text);assert.ok(b,text);await b.listeners.click();await new Promise(r=>setImmediate(r));}};
 }
 test('non-admin never loads Operations data',async()=>{const f=fixture();f.panel.init(['membership_admin']);await f.panel.load();assert.equal(f.calls.length,0);});
+test('PayPal separates activity, last successful counts and notice mode, and confirms manual runs',async()=>{
+ const counts={checked:2,added:0,changed:0,unchanged:2};
+ const paypal={health:'current',endpoint:true,scheduled:true,schedule:'17 * * * *',success:'2026-12-27T20:17:01Z',
+   counts,failures:0,timeout:false,notices:{scheduled:true,mode:'Preview',status:'succeeded',started:new Date().toISOString()}};
+ const f=fixture(null,[],null,'preview',[{job:'paypal_sync',status:'succeeded',paypal:counts,trigger:'scheduled',
+   started_at:'2026-12-27T20:17:00Z',finished_at:paypal.success}],{paypal});
+ const text=n=>[n.textContent,...n.children.flatMap(text)].join(' ');
+ const content=f.nodes.get('operations-content');
+ f.panel.init(['club_admin']);await f.panel.load();
+ assert.match(text(content),/Healthy.*2 checked · 0 new · 0 updated · 2 unchanged/);
+ await f.click('Integrations');assert.match(text(content),/PayPal Transaction Search.*Sync endpoint configured/);
+ await f.click('View PayPal jobs');assert.match(text(content),/Hourly at :17.*Preview only/);
+ f.confirm(false);await f.click('Run PayPal now');assert.ok(!f.calls.some(c=>c.name==='snh_operations_run_paypal'));
+ f.confirm(true);await f.click('Run PayPal now');assert.equal(f.calls.filter(c=>c.name==='snh_operations_run_paypal').length,1);
+ await f.click('View PayPal history');assert.match(text(content),/succeeded \(scheduled\).*2 unchanged · 1.0 s/);
+ paypal.running=true;await f.click('Jobs');assert.doesNotMatch(text(content),/Run PayPal now/);
+});
 test('Messaging defaults to Outbound and loads each peer view independently',async()=>{
  const templates=[
   {alias:'inbox-alert',name:'Inbox alert',description:'An alert for a new message.',fields:[]},
