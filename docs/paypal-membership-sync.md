@@ -38,6 +38,16 @@ Count each current paying account once and each covered person separately. Apply
 
 On masked staging, exclude sample manual addresses ending in @example.test. Run `scripts/unified-dues-check.sql` on staging to check overlap, exclusions and permissions in a rolled-back transaction. Verify the chart and review agree at the default date. Access changes remain manual. To roll back the interface, restore the previous frontend. The additive database objects can stay in place.
 
+### Phase three · Operations
+
+Club administrators can check **Operations → Jobs → PayPal membership sync** or use **Run PayPal now**. Confirming queues the standard overlapping search. Refresh Jobs for completion. A run in progress blocks another for ten minutes. The button leaves both schedules and website access unchanged. Integrations shows endpoint presence and the last successful API sync. It does not independently test credentials.
+
+**View PayPal history** filters System activity to the last 30 days of recorded runs, starting when monitoring was installed. Each successful run counts new event identities, existing events whose stored fields changed, and unchanged replays. Checked is the sum of those three. A zero-result run is successful. Failed attempts preserve the previous successful counts. A timeout is visible after ten minutes and the next attempt closes the abandoned log entry. Report errors concern retrieval, publish errors concern storing the batch. Reconcile dues shows the cumulative historical event count separately.
+
+**Dues digest and failure alerts** shows the scheduler outcome, mode and last queue time. A successful scheduler check does not imply a message was sent. Confirm delivery separately in Messaging. Keep staging in preview mode.
+
+Run `scripts/paypal-operations-check.sql` on masked staging in a quiet window. The transaction rolls back. No Edge Function deployment is required. Deploy the database migration first. The previous frontend can be restored independently.
+
 ### Dues notices
 
 The staging PayPal collector runs at minute 17 each hour. The separate `snh-dues-notices` job checks at minute 35. The monthly digest is due on the first day of the month starting at 8 a.m. Eastern. Recipients must have a verified, active account and effective membership administrator access. The Treasurer needs that access to receive a digest. Only club administrators receive import alerts.

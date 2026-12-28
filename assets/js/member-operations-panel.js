@@ -1,9 +1,10 @@
 (function () {
   var forwardUsage, selectedEmailEvent;
-  var pinTipsLastSuccess;
+  var pinTipsLastSuccess, paypal;
   var systemLog = null, systemLogSource = '', systemLogExpanded = false;
   var systemLogExclusions = new Set(), systemLogVersion = 0, systemExclusionsExpanded = false;
   var systemSourceNames = {
+    paypal_sync: 'PayPal membership sync',
     email_forward: 'Email forwards', email_unassigned: 'Unassigned email',
     cache_cleanup: 'Cache cleanup', ipdb_reference_sync: 'IPDB reference archive',
     membership_snapshot: 'Membership snapshots', notification_dispatch: 'Notification dispatch',
@@ -188,6 +189,59 @@
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(runId || '')) return;
     var link = el('a', 'View Audit changes', el('p', null, parent));
     link.href = 'members.html?panel=operations&section=audit&auditRun=' + encodeURIComponent(runId);
+  }
+  function paypalCounts(counts, checked) {
+    if (!counts || counts.checked == null) return checked == null ? 'Breakdown unavailable' : checked + ' checked · Breakdown unavailable';
+    return counts.checked + ' checked · ' + counts.added + ' new · ' + counts.changed + ' updated · ' + counts.unchanged + ' unchanged';
+  }
+  function paypalFailure(code) {
+    return {report:'PayPal report failed',publish:'Saving the import failed',timeout:'Import timed out'}[code] || 'Import failed';
+  }
+  function paypalHealth() {
+    if (!paypal) return 'Status unavailable';
+    if (!paypal.scheduled) return 'Paused';
+    if (paypal.timeout) return 'Timed out';
+    if (paypal.running) return 'Running';
+    if (paypal.failure) return paypalFailure(paypal.failure);
+    return {current:'Healthy',missing:'Awaiting first success',failed:'Delayed',stale:'Stale'}[paypal.health] || 'Unknown';
+  }
+  function paypalSummary(parent) {
+    el('strong', paypalHealth(), parent);
+    if (!paypal) return;
+    el('p', 'Last successful sync · ' + date(paypal.success), parent);
+    if (paypal.success) {
+      el('p', 'Payments checked through · ' + date(paypal.through), parent);
+      el('p', paypalCounts(paypal.counts, paypal.checked), parent);
+    }
+  }
+  function paypalJobs(parent) {
+    paypalSummary(parent);
+    if (!paypal) return;
+    el('p', 'Schedule · ' + (paypal.schedule === '17 * * * *' ? 'Hourly at :17' : paypal.schedule || 'Not configured'), parent);
+    el('p', 'Last attempt · ' + date(paypal.started), parent);
+    if (paypal.duration != null) el('p', 'Last successful run took ' + paypal.duration + ' seconds', parent);
+    el('p', 'Failures since last success · ' + (paypal.failures + Number(paypal.timeout)), parent);
+    if ((paypal.failure || paypal.timeout) && (!paypal.scheduled || paypal.running))
+      el('p', paypalFailure(paypal.timeout ? 'timeout' : paypal.failure), parent);
+    if (!paypal.running && paypal.endpoint) {
+      button('Run PayPal now', parent, function () {
+        return mutate(async function () {
+          var queued = await rpc('snh_operations_run_paypal');
+          return {message:queued ? 'PayPal sync queued. Refresh Jobs to see the result.' : 'PayPal sync already in progress.'};
+        }, 'Check PayPal now using the normal reporting window? This does not change website access.');
+      });
+    }
+    button('View PayPal history', parent, function () { return viewSystemHistory('paypal_sync'); });
+    el('a', 'Reconcile dues', el('p', null, parent)).href = 'members.html?panel=member-admin&tab=dues';
+  }
+  function paypalNotices(parent) {
+    var n = paypal?.notices;
+    if (!n) { el('p', 'Monitor status unavailable', parent); return; }
+    var delayed = !n.started || Date.now() - Date.parse(n.started) > 90 * 60000;
+    el('strong', !n.scheduled ? 'Paused' : n.status === 'failed' ? 'Failed' : delayed ? 'Check overdue or missing' : n.status || 'Unknown', parent);
+    el('p', (n.schedule === '35 * * * *' ? 'Hourly at :35' : n.schedule || 'No schedule') + ' · ' + n.mode, parent);
+    el('p', 'Last check · ' + date(n.started), parent);
+    el('p', 'Monthly digest and import alerts · ' + (n.mode === 'Preview' ? 'Preview only. No email sent.' : 'Last queued · ' + date(n.lastQueued)), parent);
   }
   function pinballmapJobs(parent) {
     var latest = pinballmap?.runs[0] || snapshot.jobs.find(function (run) { return run.job === 'pinballmap_ingest'; });
@@ -615,6 +669,12 @@
             return;
           }
           var result = run.status + (run.trigger ? ' (' + run.trigger + ')' : '');
+          if (run.job === 'paypal_sync') {
+            if (run.status === 'running' && Date.now() - Date.parse(run.started_at) >= 600000) result = 'Import timed out';
+            if (run.status === 'succeeded') result += ' · ' + paypalCounts(run.paypal);
+            if (run.status === 'failed') result += ' · ' + paypalFailure(run.paypal?.failure);
+            if (run.finished_at) result += ' · ' + ((Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000).toFixed(1) + ' s';
+          }
           var detailedRun = source.value === 'pinballmap_ingest' &&
             (pinballmap?.runs.find(function (item) { return item.id === run.id; }) ||
               (lastChange?.id === run.id ? lastChange : null));
@@ -793,6 +853,10 @@
     if (current === 'overview') {
       var cards = el('div', null, content); cards.className = 'operations-cards';
       if (featureFlags) featureFlags.renderHealth(cards, function () { void selectSection('feature-flags'); });
+      var paypalCard = el('section', null, cards);
+      el('h4', 'PayPal membership sync', paypalCard);
+      paypalSummary(paypalCard);
+      button('View PayPal jobs', paypalCard, function () { return selectSection('jobs'); });
       var integrationsCard = el('section', null, cards); el('h4', 'Integrations', integrationsCard);
       integrationsByAttention().forEach(function (provider) {
         var line = el('p', null, integrationsCard);
@@ -951,17 +1015,28 @@
       if (!configuration) el('p', 'Configuration status unavailable. Deploy the Operations service and refresh.', content);
       var unresolved = snapshot.integrations.filter(hasUnresolvedError);
       var failedTests = unresolved.filter(function (row) { return row.resource_type === 'connection_test'; }).length;
-      var failedRequests = unresolved.length - failedTests;
+      var failedRequests = unresolved.length - failedTests + Number(paypal?.failure === 'report');
       var summary = el('p', null, content);
       el(failedRequests ? 'strong' : 'span', failedRequests
         ? failedRequests + (failedRequests === 1 ? ' resource with an unresolved request error' : ' resources with unresolved request errors')
         : 'No unresolved request errors.', summary);
       if (failedTests) el('p', failedTests + (failedTests === 1 ? ' failed connection test' : ' failed connection tests'), content);
 
-      integrationsByAttention().forEach(function (provider) {
+      var providers = integrationsByAttention();
+      providers.push({key:'paypal', name:'PayPal Transaction Search', needsAttention:!['Healthy','Running'].includes(paypalHealth())});
+      providers.sort(function (a,b) { return Number(b.needsAttention) - Number(a.needsAttention); }).forEach(function (provider) {
         var p = provider.key;
         var section = el('section', null, content); section.className = 'operations-provider';
         el('h4', provider.name + (provider.needsAttention ? ' - Needs attention' : ''), section);
+        if (p === 'paypal') {
+          paypalSummary(section);
+          if (paypal) {
+            el('p', paypal.endpoint ? 'Sync endpoint configured' : 'Sync endpoint missing', section);
+            el('p', 'The last successful sync confirms API connectivity at that time. Reporting allows a three-hour delay.', section);
+            button('View PayPal jobs', section, function () { return selectSection('jobs'); });
+          }
+          return;
+        }
         var config = configuration && configuration.providers.find(function (x) { return x.provider === p; });
         if (p === 'pintips') {
           var credential = config?.configured;
@@ -1075,9 +1150,12 @@
       if (window.location?.hostname === 'staging.snhpinballclub.com') void renderSnapshotReceipts(content);
       el('p','Schedules are managed by the existing scheduler. Import history starts when tracking was enabled.',content);
       var jobs = [{key:'notification_dispatch',name:'Notification dispatcher'},{key:'cache_cleanup',name:'Cache cleanup'},{key:'pintips_import',name:'PinTips import'},{key:'opdb_reference_sync',name:'OPDB reference archive'},{key:'ipdb_reference_sync',name:'IPDB reference archive'},{key:'pinballmap_ingest',name:'Pinball Map ingest'},{key:'membership_snapshot',name:'Membership snapshots'}];
+      jobs.unshift({key:'paypal_sync',name:'PayPal membership sync'}, {key:'dues_notices',name:'Dues digest and failure alerts'});
       snapshot.jobs.forEach(function (r) { if (!jobs.some(function (j) { return j.key === r.job; })) jobs.push({key:r.job,name:r.job}); });
       jobs.forEach(function (job) {
         var section = el('section',null,content); section.className='operations-provider'; el('h4',job.name,section);
+        if (job.key==='paypal_sync') { paypalJobs(section); return; }
+        if (job.key==='dues_notices') { paypalNotices(section); return; }
         if (job.key==='pinballmap_ingest') { pinballmapJobs(section); return; }
         if (job.key==='membership_snapshot') { membershipSnapshotJob(section); return; }
         var run = snapshot.jobs.find(function (j) { return j.job === job.key; });
@@ -1316,6 +1394,9 @@
     }
     if (current === 'overview' && featureFlags) void featureFlags.load(true);
     snapshot = await rpc('snh_operations_snapshot');
+    if (['overview','jobs','integrations'].includes(current)) {
+      try { paypal = await rpc('snh_operations_paypal'); } catch { paypal = null; }
+    }
     var pinTipsRun = snapshot.jobs.find(function (run) { return run.job === 'pintips_import'; });
     pinTipsLastSuccess = undefined;
     if (pinTipsRun && pinTipsRun.status !== 'succeeded') {

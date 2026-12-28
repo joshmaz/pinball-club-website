@@ -986,7 +986,14 @@
       if (state !== "missing") {
         const info = element(container, "details");
         element(info, "summary", "Import details");
-        element(info, "p", "Last successful import " + date(data.success) + " ET · " + data.total + " events.");
+        element(info, "p", "Last successful import " + date(data.success) + " ET");
+        if (data.checked != null) {
+          const counts = data.counts;
+          element(info, "p", data.checked + " transactions checked" + (counts
+            ? " · " + counts.added + " new · " + counts.changed + " updated · " + counts.unchanged + " unchanged"
+            : " · Breakdown unavailable for this run"));
+        }
+        element(info, "p", data.total + " historical events stored across all imports.");
         if (!staging) element(info, "p", data.matched + " possible manual matches.");
         void showPayPalReview(container, staging ? [] : members, state === "current");
       }
