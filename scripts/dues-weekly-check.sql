@@ -18,6 +18,8 @@ begin
   insert into private.paypal_events(account,txn,code,status,initiated,updated,gross,currency)
     values ('sample','weekly-test','T0000','S',monday-interval '3 days',monday,40,'USD') returning event_id into receipt;
   select * into strict msg from private.dues_notice_plan(monday) where kind='dues_digest';
+  if not (private.dues_mail_data(msg.notice_key,'current',msg.review_count,monday) ?& array['PENDING','OLDEST'])
+    then raise exception 'Missing reminder variables'; end if;
   if msg.notice_key<>'week-2026-12-28' or msg.review_count<1 or msg.body ~ '[@$]'
     then raise exception 'Invalid reminder'; end if;
   if exists(select from private.dues_notice_plan(monday-interval '1 hour') where kind='dues_digest')
@@ -35,6 +37,13 @@ begin
   if public.snh_dues_notice_eligible(j) then raise exception 'Obsolete reminder still eligible'; end if;
   update private.paypal_jobs set succeeded=first_monday,covered=first_monday-interval '3 hours';
   select * into strict msg from private.dues_notice_plan(first_monday) where kind='dues_digest';
+  if private.dues_mail_data(msg.notice_key,'current',0,first_monday)->>'MONTH' is distinct from 'January 2027'
+    then raise exception 'Wrong summary month'; end if;
+  if private.dues_mail_data('stale','stale',null,first_monday)->>'STATUS' is distinct from 'Urgent'
+    then raise exception 'Missing escalation'; end if;
+  update private.paypal_jobs set last_counts='{"added":2,"changed":1}';
+  if not private.dues_mail_data('recovered','current',null,first_monday) @> '{"ADDED":"2","UPDATED":"1"}'
+    then raise exception 'Wrong recovery totals'; end if;
   if msg.notice_key<>'month-2027-02' or msg.subject not like '%January 2027%' or msg.body not like '%Linked website accounts%'
     then raise exception 'Monthly precedence failed'; end if;
   if exists(select from private.dues_notice_plan(first_monday+interval '7 days') where kind='dues_digest')
