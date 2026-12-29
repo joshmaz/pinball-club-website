@@ -96,6 +96,28 @@
   async function loadTemplateTesterConfiguration() {
     try { templateTesterConfiguration = await templateEdge('configuration'); }
     catch { templateTesterConfiguration = null; }
+    var config = templateTesterConfiguration;
+    if (!config || !(window.SNH_CONFIG?.supabaseUrl || window.snhSupabase?.supabaseUrl || '')
+      .startsWith('https://eptbdrwmcwogxcjleudv.supabase.co')) return;
+    try {
+      var values = await rpc('snh_stage_dues_preview');
+      config.templates.forEach(function (template) {
+        var sample = values[template.alias];
+        if (!sample) return;
+        if (template.alias === 'snhpc-membership-review-reminder-v1' && !sample.PENDING) {
+          template.description += ' No review pending. The tester uses a fictional reminder.';
+          return;
+        }
+        template.fields.forEach(function (field) {
+          if (sample[field.key] != null) field.sample = String(sample[field.key]);
+        });
+        template.description += template.alias.includes('paypal-sync')
+          ? ' Simulated status with the last staging import details.'
+          : ' Calculated from the staging ledger.';
+      });
+    } catch {
+      config.previewUnavailable = true;
+    }
   }
   async function mutate(action, confirmation) {
     if (busy || !allowed || (confirmation && !window.confirm(confirmation))) return;
@@ -353,6 +375,7 @@
     var config = templateTesterConfiguration;
     var templates = config ? config.templates || [] : [];
     el('h4', 'Email templates', content);
+    if (config?.previewUnavailable) el('p', 'Ledger preview unavailable. Showing fictional samples.', content);
     el('p', 'Review the automated website emails registered for testing and send a sample to the configured test inbox. Delivery depends on the environment’s notification settings.', content);
     if (!config) {
       el('p', 'Email templates could not load. Check your session and deployment, then refresh.', content);
