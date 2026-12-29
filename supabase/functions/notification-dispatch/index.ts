@@ -233,8 +233,40 @@ function inboxAlertTemplate(kind: string, values: unknown, stagingPreview: boole
   };
 }
 
+function duesTemplate(kind: string, values: unknown, test: boolean): ResendTemplatePayload | null {
+  if (kind !== "dues_digest" && kind !== "dues_import_alert") return null;
+  const data = asRecord(values);
+  if (!data) return null;
+  const layouts = {
+    MONTH: { alias: "snhpc-membership-monthly-summary-v1", panel: "member-admin",
+      keys: ["MONTH","MEMBERS","PREVIOUS","CHANGE","LINKED","UNLINKED","PENDING","CHECKED_THROUGH"] },
+    PENDING: { alias: "snhpc-membership-review-reminder-v1", panel: "member-admin&tab=dues",
+      keys: ["PENDING","OLDEST"] },
+    STATUS: { alias: "snhpc-paypal-sync-alert-v1", panel: "operations&section=jobs",
+      keys: ["STATUS","REASON","LAST_SUCCESS","CHECKED_THROUGH"] },
+    RECOVERED: { alias: "snhpc-paypal-sync-recovered-v1", panel: "operations&section=jobs",
+      keys: ["RECOVERED","CHECKED_THROUGH","ADDED","UPDATED"] },
+  };
+  const layout = kind === "dues_digest"
+    ? ("MONTH" in data ? layouts.MONTH : layouts.PENDING)
+    : ("RECOVERED" in data ? layouts.RECOVERED : layouts.STATUS);
+  const variables: Record<string, string> = {
+    SUBJECT_PREFIX: test ? "[STAGING TEST] " : "",
+    PREVIEW_BANNER: test ? "Staging notification preview" : "",
+    ACTION_URL: (test ? "https://staging.snhpinballclub.com" : "https://snhpinballclub.com")
+      + "/members.html?panel=" + layout.panel,
+  };
+  for (const key of layout.keys) {
+    const value = data[key];
+    if (typeof value !== "number" && typeof value !== "string") return null;
+    variables[key] = escapeHtml(String(value));
+  }
+  return { id: layout.alias, variables };
+}
+
 function notificationTemplate(kind: string, values: unknown, stagingPreview = false, stagingQueueTest = false): ResendTemplatePayload | null {
-  return signupNoticeTemplate(kind, values, stagingPreview)
+  return duesTemplate(kind, values, stagingPreview || stagingQueueTest)
+    || signupNoticeTemplate(kind, values, stagingPreview)
     || gameChangesTemplate(kind, values, stagingPreview)
     || onboardingTemplate(kind, stagingPreview)
     || memberChangeTemplate(kind, values, stagingPreview)

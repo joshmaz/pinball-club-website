@@ -107,12 +107,6 @@ test('Template inventory documents the dispatcher templates and requires adminis
  assert.equal(body.configured,false);
  assert.equal(body.test_email,null);
  const dispatcherAliases=new Set(sources['notification-dispatch'].match(/snhpc-[a-z-]+-v\d+/g));
- for (const alias of [
-  "snhpc-membership-monthly-summary-v1",
-  "snhpc-membership-review-reminder-v1",
-  "snhpc-paypal-sync-alert-v1",
-  "snhpc-paypal-sync-recovered-v1"
-]) dispatcherAliases.add(alias);
  assert.deepEqual(new Set(body.templates.map(template=>template.alias)),dispatcherAliases);
  for(const template of body.templates) {
   assert.ok(template.name && template.description && template.trigger && template.audience,template.alias);
@@ -332,6 +326,27 @@ for (const mode of ['queue_test', 'live']) test('club inbox ' + mode + ' sends t
  assert.equal(email.subject,staging ? '[STAGING TEST] ' + subject : subject);
  assert.equal(email.template.id,'snhpc-club-inbox-alert-v1');
  assert.equal(email.text,undefined);
+});
+
+for (const [kind,alias,template_variables] of [
+ ['dues_digest','snhpc-membership-monthly-summary-v1',{"MONTH":"December 2026","MEMBERS":31,"PREVIOUS":31,"CHANGE":0,"LINKED":11,"UNLINKED":20,"PENDING":0,"CHECKED_THROUGH":"Jan 1, 2027 at 3:00 AM ET"}],
+ ['dues_digest','snhpc-membership-review-reminder-v1',{"PENDING":2,"OLDEST":"Jan 3, 2027"}],
+ ['dues_import_alert','snhpc-paypal-sync-alert-v1',{"STATUS":"Delayed","REASON":"PayPal timed out during the scheduled import.","LAST_SUCCESS":"Jan 1, 2027 at 6:00 AM ET","CHECKED_THROUGH":"Jan 1, 2027 at 3:00 AM ET"}],
+ ['dues_import_alert','snhpc-paypal-sync-recovered-v1',{"RECOVERED":"Jan 2, 2027 at 6:00 AM ET","CHECKED_THROUGH":"Jan 2, 2027 at 3:00 AM ET","ADDED":1,"UPDATED":0}],
+]) test(alias+' sends the approved aggregate fields and production link',async t=>{
+ const f=setup(t,'notification-dispatch',{
+  env:{NOTIFICATION_DELIVERY_MODE:'live',RESEND_API_KEY:'private-provider',NOTIFICATION_FROM:'club@example.com'},
+  claims:[{id:'job',kind,recipient_email:'manager@example.com',subject:'Dues',body:'Summary',
+   template_variables:{...template_variables,SECRET:'ignored'}}],duesEligible:true,
+ });
+ assert.equal((await f.request({}, {'x-notification-secret':'private-dispatch'})).status,200);
+ const {template}=JSON.parse(f.calls.find(c=>c.url.hostname==='api.resend.com').init.body);
+ assert.equal(template.id,alias);
+ assert.match(template.variables.ACTION_URL,/^https:\/\/snhpinballclub\.com\/members.html\?panel=/);
+ assert.equal(template.variables.PREVIEW_BANNER,'');
+ assert.equal(template.variables.SUBJECT_PREFIX,'');
+ assert.equal(template.variables.SECRET,undefined);
+ for(const [k,v] of Object.entries(template_variables)) assert.equal(template.variables[k],String(v));
 });
 
 for (const kind of ['dues_digest','dues_import_alert']) {
