@@ -55,12 +55,96 @@ test('weekly graph uses a fixed year with monthly divisions, a counts table and 
  const f=setup(trends,{now:'2026-10-15T12:00:00Z',rows:[row('2026-09-27',4),row('2026-10-04',5),row('2026-10-15',6)]});await f.window.SNHMembershipTrends.render(f.root);
  assert.match(f.root.text(),/4 a.m. Eastern/);assert.match(f.root.text(),/2026-10-15/);assert.equal(f.root.all('table').length,1);
  assert.match(f.root.all('svg')[0].attributes['aria-label'],/X axis: date with monthly divisions. Y axis: number of accounts/);
- assert.equal(f.root.all('path').length,2);assert.equal(f.root.all('circle').length,3);
+ assert.equal(f.root.all('path').length,3);assert.equal(f.root.all('g').length,3);
  assert.equal(f.root.all('line').length,13);
  assert.match(f.root.text(),/Weekly membership counts/);
  assert.match(f.root.text(),/Nov 25/);assert.match(f.root.text(),/Oct 26/);
- const points=f.root.all('circle').map(c=>Number(c.attributes.cx));
+ const points=f.root.all('g')[0].all('text').map(c=>Number(c.attributes.x));
  assert.ok(points[0]>600,'new history stays at the end of the year instead of stretching across it');
  assert.ok(Math.abs((points[1]-points[0])/(points[2]-points[1])-7/11)<0.001,'points use actual dates, not month buckets');
  const empty=setup(trends);await empty.window.SNHMembershipTrends.render(empty.root);assert.equal(empty.root.all('svg').length,0);assert.match(empty.root.text(),/Earlier membership totals are not available/);
+});
+
+test('trends share a request with the cards, rescale, restore and inspect individual snapshots', async () => {
+ const f=setup(trends,{now:'2026-10-15T12:00:00Z'});
+ const cards=new Element('div');
+ for(let i=0;i<4;i++)cards.append(new Element('p'));
+ const row={account_count:28,basic_count:20,full_access_count:7,volunteer_count:1,unverified_count:0};
+ const stats={...row,account_count:30,basic_count:19,full_access_count:9};
+ let calls=0;
+ f.window.snhSupabase.rpc=async()=>{calls++;return {data:[
+   {...row,snapshot_date:'2026-09-13'}, {...stats,snapshot_date:'2026-09-20',volunteer_count:null}
+ ]};};
+ const api=f.window.SNHMembershipTrends;
+ await api.refresh(cards,stats,f.root,false);
+ assert.match(cards.text(),/\+2 since Sep 13.*−1 since Sep 13.*No change since Sep 13/);
+ assert.equal(f.root.children.length,0);
+ await api.render(f.root);
+ const boxes=f.root.all('input');
+ assert.deepEqual(boxes.map(b=>b.checked),[true,true,true,false,false]);
+ assert.ok(!f.root.all('details')[0].open);
+ boxes.forEach((b,i)=>{b.checked=i===3;});
+ boxes[3].listeners.change();
+ assert.equal(f.root.all('g').length,1);
+ assert.equal(f.root.all('path').length,0);
+ assert.match(f.root.text(),/Website Volunteers —/);
+ assert.equal(f.root.all('svg')[0].all('text')[1].textContent,1);
+ boxes[3].checked=false;
+ boxes[3].listeners.change();
+ assert.equal(f.root.all('svg').length,0);
+ f.root.all('button')[0].listeners.click();
+ assert.equal(f.root.all('g').length,5);
+ const pick=f.root.all('select')[0];
+ pick.value='0';pick.listeners.change();
+ assert.match(f.root.text(),/Registered accounts 28.*Unverified accounts without Full Access 0/);
+ f.root.all('rect').at(-1).listeners.pointerenter();
+ assert.equal(pick.value,'1');
+ assert.equal(calls,1);
+});
+
+test('trends recover after a failed request and omit deltas without a nearby snapshot', async () => {
+ const f=setup(trends,{now:'2026-10-15T12:00:00Z'});
+ const api=f.window.SNHMembershipTrends;
+ f.window.snhSupabase.rpc=async()=>({error:true});
+ await api.render(f.root);
+ assert.match(f.root.text(),/retry/);
+ f.window.snhSupabase.rpc=async()=>({data:[{snapshot_date:'2026-10-15',account_count:0}]});
+ await api.render(f.root);
+ assert.equal(f.root.all('path').length,0);
+ assert.match(f.root.text(),/Registered accounts 0/);
+ const cards=new Element('div');cards.append(new Element('p'));
+ await api.refresh(cards,{account_count:5},f.root,false);
+ assert.equal(cards.text(),'');
+});
+
+test('sample history only appears for an authorized empty staging response', async () => {
+ const f=setup(trends,{now:'2026-10-15T12:00:00Z'});
+ f.window.SNH_CONFIG.supabaseUrl='https://eptbdrwmcwogxcjleudv.supabase.co';
+ const api=f.window.SNHMembershipTrends;
+ const cards=new Element('div');cards.append(new Element('p'));
+ const stats={account_count:9,basic_count:5,full_access_count:3,volunteer_count:2};
+ await api.refresh(cards,stats,f.root,false);
+ await api.render(f.root);
+ assert.match(cards.text(),/Sample/);
+ assert.match(f.root.text(),/Staging preview/);
+ assert.equal(f.root.all('g').length,3);
+ f.window.snhSupabase.rpc=async()=>({error:true});
+ await api.refresh(cards,stats,f.root,false);
+ await api.render(f.root);
+ assert.doesNotMatch(f.root.text(),/Staging preview/);
+ assert.match(f.root.text(),/retry/);
+});
+
+test('opening trends directly on staging previews empty history and switches to real snapshots on refresh', async () => {
+ const f=setup(trends,{now:'2026-10-15T12:00:00Z'});
+ f.window.SNH_CONFIG.supabaseUrl='https://eptbdrwmcwogxcjleudv.supabase.co';
+ const api=f.window.SNHMembershipTrends;
+ await api.render(f.root);
+ assert.match(f.root.text(),/Staging preview/);
+ assert.equal(f.root.all('g').length,3);
+ const stats={account_count:8,basic_count:5,full_access_count:2,volunteer_count:3};
+ f.window.snhSupabase.rpc=async()=>({data:[{...stats,snapshot_date:'2026-10-15',unverified_count:1}]});
+ await api.refresh(new Element('div'),stats,f.root,true);
+ assert.doesNotMatch(f.root.text(),/Staging preview/);
+ assert.match(f.root.text(),/Registered accounts 8/);
 });
