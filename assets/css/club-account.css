@@ -290,9 +290,24 @@
 .account-deletion summary, #membership-trends summary { cursor: pointer; font-weight: 600; }
 .account-deletion label { display: block; margin-block: .75rem; }
 .account-deletion input[type="checkbox"] { width: auto; margin-inline: .5rem; }
-.membership-trends-content { overflow-x: auto; margin-block: 1rem; }
-.membership-trends-content svg { min-width: 360px; max-width: 800px; }
-.membership-trends-content table { font-size: .875rem; }
+.membership-trends-content { margin-block: 1rem; }
+.trend-change { display: block; margin-top: .35rem; font-variant-numeric: tabular-nums; }
+.trend-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1rem; border: 0; padding: 0; min-width: 0; }
+.trend-controls legend { font-weight: 600; margin-bottom: .5rem; }
+.trend-controls label { display: flex; gap: .4rem; align-items: center; min-height: 40px; cursor: pointer; font-size: .9rem; }
+.trend-controls input[type=checkbox] { width: 1rem; height: 1rem; flex-shrink: 0; margin: 0; }
+.trend-blue { color: light-dark(#17589e, #87c6ff); }
+.trend-gold { color: light-dark(#895900, #f5c458); }
+.trend-green { color: light-dark(#00674c, #69dfb5); }
+.trend-purple { color: light-dark(#7936a0, #dcb0ff); }
+.trend-red { color: light-dark(#ae3044, #ff9ba6); }
+.trend-plot, .trend-table { overflow-x: auto; margin-block: .75rem; }
+.trend-plot svg { display: block; min-width: 700px; font-size: 12px; }
+.trend-marker { font-size: 10px; }
+.trend-detail { background: var(--club-surface); padding: .8rem; border: 1px solid var(--club-line); border-radius: var(--club-radius); }
+.trend-detail select { width: auto; max-width: 100%; }
+.trend-values { display: flex; flex-wrap: wrap; margin-top: .6rem; gap: .4rem 1rem; font-variant-numeric: tabular-nums; }
+.trend-note, .trend-values, .trend-table table { font-size: .875rem; }
 
 .operations-snapshot h4 { display: inline; margin-right: .75rem; }
 .operations-snapshot > small { color: var(--club-muted); }
