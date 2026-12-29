@@ -16,7 +16,6 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  {provider:'matchplay',policy:'event',default_seconds:7200,seconds:7200,overridden:true}]};
  const window={SNHMemberAuditPanel:{load:async()=>{calls.push({name:'audit'});}},confirm:()=>confirmation,snhSupabase:{rpc:async(name,args)=>{
  if(name==='snh_operations_paypal') return {data:messaging.paypal};
- if(name==='snh_operations_dues_samples') {calls.push({name});return {data:messaging.samples};}
  if(name==='snh_operations_run_paypal') {calls.push({name,args});return {data:true};}
  calls.push({name,args});
  if(name==='snh_operations_system_log_page') {
@@ -44,16 +43,6 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  click:async text=>{const b=root.querySelectorAll('button').find(n=>n.textContent===text);assert.ok(b,text);await b.listeners.click();await new Promise(r=>setImmediate(r));}};
 }
 test('non-admin never loads Operations data',async()=>{const f=fixture();f.panel.init(['membership_admin']);await f.panel.load();assert.equal(f.calls.length,0);});
-test('membership email examples use the preview RPC without sending mail',async()=>{
- const samples=[{subject:'Summary',body:'31 covered'},{subject:'Monday',body:'2 groups'}];
- const f=fixture(null,[],null,'preview',[],{search:'?section=messaging&mail=templates',samples});
- f.panel.init(['club_admin']);await f.panel.load();
- await f.click('Preview membership emails');
- assert.equal(f.calls.filter(c=>c.name==='snh_operations_dues_samples').length,1);
- assert.ok(f.calls.every(c=>!c.body?.action?.includes('send')));
- const bodies=f.nodes.get('operations-content').querySelectorAll('p').filter(p=>p.className==='operations-dues-sample');
- assert.deepEqual(bodies.map(p=>p.textContent),samples.map(s=>s.body));
-});
 test('PayPal separates activity, last successful counts and notice mode, and confirms manual runs',async()=>{
  const counts={checked:2,added:0,changed:0,unchanged:2};
  const paypal={health:'current',endpoint:true,scheduled:true,schedule:'0 10,11,22,23 * * *',success:'2026-12-27T20:17:01Z',
@@ -139,7 +128,7 @@ test('Templates deep link shows the inventory while test delivery is unconfigure
  const f=fixture(null,[],null,'preview',[],{search:'?section=messaging&mail=templates',config});
  f.panel.init(['club_admin']);await f.panel.load();
  const content=f.nodes.get('operations-content');
- assert.deepEqual(content.querySelectorAll('h5').map(h=>h.textContent),['Membership email previews','Welcome']);
+ assert.deepEqual(content.querySelectorAll('h5').map(h=>h.textContent),['Welcome']);
  assert.ok(content.querySelectorAll('p').some(p=>p.textContent.includes('Template testing is unavailable')));
  assert.ok(!f.buttons().some(b=>b.textContent==='Use in tester' || b.textContent==='Send template test'));
  assert.ok(!f.calls.some(c=>c.name==='snh_operations_messages'));

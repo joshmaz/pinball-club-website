@@ -943,7 +943,6 @@
 #dues-overview { margin-bottom: 1.5rem; }
 #dues-overview h4 { margin: 1.25rem 0 .5rem; }
 #dues-overview p:not(.members-admin-stat) { font-size: .9rem; margin: .6rem 0; }
-.operations-dues-sample { white-space: pre-wrap; overflow-wrap: anywhere; padding: .75rem; border-inline-start: .2rem solid #118079; }
 .dues-history { font-variant-numeric: tabular-nums; margin: 1rem 0 .5rem; }
 .dues-history > details { border-bottom: 1px solid rgb(120 140 150 / 25%); }
 .dues-history > details > summary {

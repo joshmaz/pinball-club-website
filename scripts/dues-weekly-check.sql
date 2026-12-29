@@ -8,7 +8,6 @@ declare
   msg record;
   j uuid := gen_random_uuid();
   before_count integer;
-  admin_id uuid;
 begin
   if not exists(select from pg_trigger where tgname='mask_new_paypal' and tgrelid='private.paypal_events'::regclass)
     then raise exception 'Masked staging required'; end if;
@@ -40,10 +39,6 @@ begin
     then raise exception 'Monthly precedence failed'; end if;
   if exists(select from private.dues_notice_plan(first_monday+interval '7 days') where kind='dues_digest')
     then raise exception 'Stale reminder'; end if;
-  select m.user_id into strict admin_id from public.members m join public.member_roles r on r.member_id=m.id
-    where r.role_slug='club_admin' and m.user_id is not null limit 1;
-  perform set_config('request.jwt.claim.sub',admin_id::text,true);
-  if jsonb_array_length(public.snh_operations_dues_samples())<>2 or
-    (select count(*) from public.notification_outbox)<>before_count+1 then raise exception 'Preview side effects'; end if;
+  if (select count(*) from public.notification_outbox)<>before_count+1 then raise exception 'Unexpected queued notices'; end if;
 end $$;
 rollback;

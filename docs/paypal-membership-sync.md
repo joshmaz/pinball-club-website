@@ -56,7 +56,7 @@ Run `scripts/paypal-operations-check.sql` on masked staging in a quiet window. T
 
 ### Dues notices
 
-**Operations → Messaging → Templates → Preview membership emails** shows two read-only examples with sample counts. These are plain-text notices. No Resend template, test address or outbound request is needed to preview them.
+**Operations → Messaging → Templates** offers the monthly summary, conditional membership reminder, PayPal sync alert and recovery as Resend tests. Use fictional values. Manual tests go only to the configured test inbox. Publishing these templates does not connect them to the scheduler or enable recovery notifications.
 
 The monthly summary covers the last completed month and compares covered people with the previous month using today's links. It separates linked and unlinked members. The current payment review queue is independent of the month-end count. If the import is unhealthy or has not reached the new month, withhold the counts.
 
