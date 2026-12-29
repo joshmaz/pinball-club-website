@@ -40,7 +40,7 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
   "snhpc-membership-monthly-summary-v1": {
     alias: "snhpc-membership-monthly-summary-v1",
     name: "Monthly membership summary",
-    description: "Website links reflect current account matches. Family memberships count each covered member individually.",
+    description: "Another month of pinball is in the books! Here's a look at how our membership is shaping up. Thank you for everything you do to keep our club growing and our community thriving.",
     trigger: "Preview only · First of each month",
     audience: "Membership administrators (six currently)",
     actionPanel: "member-admin",
@@ -58,7 +58,7 @@ const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
   "snhpc-membership-review-reminder-v1": {
     alias: "snhpc-membership-review-reminder-v1",
     name: "Membership review reminder",
-    description: "Open Reconcile dues to check what each payment covers. The oldest date below uses the last payment in each group.",
+    description: "A few PayPal payments couldn't be automatically categorized and could use a little human assistance. Please take a moment to review them and help us make sure they're recorded correctly. Thanks for lending a hand!",
     trigger: "Preview only · Mondays with unresolved groups, except the first of the month",
     audience: "Membership administrators",
     actionPanel: "member-admin&tab=dues",
