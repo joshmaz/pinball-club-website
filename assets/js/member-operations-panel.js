@@ -243,7 +243,7 @@
     el('strong', !n.scheduled ? 'Paused' : n.status === 'failed' ? 'Failed' : delayed ? 'Check overdue or missing' : n.status || 'Unknown', parent);
     el('p', (n.schedule === '35 * * * *' ? 'Hourly at :35' : n.schedule || 'No schedule') + ' · ' + n.mode, parent);
     el('p', 'Last check · ' + date(n.started), parent);
-    el('p', 'Monthly digest and import alerts · ' + (n.mode === 'Preview' ? 'Preview only. No email sent.' : 'Last queued · ' + date(n.lastQueued)), parent);
+    el('p', 'Monthly summaries, Monday reminders and import alerts · ' + (n.mode === 'Preview' ? 'Preview only. No email sent.' : 'Last queued · ' + date(n.lastQueued)), parent);
   }
   function pinballmapJobs(parent) {
     var latest = pinballmap?.runs[0] || snapshot.jobs.find(function (run) { return run.job === 'pinballmap_ingest'; });
@@ -353,6 +353,29 @@
     var config = templateTesterConfiguration;
     var templates = config ? config.templates || [] : [];
     el('h4', 'Email templates', content);
+    var notices = el('section', null, content);
+    notices.className = 'operations-provider';
+    el('h5', 'Membership email previews', notices);
+    el('p', 'Membership administrators receive a summary on the first of each month. Monday reminders apply only to unresolved payments and skip the first of the month. Both checks run at 8:35 AM Eastern.', notices);
+    el('p', 'These examples use sample counts. Previewing them never queues or sends mail.', notices);
+    var samples = el('div', null, notices);
+    samples.setAttribute('aria-live', 'polite');
+    button('Preview membership emails', notices, async function () {
+      samples.replaceChildren();
+      try {
+        var examples = await rpc('snh_operations_dues_samples');
+        if (!Array.isArray(examples) || !examples.length) throw new Error();
+        examples.forEach(function (example) {
+          var sample = el('details', null, samples);
+          sample.open = true;
+          el('summary', example.subject, sample);
+          var body = el('p', example.body, sample);
+          body.className = 'operations-dues-sample';
+        });
+      } catch {
+        el('p', 'Membership previews unavailable. Refresh and try again.', samples);
+      }
+    });
     el('p', 'Review the automated website emails registered for testing and send a sample to the configured test inbox. Delivery depends on the environment’s notification settings.', content);
     if (!config) {
       el('p', 'Email templates could not load. Check your session and deployment, then refresh.', content);
