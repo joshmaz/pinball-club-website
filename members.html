@@ -436,19 +436,6 @@
           </div>
           <section id="member-dues-reconciliation" class="member-dues-panel" role="tabpanel" aria-labelledby="member-dues-tab" tabindex="0" hidden>
             <section data-paypal-import></section>
-            <details class="dues-manual">
-            <summary>Manual import and receipt history (optional)</summary>
-            <p>PayPal syncs at 6 AM and 6 PM Eastern. Use a spreadsheet only to fill gaps or review earlier manual receipts.</p>
-            <label for="member-dues-input">Paste PayPal spreadsheet rows, including headers</label>
-            <p id="member-dues-format">Use Date, Time, Name, Type, and From Email Address. Payment history follows the date received.</p>
-            <textarea id="member-dues-input" rows="8" wrap="off" autocomplete="off" spellcheck="false" aria-describedby="member-dues-format"></textarea>
-            <div class="member-dues-actions">
-              <button type="button" class="club-button" data-dues-preview>Preview payments</button>
-              <button type="button" class="members-sidebar-link" data-dues-clear>Clear pasted data</button>
-            </div>
-            <p data-dues-status role="status"></p>
-            <div data-dues-results></div>
-            </details>
           </section>
 
           <section id="member-membership-review" role="tabpanel" aria-labelledby="member-membership-review-tab" tabindex="0" hidden>
@@ -839,7 +826,7 @@
   <p>©2026 Southern New Hampshire Pinball Club</p>
 </footer>
 
-<script src="assets/js/member-dues-reconciliation.js"></script>
+<script src="assets/js/member-dues-reconciliation.js?v=ledger2"></script>
 <script>
   (async function () {
     var pageStatus = document.getElementById("member-page-status");
