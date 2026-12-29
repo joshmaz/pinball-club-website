@@ -1,6 +1,6 @@
 # PayPal membership sync
 
-The website PayPal ledger is the reporting source for SNHPC-Membership-Sync-Production. Use previously imported receipts for historical checks. No new Treasurer spreadsheet is required. Keep manual entry available indefinitely for cash, corrections and outages. Keep membership access decisions with staff.
+The payment ledger combines PayPal syncs and individual manual payments. Membership administrators can record cash or checks in **Reconcile dues → Record a manual payment**. Check the payer history first. Keep website access decisions with staff.
 
 ## Payment account links
 
@@ -40,9 +40,9 @@ Run `node --test scripts/paypal-report.test.mjs` offline. The dry run defaults t
 
 Club dues and Membership review read the same administrator-only `snh_dues_history()` snapshot. The last successful sync is when collection finished. Payments checked through is the end of the completed search window. The most recent dues payment can be earlier. The chart ends at that window in New York time and marks partial months.
 
-Count each current paying account once and each covered person separately. Apply explicit coverage periods even when a payment came later. Exclude gifts, holds and undecided payments. Retain manual receipts unless PayPal has the same email and receipt timestamp to the second in Pacific or Eastern time. Changed addresses and imprecise timestamps may require manual reconciliation. Never infer a member link from a name.
+Count each current paying account once and each covered person separately. Apply explicit coverage periods even when a payment came later. Exclude gifts, holds and undecided payments. Check individual manual entries against the ledger before recording them. Never infer a member link from a name.
 
-On masked staging, exclude sample manual addresses ending in @example.test. Run `scripts/unified-dues-check.sql` on staging to check overlap, exclusions and permissions in a rolled-back transaction. Verify the chart and review agree at the default date. Access changes remain manual. To roll back the interface, restore the previous frontend. The additive database objects can stay in place.
+Run scripts/unified-dues-check.sql on masked staging to check permissions and coverage. Verify the chart and review agree at the default date. Keep the ledger interface in place when rolling back unrelated changes.
 
 ### Administrative directory
 
@@ -82,7 +82,7 @@ The historical check matched every overlapping imported receipt using Pacific ex
 
 ### Operating the comparison importer (#362)
 
-Apply the PayPal migrations in order, deploy `paypal-sync` and configure the two live secrets on the intended Supabase project only. The scheduler uses the project's existing `snh_pinballmap_ingest_supabase_url` Vault entry. Verify that URL before deployment. The staging migration masks transaction, account, reference and payer identifiers with a stable, private HMAC key. Keep that key stable across replays. The staging manual receipts use separate example addresses, so their match counts cannot establish parity.
+Apply the PayPal migrations in order, deploy `paypal-sync` and configure the two live secrets on the intended Supabase project only. The scheduler uses the project's existing `snh_pinballmap_ingest_supabase_url` Vault entry. Verify that URL before deployment. The staging migration masks transaction, account, reference and payer identifiers with a stable, private HMAC key. Keep that key stable across replays. The CSV retirement migration requires the unified ledger and verifies the original receipt set before dropping the table.
 
 Use `select private.queue_paypal_sync(true);` as a database operator for the initial 90 days or a full replay. For incremental runs use `select private.queue_paypal_sync();`. Both stop three hours behind current time. A one-use job token authorizes the worker. It reads all pages before publishing. Check the membership administrator panel or query only started, succeeded, covered, batch_count, failed_at and failure from private.paypal_jobs. The last failure remains visible after recovery. A stalled job expires after ten minutes. Requeue after expiry. After an outage longer than 118 days, review the missing period separately before resetting coverage.
 
@@ -92,7 +92,7 @@ The twice-daily job `snh-paypal-sync` is installed inactive. The overlap check i
 
 On production, authorized reviewers see the latest available PayPal payer name on each payment group. Expand the group to see the email address. When the name is unavailable the email or group number identifies the row. A payer may cover another member, so names never determine membership or payment matching. Staging drops names before storage. Email summaries omit payer names and addresses. Replay the reporting window after deploying the migration and worker to populate existing production rows.
 
-In **Reconcile dues**, start with **Check individually**. Successful $40 USD subscriptions with a recurring reference and payer ID appear in **Automatically recognized dues** starting with the first payment. A payer memo, change in terms or cadence, or explicit review takes precedence. Reviewers can override or reopen automatic decisions. A manual note is optional. Use **Saved decisions** to revisit previous choices. Staging uses numbered payment groups and placeholder roster labels. Do not enter real payer identities on staging. The separate manual import section holds sample records on staging.
+In **Reconcile dues**, start with **Check individually**. Successful $40 USD subscriptions with a recurring reference and payer ID appear in **Automatically recognized dues** starting with the first payment. A payer memo, change in terms or cadence, or explicit review takes precedence. Reviewers can override or reopen automatic decisions. A manual note is optional. Use **Saved decisions** to revisit previous choices. Staging uses numbered payment groups and placeholder roster labels. Do not enter real payer identities on staging.
 
 Open a group to read its dated PayPal memos. Staging stores only summaries from a fixed vocabulary, including month names when provided. The production worker retains up to 1,000 characters for authorized review. Treat payment notes as payer statements. Never treat them as instructions to change access.
 
@@ -100,7 +100,7 @@ For a single mobile or general payment choose **Dues for specific months**. Sele
 
 Successful USD subscriptions with a recurring reference and payer ID use the agreement, payer and report account together. Matching payments 24–38 days apart continue the decision. Changed terms or timing start a separate review. Mobile family payments use the payer account and amount with the same interval check. Other mobile decisions require fresh review when the group grows. Check the group dates before confirming. For a changed household, reopen the rule and review the split. Beneficiary changes are not detectable from the PayPal feed.
 
-Each family share needs a member or roster label and a positive amount. The shares must total the payment. Decisions apply to the displayed group in comparison mode only. The manual import, dues receipts and membership access remain independent. PayPal-coded gifts start classified and can be reopened. Other unfamiliar incoming payments require review. Successful manual withdrawals are omitted. Unsupported statuses, adjustments and currencies remain on hold.
+Each family share needs a member or roster label and a positive amount. The shares must total the payment. Review the resulting coverage in the ledger. Website access remains a separate decision. PayPal-coded gifts start classified and can be reopened. Other unfamiliar incoming payments require review. Successful manual withdrawals are omitted. Unsupported statuses, adjustments and currencies remain on hold.
 
 Run the rollback checks in `scripts/paypal-review-check.sql` on staging. Run `node --test scripts/paypal-review.test.mjs scripts/paypal-report.test.mjs scripts/dues-membership-review.test.mjs` locally.
 
@@ -112,7 +112,7 @@ Recheck the prior 90 days weekly in windows of at most 30 days and revisit older
 
 ## Records and review
 
-The [current importer](../assets/js/member-dues-reconciliation.js) accepts only Subscription Payment rows, groups by email and submits timestamps with one member to snh_reconcile_dues. Inspect the deployed function and permissions before designing migrations. Preserve the existing interface during the pilot.
+The spreadsheet importer and duplicate receipt table have been retired. The ledger retains the PayPal payments, account matches, corrections and family allocations. Do not reimport old spreadsheets.
 
 - **Payment** — One private record per financial event. Keep environment, receiving account, transaction and reference IDs, reference type, event code, status, UTC timestamps, signed gross in minor units, currency, fee separately and minimum payer identifiers for matching. PayPal transaction IDs can repeat. Test account + environment + transaction ID + event code + balance effect against actual reports. Update status on replay, quarantine conflicting identities and retain distinct related events.
 - **Rule** — Save a staff-approved purpose and optional member split against a verified recurring agreement, with expected gross, currency, cadence, effective dates and audit history. Show a preview before saving. Never apply a payer-wide exclusion based on email. If no reliable reference exists, investigate a dedicated plan or explicit checkout identifier. Until then, suggest matches for review.

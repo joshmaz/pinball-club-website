@@ -6,8 +6,8 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../assets/js/member-dues-reconciliation.js', import.meta.url), 'utf8');
 const context = {};
 vm.runInNewContext(script.replace('  const panel = document.getElementById("member-dues-reconciliation");',
-  '  globalThis.reviewRules = { duesHistory, coverageSnapshot, reviewDate, paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine }; return;'), context);
-const { paymentActivity, membershipPaymentStatus, membershipAccessSuggestion, canRecordRoutine } = context.reviewRules;
+  '  globalThis.reviewRules = { duesHistory, coverageSnapshot, reviewDate, membershipPaymentStatus, membershipAccessSuggestion }; return;'), context);
+const { membershipPaymentStatus, membershipAccessSuggestion } = context.reviewRules;
 
 test('possible reductions require a confirmed report cutoff and no newer payment', () => {
   assert.equal(membershipAccessSuggestion(true, 'late', false, false), '');
@@ -28,23 +28,10 @@ test('admin labels prefer a member name when the display name is an email', () =
   assert.equal(adminMemberName({ email: 'alex@example.test' }), 'alex@example.test');
 });
 
-test('bulk recording keeps familiar unmatched payers unlinked and leaves exceptions for review', () => {
-  const entry = { group: {}, payer: { roster_name: 'Known payer' }, review: { activity: 'Regular payer', matches: [] } };
-  assert.equal(canRecordRoutine(entry, true), true);
-  assert.equal(canRecordRoutine(entry, false), false);
-  assert.equal(canRecordRoutine({ ...entry, payer: { member_id: 'member' } }, false), true);
-  assert.equal(canRecordRoutine({ ...entry, group: { duplicates: 1 } }, true), false);
-  assert.equal(canRecordRoutine({ ...entry, review: { ...entry.review, matches: [{ id: 'member' }] } }, true), false);
-  assert.equal(canRecordRoutine({ ...entry, review: { ...entry.review, activity: 'Returning payer' } }, true), false);
-});
-
-test('payer activity distinguishes first payments, backfills, and returning payers', () => {
-  assert.equal(paymentActivity([], ['2026-04-30T12:00:00']), 'New payer');
-  const history = ['2026-01-31T12:00:00'];
-  assert.equal(paymentActivity(history, ['2025-12-31T12:00:00']), 'Previously seen payer');
-  assert.equal(paymentActivity(history, ['2026-02-28T12:00:00', '2026-03-31T12:00:00']), 'Regular payer');
-  assert.equal(paymentActivity(history, ['2026-04-30T12:00:00']),
-    'Returning payer · Previous payment 2026-01-31');
+test('only ledger entry remains available', () => {
+  assert.doesNotMatch(script, /snh_reconcile_dues|manual_event_ids|dues-preview/);
+  assert.match(script, /snh_payment_ledger/);
+  assert.doesNotMatch(readFileSync(new URL('../members.html', import.meta.url), 'utf8'), /dues-manual|dues-preview/);
 });
 
 test('membership compares recorded dues with today and leaves uncertain history unclassified', () => {

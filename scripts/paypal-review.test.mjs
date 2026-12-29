@@ -44,8 +44,8 @@ for (const staging of [true,false]) test((staging?"staging":"production")+" ledg
   };
   const part=(start,end)=>script.slice(script.indexOf("  "+start),script.indexOf("  "+end));
   vm.runInNewContext("const authorized=true, generation=1, overviewRows=null; async function render(){}\n"+
-    part("function element(","async function request(")+part("function shiftMonths","function overdue")+
-    part("function clubDate","function renderPayer")+part("const paypalKinds","async function render(message"),scope);
+    part("function element(","function shiftMonths(")+part("function shiftMonths","function membershipPaymentStatus")+
+    part("function clubDate","async function loadDuesHistory")+part("const paypalKinds","async function render(message"),scope);
   await scope.renderLedger(root,[{id:"member",name:"Sample account"}],1);
   const nodes=root.descendants();
   assert.equal(nodes.some(n=>n.textContent?.includes("payer@example.com")),!staging);
@@ -62,7 +62,7 @@ for (const staging of [true,false]) test((staging?"staging":"production")+" ledg
   assert.equal(calls.at(-1).args.p_data.member,"member");
 });
 
-test("digest link opens dues only for authorized reviewers", () => {
+test("digest link opens dues only for authorized reviewers", async () => {
   const nodes = new Map();
   function find(id) {
     if (!nodes.has(id)) nodes.set(id, Object.assign(new Node(id), {
@@ -76,7 +76,7 @@ test("digest link opens dues only for authorized reviewers", () => {
     snhSupabase: { rpc(name) { calls.push(name); return new Promise(() => {}); } },
     SNHMemberPortal: { listMembersForAdmin: () => [] }
   };
-  vm.runInNewContext(script, { window, URLSearchParams, document: { getElementById: find } });
+  vm.runInNewContext(script, { window, URLSearchParams, document: { getElementById: find, createElement: tag => new Node(tag) } });
   window.SNHDuesReconciliation.setRoles(["membership_editor"]);
   const box = new Node("div");
   window.SNHDuesReconciliation.renderMemberPayments(box,"a");
@@ -86,7 +86,9 @@ test("digest link opens dues only for authorized reviewers", () => {
   assert.equal(calls.length, 0);
   window.SNHDuesReconciliation.setRoles(["membership_admin"]);
   assert.equal(find("member-dues-reconciliation").hidden, false);
-  assert.ok(calls.includes("snh_reconcile_dues"));
+  await Promise.resolve();
+  assert.ok(calls.includes("snh_payment_ledger"));
+  assert.ok(!calls.includes("snh_reconcile_dues"));
 });
 
 async function review(row, current = true, staging = true) {
@@ -98,7 +100,7 @@ async function review(row, current = true, staging = true) {
       return { data: [row] };
     } } },
   };
-  const code = script.slice(script.indexOf("  function element("), script.indexOf("  async function request("))
+  const code = script.slice(script.indexOf("  function element("), script.indexOf("  function shiftMonths("))
     + script.slice(script.indexOf("  const paypalKinds"), script.indexOf("  async function showPayPalStatus"));
   scope.staging = staging;
   vm.runInNewContext("const authorized = true, overviewRows = null;\n" + code, scope);
@@ -114,7 +116,7 @@ const sample = { anchor: 7, revision: "v1", classification: "review", source: "m
 
 test("monthly bars split covered people using current links and separate paying accounts", () => {
   const scope = {document:{createElement:tag => new Node(tag)},window:{SNHMemberPortal:{adminMemberName:r=>r.name}}};
-  vm.runInNewContext(script.slice(script.indexOf("  function element("),script.indexOf("  async function request(")) +
+  vm.runInNewContext(script.slice(script.indexOf("  function element("),script.indexOf("  function shiftMonths(")) +
     script.slice(script.indexOf("  function drawCoverageChart"),script.indexOf("  let overviewGeneration")),scope);
   const root = new Node("section");
   scope.drawCoverageChart(root,[{date:"2026-12-27",partial:true,total:2,covered:4,linked:["a"],
@@ -130,8 +132,8 @@ test("monthly bars split covered people using current links and separate paying 
 
 function directoryPayments(credits, id="a") {
   const scope = {document:{createElement:tag => new Node(tag)}};
-  vm.runInNewContext(script.slice(script.indexOf("  function element("),script.indexOf("  async function request(")) +
-    script.slice(script.indexOf("  function shiftMonths"),script.indexOf("  function overdue")) +
+  vm.runInNewContext(script.slice(script.indexOf("  function element("),script.indexOf("  function shiftMonths(")) +
+    script.slice(script.indexOf("  function shiftMonths"),script.indexOf("  function membershipPaymentStatus")) +
     script.slice(script.indexOf("  function membershipPaymentStatus"),script.indexOf("  function membershipAccessSuggestion")) +
     script.slice(script.indexOf("  function coverageSnapshot"),script.indexOf("  function duesHistory")) +
     script.slice(script.indexOf("  function paymentArrangement"),script.indexOf("  let directorySnapshot")),scope);
@@ -149,7 +151,7 @@ test("directory history uses the rolling year, newest first, without financial f
     {member_id:"b",received:"2026-12-21",kind:"family"}
   ];
   const text = directoryPayments(rows);
-  assert.match(text,/Current as of Dec 28, 2026.*Monthly subscription.*Jan 14, 2027.*2 payments.*Dec 15, 2026 · PayPal.*Dec 29, 2025 · Manual import/);
+  assert.match(text,/Current as of Dec 28, 2026.*Monthly subscription.*Jan 14, 2027.*2 payments.*Dec 15, 2026 · PayPal.*Dec 29, 2025 · Manual payment/);
   assert.doesNotMatch(text,/987|private|hidden|Dec 28, 2025|Dec 21, 2026/);
   assert.match(directoryPayments(rows,"b"),/Family membership.*PayPal family payment/);
   const unknown = directoryPayments(rows,"c");
@@ -163,15 +165,13 @@ test("directory uses the actual prepaid period and keeps older receipts out of h
   assert.match(directoryPayments([{member_id:"a",received:"2024-01-01"}]),/No payments recorded in the last 12 months/);
 });
 
-test("automatic dues lead with the latest payment and flag only matched receipts", async () => {
+test("automatic dues lead with the latest payment and show the subscription history", async () => {
   const { root } = await review({...sample,source:"subscription",classification:"dues",gross:40,
     dates:["2026-10-02T12:00Z","2026-11-02T12:00Z","2026-12-02T12:00Z"],
-    event_ids:[10,11,12],manual_event_ids:[10,11]});
+    event_ids:[10,11,12]});
   const nodes=root.descendants();
   assert.ok(nodes.some(n=>n.tag==="summary" && n.textContent.includes("$40.00/month · Automatic dues · Last payment 12/2/2026")));
   assert.ok(nodes.some(n=>n.textContent==="Payment history (3)"));
-  assert.deepEqual(nodes.filter(n=>n.textContent?.includes("Also in manual history")).map(n=>n.textContent.split(" · ")[0]),
-    ["11/2/2026","10/2/2026"]);
 });
 
 test("payer name is a production-only label with email fallback", async () => {
