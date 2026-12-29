@@ -2,6 +2,12 @@
 
 The website PayPal ledger is the reporting source for SNHPC-Membership-Sync-Production. Use previously imported receipts for historical checks. No new Treasurer spreadsheet is required. Keep manual entry available indefinitely for cash, corrections and outages. Keep membership access decisions with staff.
 
+## Payment account links
+
+At 25 minutes past each hour, `private.link_verified_dues_payers()` checks individual dues and special payments in the unified history. A single PayPal payer ID and a unique confirmed sign-in email are required. A different profile or payment contact claiming that address blocks the match. Existing payer records, manual holds, other payer links on the target account and family allocations stay untouched. Names alone never authorize a link.
+
+The job inserts payer associations only. It does not post receipts, change access or modify the original payments. Check `private.dues_link_candidates` privately before a backfill. Run `scripts/dues-account-links-check.sql` on masked staging to exercise the guards and repeated execution.
+
 ## GitHub tracking
 
 Use [#360](https://github.com/joshmaz/pinball-club-website/issues/360) as the parent for staging parity and rollout. Keep the existing reconciliation screen as the single review queue. The sync must never modify PayPal subscriptions or change membership access.
