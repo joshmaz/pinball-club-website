@@ -353,6 +353,22 @@ Track template work in repo issues or PRs; keep Supabase Dashboard exports or te
 
 ## Operator notes
 
+### Address Directory emails
+
+The production routing sync sends two transactional Resend templates directly, using
+`NOTIFICATION_FROM`, `RESEND_API_KEY` and the club Support reply address. Template
+sources are in `docs/email-templates`. Both take the public alias as `CLUB_ADDRESS`.
+
+- Resend must accept `snhpc-alias-intro-v1` before a new Cloudflare verification request.
+  Already verified or pending recipients skip that step. Inbox delivery order can vary.
+- After confirming the enabled rule and verified destination, send `snhpc-alias-active-v1`.
+  A failed confirmation leaves forwarding active and retries on the scheduled sync.
+
+The service-only ledger tracks a stable send key per alias revision, destination fingerprint
+and notice type. Provider acceptance suppresses subsequent sends. Check Resend for actual
+delivery or bounces. A preview, staging save or routine sync of an unchanged active rule
+does not send either email. No credential or verification link is included in the templates.
+
 - Verify the sending domain in [Resend Domains](https://resend.com/domains) before changing the SMTP sender address.
 - Check delivery in Resend → Emails and Supabase → Authentication → Logs after template or SMTP changes.
 - Avoid trailing spaces in the SMTP host field (`smtp.resend.com` only).

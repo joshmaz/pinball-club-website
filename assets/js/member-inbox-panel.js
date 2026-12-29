@@ -458,6 +458,8 @@
   function routingLabel(state) {
     return ({
       simulated: 'Enabled in staging only',
+      intro_retry: 'Club introduction pending. Verification will start after it sends.',
+      notice_retry: 'Forwarding active. Confirmation email will retry.',
       active: 'Forwarding active', disabled: 'No forwarding rule', queued: 'Sync pending',
       pending: 'Waiting for the recipient to verify with Cloudflare',
       ineligible: 'No eligible destination. Forwarding stopped.',
@@ -478,7 +480,7 @@
       directory.replaceChildren(status);
       status.textContent = message || '';
       if (data.editable && data.live) {
-        element(directory, 'p', 'Saving an alias updates Cloudflare. New recipients must verify their email before forwarding starts. Unmatched addresses are dropped.');
+        element(directory, 'p', 'New recipients get an SNHPC introduction before Cloudflare asks them to verify. The club sends a confirmation when forwarding starts. Unmatched addresses are dropped.');
         if (data.checked) element(directory, 'small', 'Last routing check ' + date(data.checked));
         var controls = element(directory, 'div', null, 'club-inbox-alias-actions');
         button(controls, 'Preview sync', async function (event) {

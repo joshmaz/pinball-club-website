@@ -56,7 +56,7 @@ export function provider(token, request = fetch) {
   };
 }
 
-export async function reconcileRoutes(rows, api, apply, stillCurrent = async () => true) {
+export async function reconcileRoutes(rows, api, apply, stillCurrent = async () => true, notify) {
   let [rules, destinations] = await Promise.all([api.rules(), api.destinations()]);
   const results = [];
   const drop = rules.some(r => r.enabled && r.matchers.length === 1 && r.matchers[0].type === "all" &&
@@ -65,6 +65,8 @@ export async function reconcileRoutes(rows, api, apply, stillCurrent = async () 
     const {address,destination} = row;
     let rule = row.rule;
     let status = planRoute(row, rules, destinations);
+    // A previous request may have committed even if the provider response timed out.
+    let announce = ["pending", "notice_retry", "error", "revocation", "queued"].includes(row.status);
     try {
       if (!drop) status = "unsafe";
       else if (apply && status === "adopt") {
@@ -80,6 +82,15 @@ export async function reconcileRoutes(rows, api, apply, stillCurrent = async () 
           status = planRoute({...row,rule},rules,destinations);
         }
         if (status === "verify") {
+          if (notify) {
+            try {
+              await notify(row, "intro");
+            } catch {
+              status = "intro_retry";
+              throw Error("Introduction not confirmed");
+            }
+            if (!await stillCurrent(row)) throw Error("Directory changed");
+          }
           await api.verify(destination);
           destinations.push({email:destination,verified:null});
           status = "pending";
@@ -89,10 +100,19 @@ export async function reconcileRoutes(rows, api, apply, stillCurrent = async () 
           rules = await api.rules();
           status = planRoute({...row,rule},rules,destinations);
           if (status !== "active") throw Error("Not confirmed");
+          announce = true;
         }
       }
     } catch {
-      status = rule && ["remove","update"].includes(status) ? "revocation" : "error";
+      if (status !== "intro_retry") status = rule && ["remove","update"].includes(status) ? "revocation" : "error";
+    }
+    if (apply && notify && !row.shared && status === "active" && announce) {
+      try {
+        await notify(row, "active");
+      } catch {
+        // Never undo a verified route because Resend is temporarily unavailable.
+        status = "notice_retry";
+      }
     }
     results.push({address,rule,status});
   }
@@ -103,6 +123,29 @@ async function rpc(db, name, args) {
   const {data,error} = await db.rpc("snh_routing_" + name,args);
   if (error || !data) throw Error("Routing sync unavailable or already running");
   return data;
+}
+
+export async function sendAliasNotice(db, owner, env, row, kind, request = fetch) {
+  const key = env.get("RESEND_API_KEY");
+  const from = env.get("NOTIFICATION_FROM")?.trim();
+  if (!owner || !from || !key || row.shared || !row.enabled || !row.destination ||
+      env.get("SUPABASE_URL") !== production || !["intro","active"].includes(kind)) {
+    throw Error("Alias notice unavailable");
+  }
+  const args = {p_owner:owner, p_address:row.address, p_destination:row.destination,
+    p_revision:row.revision, p_kind:kind};
+  const notice = await rpc(db, "notice", args);
+  if (notice.accepted) return;
+  const response = await request("https://api.resend.com/emails", {
+    method:"POST", redirect:"error", signal:AbortSignal.timeout(7000),
+    headers:{Authorization:"Bearer " + key, "Content-Type":"application/json",
+      "Idempotency-Key":"club-alias-notice/" + notice.id},
+    body:JSON.stringify({from, to:[row.destination], reply_to:"support@snhpinballclub.com",
+      template:{id:"snhpc-alias-" + kind + "-v1", variables:{CLUB_ADDRESS:row.address}}})
+  });
+  const id = response.ok && (await response.json()).id;
+  if (!id) throw Error("Resend did not accept notice");
+  await rpc(db, "notice", {...args,p_provider:id});
 }
 
 export async function syncRoutes(db, apply, env = Deno.env) {
@@ -118,9 +161,9 @@ export async function syncRoutes(db, apply, env = Deno.env) {
       const latest = await rpc(db,"snapshot",{p_owner:null});
       return latest.some(r => r.address === row.address && r.revision === row.revision &&
         r.destination === row.destination && r.enabled === row.enabled);
-    });
+    }, (row,kind) => sendAliasNotice(db,owner,env,row,kind));
     for (const result of results) {
-      if (["unsafe","conflict","error","revocation"].includes(result.status)) {
+      if (["unsafe","conflict","error","revocation","intro_retry","notice_retry"].includes(result.status)) {
         console.warn("directory_routing", result.address, result.status);
       }
     }
