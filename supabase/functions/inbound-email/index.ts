@@ -3,6 +3,7 @@ import { inboxEvents, reconcile } from "./inbox-sync.mjs";
 import { getInboundSample, isInboundStaging } from "./samples.mjs";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.56.1";
 import { Webhook } from "npm:svix@1.76.1";
+import { syncRoutes } from "../_shared/directory-routing.mjs";
 import { classifyInbound } from "./classify.mjs";
 import { getReceivedEmail } from "./provider.ts";
 import { forwardReceived } from "./forward.mjs";
@@ -84,6 +85,8 @@ Deno.serve(async (req) => {
       const batches = await Promise.allSettled([
         canClassify ? classifyInbox(db) : null,
         drainForwards(db, staging),
+        Deno.env.get("SUPABASE_URL") === "https://dawypferbucqanrkcdkj.supabase.co" &&
+          Deno.env.get("CF_EMAIL_ROUTING_TOKEN") ? syncRoutes(db,true) : null,
         sync(),
       ]);
       if (batches.some(batch => batch.status === "rejected")) throw new Error("Inbound worker batch failed");

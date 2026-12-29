@@ -438,7 +438,7 @@
       save.disabled = true;
       var isExternal = external && external.checked;
       try {
-        await request('alias_save', {
+        var saved = await request('alias_save', {
           address: address.value.trim() + domain,
           revision: alias ? alias.revision : null,
           member_id: isExternal ? null : member.value || null,
@@ -446,13 +446,27 @@
           label: isExternal ? label.value : null,
           enabled: enabled.checked
         });
-        await loadDirectory(directory, 'Alias saved.');
+        await loadDirectory(directory, 'Alias saved. ' + routingLabel(saved.status));
       } catch (error) {
         status.textContent = error.message;
         save.disabled = false;
       }
     });
     address.focus();
+  }
+
+  function routingLabel(state) {
+    return ({
+      simulated: 'Enabled in staging only',
+      active: 'Forwarding active', disabled: 'No forwarding rule', queued: 'Sync pending',
+      pending: 'Waiting for the recipient to verify with Cloudflare',
+      ineligible: 'No eligible destination. Forwarding stopped.',
+      conflict: 'Rule conflict. Review in Cloudflare.',
+      unsafe: 'Catch-all is not Drop. Sync paused.',
+      error: 'Sync failed. Retry required.', revocation: 'Previous forwarding may still be active. Retry now.',
+      adopt: 'Link existing rule', verify: 'Request verification', remove: 'Remove previous forwarding',
+      update: 'Change destination', create: 'Create forwarding rule'
+    })[state] || '';
   }
 
   async function loadDirectory(directory, message) {
@@ -463,13 +477,48 @@
       var data = await request('alias_directory');
       directory.replaceChildren(status);
       status.textContent = message || '';
-      element(directory, 'p', 'Authorized Operations admins can see subject lines for mail sent to forwarding aliases.');
+      if (data.editable && data.live) {
+        element(directory, 'p', 'Saving an alias updates Cloudflare. New recipients must verify their email before forwarding starts. Unmatched addresses are dropped.');
+        if (data.checked) element(directory, 'small', 'Last routing check ' + date(data.checked));
+        var controls = element(directory, 'div', null, 'club-inbox-alias-actions');
+        button(controls, 'Preview sync', async function (event) {
+          var preview = event.currentTarget;
+          preview.disabled = true;
+          try {
+            var result = await request('alias_preview');
+            var changes = Object.entries(result.routing).filter(function (entry) {
+              return !['active', 'disabled'].includes(entry[1]);
+            });
+            status.textContent = changes.length ? changes.map(function (entry) {
+              return entry[0] + ' — ' + routingLabel(entry[1]);
+            }).join(' · ') : 'All directory entries match Cloudflare.';
+          } catch (error) { status.textContent = error.message; }
+          finally { preview.disabled = false; }
+        });
+        button(controls, 'Sync now', async function (event) {
+          if (!window.confirm('Apply the current directory to Cloudflare and request any missing verifications?')) return;
+          var sync = event.currentTarget;
+          sync.disabled = true;
+          try {
+            await request('alias_sync');
+            await loadDirectory(directory, 'Routing check complete. Review each status below.');
+          } catch (error) { status.textContent = error.message; sync.disabled = false; }
+        });
+      } else if (data.editable) {
+        element(directory, 'p', 'Simulation only. Changes here do not affect live forwarding.');
+      }
+      function showRoute(row, address) {
+        if (data.editable && data.routing && (data.live || data.routing[address])) {
+          element(row, 'span', ' · ' + (routingLabel(data.routing[address]) || 'Not checked'));
+        }
+      }
       var entries = element(directory, 'ul');
       data.shared.forEach(function (address) {
-        element(entries, 'li', address + ' · Shared inbox in Resend');
+        showRoute(element(entries, 'li', address + ' · Shared inbox in Resend'), address);
       });
       data.aliases.forEach(function (alias) {
         var row = element(entries, 'li', alias.address + ' · ' + alias.name);
+        showRoute(row, alias.address);
         if (!data.editable || (alias.external && !data.webmaster)) return;
         if (!alias.enabled) element(row, 'span', ' · Disabled');
         button(row, '(edit)', function () {
@@ -495,7 +544,7 @@
             if (!window.confirm('Did the test email arrive in the destination mailbox?')) return;
             void change(event.currentTarget, 'alias_save', {
               destination: '', label: alias.name, enabled: true, confirm: true
-            }, 'Alias enabled.');
+            }, 'Alias saved. Check forwarding status below.');
           });
         }
       });
