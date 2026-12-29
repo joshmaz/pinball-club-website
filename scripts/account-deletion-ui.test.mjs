@@ -134,3 +134,17 @@ test('sample history only appears for an authorized empty staging response', asy
  assert.doesNotMatch(f.root.text(),/Staging preview/);
  assert.match(f.root.text(),/retry/);
 });
+
+test('opening trends directly on staging previews empty history and switches to real snapshots on refresh', async () => {
+ const f=setup(trends,{now:'2026-10-15T12:00:00Z'});
+ f.window.SNH_CONFIG.supabaseUrl='https://eptbdrwmcwogxcjleudv.supabase.co';
+ const api=f.window.SNHMembershipTrends;
+ await api.render(f.root);
+ assert.match(f.root.text(),/Staging preview/);
+ assert.equal(f.root.all('g').length,3);
+ const stats={account_count:8,basic_count:5,full_access_count:2,volunteer_count:3};
+ f.window.snhSupabase.rpc=async()=>({data:[{...stats,snapshot_date:'2026-10-15',unverified_count:1}]});
+ await api.refresh(new Element('div'),stats,f.root,true);
+ assert.doesNotMatch(f.root.text(),/Staging preview/);
+ assert.match(f.root.text(),/Registered accounts 8/);
+});
