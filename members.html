@@ -423,7 +423,7 @@
           <h4>Website accounts</h4>
           <div id="member-admin-stats" class="members-admin-stats" aria-live="polite"></div>
           <details id="membership-trends"><summary>Membership trends, last 12 months</summary>
-            <div id="membership-trends-content" class="membership-trends-content" aria-live="polite"></div>
+            <div id="membership-trends-content" class="membership-trends-content"></div>
           </details>
           <p class="members-admin-toolbar">
             <button type="button" class="members-sidebar-link" id="member-admin-refresh">Refresh data</button>
@@ -1841,6 +1841,8 @@
         var strong = document.createElement("strong"); strong.textContent = pair[1] == null ? "—" : String(pair[1]);
         var span = document.createElement("span"); span.textContent = pair[0]; p.append(strong, span); memberAdminStats.appendChild(p);
       });
+      void window.SNHMembershipTrends.refresh(memberAdminStats, stats,
+        document.getElementById("membership-trends-content"), trends.open);
       adminRender();
       if (!quiet) memberAdminStatus.textContent = "";
       return true;
