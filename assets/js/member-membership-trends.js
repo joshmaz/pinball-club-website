@@ -34,7 +34,9 @@
   // One authorized request per overview refresh. The chart shares it with the cards.
   let request;
   // Preview the controls on empty staging without writing mock snapshots.
-  function sampleHistory(stats) {
+  // The disclosure can open before the account cards load, or on a retry.
+  // A subsequent overview refresh regenerates the sample from staging counts.
+  function sampleHistory(stats = { account_count: 24, basic_count: 14, full_access_count: 9, volunteer_count: 5 }) {
     const end = today();
     const lastSunday = end - new Date(end).getUTCDay() * day;
     const rows = [];
@@ -61,7 +63,7 @@
     if (result.error || !Array.isArray(result.data)) throw new Error("History unavailable");
     const staging = (window.SNH_CONFIG?.supabaseUrl || window.snhSupabase.supabaseUrl || "")
       .startsWith("https://eptbdrwmcwogxcjleudv.supabase.co");
-    if (staging && !result.data.length && stats) return { rows: sampleHistory(stats), sample: true };
+    if (staging && !result.data.length) return { rows: sampleHistory(stats), sample: true };
     return { rows: result.data, sample: false };
   }
   async function refresh(cards, stats, root, expanded) {

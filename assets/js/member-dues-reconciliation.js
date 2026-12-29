@@ -183,12 +183,6 @@
       element(card, "span", label);
     }
     element(root, "p", "As of " + latest.date + " · " + full + " linked members have Full Access now. People in grace are excluded from coverage.");
-    if (latest.unlinked.length) {
-      const details = element(root, "details");
-      element(details, "summary", "View " + latest.unlinked.length + " covered people without a website link");
-      const list = element(details, "ul");
-      for (const payer of latest.unlinked) element(list, "li", (payer.name || "Unnamed payer") + " · last paid " + payer.last);
-    }
     drawCoverageChart(root, history, rows);
   }
 
