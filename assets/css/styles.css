@@ -3496,31 +3496,6 @@ footer {
   font-weight: 700;
 }
 
-.dues-manual > label,
-.dues-manual > textarea {
-  display: block;
-}
-
-.dues-manual > textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 9rem;
-  padding: .75rem;
-  resize: vertical;
-}
-
-.member-dues-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem;
-  margin-top: .75rem;
-}
-
-.member-dues-actions > button {
-  width: auto;
-}
-
 .ledger-payer {
   border-top: 1px solid #c5d4d4;
   padding: .75rem 0;
@@ -3556,12 +3531,12 @@ footer {
   display: none;
 }
 
-.dues-manual, .paypal-payment-review > div > details {
+.paypal-payment-review > div > details {
   padding: .9rem 0;
   border-top: 1px solid currentColor;
 }
 
-.dues-manual > summary, .paypal-payment-review > div > details > summary {
+.paypal-payment-review > div > details > summary {
   font-weight: 700;
   cursor: pointer;
 }
@@ -3591,39 +3566,6 @@ footer {
   min-width: 0;
   padding: .4rem .55rem;
   font: inherit;
-}
-
-[data-dues-results] > [data-dues-section] + [data-dues-section] {
-  margin-block-start: 1.25rem;
-}
-
-[data-dues-results] > details[data-dues-section] > summary {
-  font-weight: 600;
-}
-
-[data-dues-results] > details[data-dues-section] > details[data-payer],
-[data-dues-results] details[data-payer] > :not(summary) {
-  margin-inline-start: 1.25rem;
-}
-
-[data-dues-results] > details[data-dues-section] > details[data-payer]:first-of-type {
-  margin-block-start: .5rem;
-}
-
-[data-dues-results] details[data-payer] > .member-dues-field {
-  max-inline-size: calc(100% - 1.25rem);
-}
-
-[data-dues-results] .dues-payer-highlight > summary {
-  font-weight: 700;
-}
-
-[data-dues-results] details[data-payer] + details[data-payer] {
-  margin-block-start: .75rem;
-}
-
-[data-dues-results] .member-dues-actions + details[data-dues-section] {
-  margin-block-start: .75rem;
 }
 
 .membership-report-heading {

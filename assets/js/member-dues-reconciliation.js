@@ -1,60 +1,6 @@
 (function () {
   "use strict";
 
-  const headers = ["date", "time", "name", "type", "from email address"];
-  const paymentType = "subscription payment";
-  const unlinked = "unlinked";
-
-  function parse(text) {
-    if (text.length > 500000) throw new Error("Paste at most 500 KB at a time.");
-    const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-    const columns = lines.shift().split("\t").map(value => value.trim().toLowerCase());
-    const indexes = headers.map(header => columns.indexOf(header));
-    if (indexes.includes(-1)) throw new Error("Copy the five column headers and payment rows from the spreadsheet.");
-    if (lines.length > 10000) throw new Error("Paste at most 10,000 rows at a time.");
-
-    const groups = new Map();
-    let skipped = 0;
-    lines.forEach((line, index) => {
-      if (!line.trim()) return;
-      const values = line.split("\t");
-      if (values.length !== columns.length) throw new Error("Check the columns on row " + (index + 2) + ".");
-      const [date, time, name, type, rawEmail] = indexes.map(i => values[i].trim());
-      if (type.toLowerCase() !== paymentType) {
-        skipped++;
-        return;
-      }
-      const email = rawEmail.toLowerCase();
-      if (!/^[^@\s]+@[^@\s]+$/.test(email) || email.length > 254) {
-        throw new Error("Check the payer email on row " + (index + 2) + ".");
-      }
-      const dateParts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(date);
-      const timeParts = /^(\d{1,2}):(\d{2}):(\d{2})(?:\s*(AM|PM))?$/i.exec(time);
-      if (!dateParts || !timeParts) throw new Error("Check the date and time on row " + (index + 2) + ".");
-      const [, month, day, year] = dateParts;
-      const isoDate = [year, month.padStart(2, "0"), day.padStart(2, "0")].join("-");
-      const parsedDate = new Date(isoDate + "T00:00:00Z");
-      let hour = Number(timeParts[1]);
-      const [, , minute, second, meridiem] = timeParts;
-      if (!Number.isFinite(+parsedDate) || parsedDate.toISOString().slice(0, 10) !== isoDate
-          || +minute > 59 || +second > 59 || (meridiem ? hour < 1 || hour > 12 : hour > 23)) {
-        throw new Error("Check the date and time on row " + (index + 2) + ".");
-      }
-      if (meridiem) hour = hour % 12 + (meridiem.toUpperCase() === "PM" ? 12 : 0);
-      const received = isoDate + "T" + [String(hour).padStart(2, "0"), minute, second].join(":");
-      if (!groups.has(email)) groups.set(email, { email, name, dates: new Set(), duplicates: 0 });
-      const group = groups.get(email);
-      if (group.dates.has(received)) group.duplicates++;
-      group.dates.add(received);
-    });
-    return { groups, skipped };
-  }
-
-  function formatPayerName(name) {
-    if (name !== name.toLowerCase()) return name;
-    return name.replace(/(^|[\s\p{Pd}'’])(\p{Ll})/gu, (_, prefix, letter) => prefix + letter.toUpperCase());
-  }
-
   function element(parent, tag, value) {
     const node = document.createElement(tag);
     if (value !== undefined) node.textContent = value;
@@ -87,17 +33,6 @@
     return button;
   }
 
-  async function request(actionName, args = {}) {
-    const { data, error } = await window.snhSupabase.rpc("snh_reconcile_dues", {
-      p_action: actionName, ...args
-    });
-    if (error?.code === "PGRST202") {
-      throw new Error("Dues reconciliation is unavailable until its database migration is applied to this environment.");
-    }
-    if (error) throw new Error(error.message);
-    return data;
-  }
-
   function shiftMonths(date, months, days = 0) {
     const shifted = new Date(date.slice(0, 10) + "T00:00:00Z");
     const day = shifted.getUTCDate();
@@ -106,27 +41,6 @@
     const monthEnd = new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, 0)).getUTCDate();
     shifted.setUTCDate(Math.min(day, monthEnd) + days);
     return shifted.toISOString().slice(0, 10);
-  }
-
-  function overdue(payer) {
-    return payer.member_id && payer.review_enabled && payer.last_received && payer.coverage_through
-      && payer.coverage_through >= shiftMonths(payer.last_received, 1, 7);
-  }
-
-  function paymentActivity(history, dates) {
-    if (!dates.length) return "";
-    if (!history.length) return "New payer";
-    let previous = history.at(-1);
-    let activity = "Previously seen payer";
-    for (const date of dates) {
-      if (date <= previous) continue;
-      if (date.slice(0, 10) >= shiftMonths(previous, 3)) {
-        return "Returning payer · Previous payment " + previous.slice(0, 10);
-      }
-      previous = date;
-      activity = "Regular payer";
-    }
-    return activity;
   }
 
   function membershipPaymentStatus(receipts, monitored, pending, asOf) {
@@ -150,148 +64,8 @@
     return "";
   }
 
-  function canRecordRoutine({ group, payer, review }, checkedPayPalEmails) {
-    return review.activity === "Regular payer" && !group.duplicates
-      && Boolean(payer?.member_id || (checkedPayPalEmails && payer?.roster_name && !review.matches.length));
-  }
-
   function clubDate() {
     return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" }).format(new Date());
-  }
-
-  function renderPayer(parent, group, state, payer, review, reload) {
-    const { saved, dates, matches, status, activity } = review;
-    const section = element(parent, "details");
-    const linkedMember = payer?.member_id ? state.members.find(member => member.id === payer.member_id) : null;
-    const linkLabel = linkedMember?.name
-      ? "Linked to " + linkedMember.name
-      : payer?.member_id ? "Linked member" : "";
-    const dateRange = dates.length
-      ? [...new Set([dates[0].slice(0, 10), dates.at(-1).slice(0, 10)])].join(" to ")
-      : "";
-    const renewalStatus = overdue(payer || {}) ? "Payment overdue for review" : "";
-    const suggestion = payer?.member_id ? "" : matches.length === 1
-      ? "Possible link to " + matches[0].name : matches.length > 1 ? "Multiple possible member links" : "";
-    if (suggestion || activity.startsWith("New") || activity.startsWith("Returning")) section.classList.add("dues-payer-highlight");
-    element(section, "summary", [activity, group.name, group.email, linkLabel, suggestion, status, dateRange, renewalStatus]
-      .filter(Boolean).join(" · "));
-    const history = [...saved].sort();
-    if (history.length) element(section, "p", "Recorded payments: " + history.map(date => date.slice(0, 10)).join(", "));
-    if (group.duplicates) element(section, "p", group.duplicates + " repeated timestamp rows grouped as duplicates. Check these against PayPal.");
-    if (matches.length === 1 && !payer?.member_id) {
-      const source = matches[0].verifiedEmail === group.email ? "verified website email" : "member-provided PayPal email";
-      element(section, "p", "Suggested by " + source + ": " + matches[0].name);
-    }
-    if (matches.length > 1 && !payer?.member_id) {
-      element(section, "p", "Multiple members match this email. Verify the correct member before linking.");
-    }
-
-    const feedback = element(section, "p");
-    feedback.setAttribute("role", "status");
-
-    async function applyPayments(datesToApply, memberId, rosterName = null) {
-      await request("apply", {
-        p_email: group.email, p_dates: datesToApply, p_member: memberId, p_name: rosterName
-      });
-      await reload(datesToApply.length === 1 ? "Payment recorded." : "Payments recorded.", undefined, { row: section });
-    }
-
-    function memberPicker(container, label, allowUnlinked) {
-      const select = field(container, label, "select");
-      element(select, "option", "Choose a member").value = "";
-      if (allowUnlinked) {
-        element(select, "option", "Save payments without linking a member").value = unlinked;
-      }
-      for (const entry of state.members) {
-        const otherPayers = otherPayerEmails(entry.id);
-        const existing = otherPayers.length ? " · Already linked to " + otherPayers.join(", ") : "";
-        const emailLabel = entry.verifiedEmail && entry.verifiedEmail.toLowerCase() !== entry.name.toLowerCase()
-          ? " (" + entry.verifiedEmail + ")" : "";
-        element(select, "option", entry.name + emailLabel + existing).value = entry.id;
-      }
-      select.value = payer?.member_id || (matches.length === 1 && matches[0].verifiedEmail === group.email ? matches[0].id : "");
-      return select;
-    }
-
-    function otherPayerEmails(memberId) {
-      return (state.payerEmailsByMember.get(memberId) || []).filter(email => email !== group.email);
-    }
-
-    function confirmAdditionalLink(memberId) {
-      const otherPayers = otherPayerEmails(memberId);
-      return !otherPayers.length || window.confirm("This website member is already linked to " + otherPayers.join(", ")
-        + ". Link " + group.email + " as an additional PayPal payer?");
-    }
-
-    if (dates.length) {
-      const member = memberPicker(section, "Member for this payer", !payer?.member_id);
-      if (!member.value && payer?.roster_name) member.value = unlinked;
-      member.disabled = Boolean(payer?.member_id);
-      element(section, "p", "Select which new payments to record. Choosing a member links this payer’s full saved history.");
-      const unlinkedFields = element(section, "div");
-      const name = field(unlinkedFields, "Member name to help identify these payments later", "input", "text");
-      name.maxLength = 150;
-      name.value = payer?.roster_name || formatPayerName(group.name || "");
-      name.readOnly = Boolean(payer?.roster_name);
-      element(unlinkedFields, "p", "Payments are saved for later linking. No website account or invitation is created.");
-      const updateUnlinkedFields = () => { unlinkedFields.hidden = member.value !== unlinked; };
-      member.addEventListener("change", updateUnlinkedFields);
-      updateUnlinkedFields();
-      const list = element(section, "ul");
-      const choices = dates.map(date => [date, field(element(list, "li"), date.replace("T", " "), "input", "checkbox")]);
-      action(section, "Select all payments for this payer", () => {
-        for (const [, input] of choices) input.checked = true;
-      }, feedback);
-      const applyFeedback = element(section, "p");
-      applyFeedback.setAttribute("role", "status");
-      action(section, "Apply selected payments", async () => {
-        applyFeedback.textContent = "";
-        const selected = choices.filter(([, input]) => input.checked).map(([date]) => date);
-        if (!selected.length) throw new Error("Select the payments to apply.");
-        if (!member.value) throw new Error("Choose a website member, or select “Save payments without linking a member” above.");
-        if (member.value === unlinked && !name.value.trim()) throw new Error("Enter the member’s name so you can identify the payments later.");
-        if (member.value !== unlinked && !payer?.member_id && !confirmAdditionalLink(member.value)) return;
-        await applyPayments(selected, member.value === unlinked ? null : member.value,
-          member.value === unlinked ? name.value.trim() : null);
-      }, applyFeedback);
-      section.append(applyFeedback);
-    }
-
-    if (payer) {
-      if (payer.roster_name) element(section, "p", "Unlinked payments for " + payer.roster_name + ".");
-      if (payer.last_received) element(section, "p", "Last confirmed payment: " + payer.last_received);
-      const linking = element(section, "details");
-      element(linking, "summary", payer.member_id ? "Correct member link" : "Link payments to a member");
-      const target = memberPicker(linking, "Member for all saved payments", false);
-      action(linking, "Save member link", async () => {
-        if (!target.value) throw new Error("Choose the correct website member.");
-        if (target.value === payer.member_id) throw new Error("Choose a different website member.");
-        const prompt = payer.member_id
-          ? "Move this payer’s entire recorded history to the selected member?"
-          : "Link this payer’s entire recorded history to the selected member?";
-        if (!window.confirm(prompt)) return;
-        if (!confirmAdditionalLink(target.value)) return;
-        await request("relink", { p_email: group.email, p_member: target.value });
-        await reload("Member link saved.", undefined, { row: section });
-      }, feedback);
-    }
-
-    if (payer?.member_id) {
-      const settings = element(section, "details");
-      element(settings, "summary", "Renewal review settings");
-      element(settings, "p", "Enter the last date covered by a complete payment review. Monitoring only flags overdue payments here.");
-      const enabled = field(settings, "Monitor monthly renewal", "input", "checkbox");
-      enabled.checked = payer.review_enabled;
-      const coverage = field(settings, "Payments checked through", "input", "date");
-      coverage.value = payer.coverage_through || "";
-      action(settings, "Save renewal review settings", async () => {
-        await request("review_setting", {
-          p_email: group.email, p_review_enabled: enabled.checked, p_coverage: coverage.value || null
-        });
-        await reload("Renewal review settings saved.");
-      }, feedback);
-    }
-    return section;
   }
 
   async function loadDuesHistory() {
@@ -512,7 +286,7 @@
     const list = element(history, "ul");
     for (const row of recent) {
       const item = element(list, "li");
-      const source = row.kind === "manual" ? "Manual import" : row.kind === "family" ? "PayPal family payment" : "PayPal";
+      const source = row.kind === "manual" ? "Manual payment" : row.kind === "family" ? "PayPal family payment" : "PayPal";
       element(item, "strong", date(row.received) + " · " + source);
       element(item, "div", "Coverage · " + date(row.coverage_start || row.received) + " – " + date(through(row)));
     }
@@ -562,16 +336,9 @@
   const panel = document.getElementById("member-dues-reconciliation");
   if (!panel) return;
 
-  const input = panel.querySelector("textarea");
-  const status = panel.querySelector("[data-dues-status]");
-  const results = panel.querySelector("[data-dues-results]");
   const paypalImport = panel.querySelector("[data-paypal-import]");
   const staging = (window.SNH_CONFIG?.supabaseUrl || window.snhSupabase?.supabaseUrl || "")
     .startsWith("https://eptbdrwmcwogxcjleudv.supabase.co");
-  if (staging) panel.querySelector(".dues-manual > summary").textContent =
-    "Sample records and manual spreadsheet import · separate from PayPal";
-  const preview = panel.querySelector("[data-dues-preview]");
-  let groups = new Map();
   let generation = 0;
   const overview = document.getElementById("dues-overview");
   let authorized = false;
@@ -592,7 +359,6 @@
   let openDues = duesRoute.get("panel") === "member-admin" && duesRoute.get("tab") === "dues";
   let reviewGeneration = 0;
   let reportThrough = "";
-  const bulkFeedback = new Map();
 
   function selectTab(tab) {
     const active = authorized ? tab : directoryTab;
@@ -603,7 +369,7 @@
       tabPanel.hidden = !selected;
     }
     if (active === duesTab && !loaded) render().catch(error => {
-      if (authorized && !panel.hidden) status.textContent = error.message;
+      if (authorized && !panel.hidden) paypalImport.textContent = error.message;
     });
     if (active === reviewTab) void renderMembershipReview();
   }
@@ -667,7 +433,7 @@
       }
       const asOf = reportThrough || cutoff;
       const snapshot = coverageSnapshot(state.credits.filter(row => row.received <= today), asOf);
-      const reliable = state.health === "current" && !!state.cutoff && !state.masked && !state.pending && !groups.size;
+      const reliable = state.health === "current" && !!state.cutoff && !state.masked && !state.pending;
       const reportDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" })
         .format(new Date(asOf + "T00:00:00Z"));
       reviewCutoff.textContent = "Reviewing dues through " + reportDate;
@@ -877,7 +643,7 @@
       const { data, error } = await window.snhSupabase.rpc(rpc, args || {});
       if (error) throw new Error(error.message);
       if (!authorized || !panel.isConnected) return;
-      if (args && targets) return render("Decision saved. Coverage refreshed.", null,
+      if (args && targets) return render("Decision saved. Coverage refreshed.",
         { ledger: targets.get(String(args.p_anchor))?.dataset.payerId });
       if (args && overviewRows) void refreshOverview(overviewRows);
       const expanded = new Set(Array.from(body.children).filter(section => section.open).map(section => section.id));
@@ -936,11 +702,8 @@
           if (target) payments.hidden = true;
           element(payments, "summary", "Payment history (" + row.n + ")");
           const list = element(payments, "ul");
-          const matches = new Set(row.manual_event_ids || []);
           for (let i = row.dates.length - 1; i >= 0; i--) {
-            const matched = matches.has(row.event_ids?.[i]);
-            element(list, "li", date(row.dates[i]) + " · " + method + " · " + amount +
-              (matched ? " · Also in manual history · No duplicate credit" : ""));
+            element(list, "li", date(row.dates[i]) + " · " + method + " · " + amount);
           }
           if (key === "routine") {
             const message = element(line, "p");
@@ -1073,8 +836,7 @@
             ? " · " + counts.added + " new · " + counts.changed + " updated · " + counts.unchanged + " unchanged"
             : " · Breakdown unavailable for this run"));
         }
-        element(info, "p", data.total + " historical events stored across all imports.");
-        if (!staging && !targets) element(info, "p", data.matched + " possible manual matches.");
+        element(info, "p", data.total + " events in PayPal sync history.");
         await showPayPalReview(container, staging ? [] : members, state === "current", targets);
       }
     } catch {
@@ -1114,7 +876,7 @@
         p_action: actionName, p_data: { ...payload, request: crypto.randomUUID() }
       });
       if (error) throw new Error(error.message);
-      await render("Payment history updated.", null, { ledger: id });
+      await render("Payment history updated.", { ledger: id });
     }
     function options(select) {
       for (const m of members) element(select, "option", m.name).value = m.id;
@@ -1202,7 +964,7 @@
         for (const p of r.people) element(item,"div",label(p)+" · "+p.start+" – "+shiftMonths(p.start,p.months,-1));
         if (r.historical && r.kind!=="family") {
           const box=element(item,"details");
-          element(box,"summary",r.revision?"Edit correction":"Correct historical payment");
+          element(box,"summary",r.revision?"Edit correction":"Correct payment");
           const kind=field(box,"Count payment as","select");
           element(kind,"option","Choose a correction").value="";
           for (const key of ["dues","gift","other"]) element(kind,"option",paypalKinds[key]).value=key;
@@ -1250,247 +1012,31 @@
     await showPayPalStatus(info,members,targets);
   }
 
-  async function render(message, previewImport, focusTarget) {
+  async function render(message, focusTarget) {
     const current = ++generation;
-    if (staging || (window.SNH_CONFIG?.supabaseUrl || window.snhSupabase?.supabaseUrl || "")
-      .startsWith("https://dawypferbucqanrkcdkj.supabase.co")) {
-      panel.querySelector(".dues-manual").hidden = true;
-      paypalImport.replaceChildren();
-      element(paypalImport,"h3","Payment ledger");
-      element(paypalImport,"p",staging
-        ? "Staging · Payer numbers and sample links protect member identities. Changes here affect staging only."
-        : "Review payments, match members or record cash and checks. Changes to dues leave website access unchanged.");
-      const notice=element(paypalImport,"p","Loading payment history…");
-      try {
-        const rows=await window.SNHMemberPortal.listMembersForAdmin();
-        if (current!==generation || !authorized) return;
-        const members=rows.map(row=>({id:row.member_id,name:window.SNHMemberPortal.adminMemberName(row)}))
-          .sort((a,b)=>a.name.localeCompare(b.name));
-        void refreshOverview(rows);
-        await renderLedger(paypalImport,members,current,message,focusTarget?.ledger);
-        notice.remove();
-        loaded=current===generation;
-      } catch (e) { notice.textContent=e.message || "Refresh to retry."; loaded=false; }
-      return;
-    }
-    const open = results.querySelector("details[data-payer][open]");
-    const previousFocus = document.activeElement;
-    const restoreFocus = focusTarget && (previousFocus === document.body || results.contains(previousFocus));
-    const previousSection = focusTarget?.row?.closest("[data-dues-section]")?.dataset.duesSection;
-    const payerToFocus = focusTarget?.row?.dataset.payer;
-    const nextPayer = focusTarget?.row?.nextElementSibling?.dataset.payer;
-    const [state, paymentEmails, directoryRows] = await Promise.all([
-      request("load"),
-      window.snhSupabase.rpc("snh_dues_payment_email_suggestions"),
-      window.SNHMemberPortal.listMembersForAdmin()
-    ]);
-    if (current !== generation || !authorized) return;
-    loaded = true;
-    if (directoryRows) void refreshOverview(directoryRows);
-    const names = new Map((directoryRows || []).map(row => [
-      row.member_id, window.SNHMemberPortal.adminMemberName(row)
-    ]));
-    state.members = state.members.map(member => ({ ...member, name: names.get(member.id) || member.name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    state.payerEmailsByMember = new Map();
-    for (const payer of state.payers) {
-      if (!payer.member_id) continue;
-      const emails = state.payerEmailsByMember.get(payer.member_id) || [];
-      emails.push(payer.email);
-      state.payerEmailsByMember.set(payer.member_id, emails);
-    }
-    const payers = new Map(state.payers.map(payer => [payer.email, payer]));
-    const visible = new Map(groups);
-    for (const email of payers.keys()) {
-      const payer = payers.get(email);
-      if (!visible.has(email)) visible.set(email, { email, name: payer?.roster_name, dates: [] });
-    }
-    const queue = [];
-    const linkedRoutine = [];
-    const unlinkedRoutine = [];
-    const waiting = [];
-    const completed = [];
-    const membersByEmail = new Map();
-    for (const member of state.members) {
-      const emails = new Set([member.verifiedEmail, paymentEmails.data?.[member.id]]);
-      for (const email of emails) {
-        if (!email) continue;
-        const matches = membersByEmail.get(email) || [];
-        matches.push(member);
-        membersByEmail.set(email, matches);
-      }
-    }
-
-    let newPayments = 0;
-    for (const group of visible.values()) {
-      const payer = payers.get(group.email);
-      const saved = new Set(state.receipts[group.email] || []);
-      const dates = [...group.dates].sort().filter(date => !saved.has(date));
-      const matches = membersByEmail.get(group.email) || [];
-      if (previewImport?.groups.has(group.email)) newPayments += dates.length;
-      const review = { saved, dates, matches, activity: paymentActivity([...saved].sort(), dates) };
-      const entry = { group, payer, review };
-      if (dates.length) {
-        if (canRecordRoutine(entry, !paymentEmails.error)) {
-          review.status = dates.length + " to record";
-          (payer.member_id ? linkedRoutine : unlinkedRoutine).push(entry);
-        } else {
-          review.status = dates.length + " to review";
-          queue.push(entry);
-        }
-      } else if (payer && !payer.member_id && matches.length) {
-        review.status = "Needs member link";
-        queue.push(entry);
-      } else if (payer && !payer.member_id) {
-        review.status = "Waiting for member link";
-        waiting.push(entry);
-      } else {
-        review.status = "Recorded";
-        completed.push(entry);
-      }
-    }
-
-    const openSections = new Set([...results.querySelectorAll("details[data-dues-section][open]")]
-      .map(section => section.dataset.duesSection));
-    results.replaceChildren();
-    if (!paypalImport.children.length) void showPayPalStatus(element(paypalImport, "section"), state.members);
-
-    function showEntries(container, entries) {
-      for (const { group, payer, review } of entries) {
-        const section = renderPayer(container, group, state, payer, review, render);
-        section.dataset.payer = group.email;
-        section.setAttribute("name", "dues-payers");
-        section.open = open?.dataset.payer === group.email
-          && open.closest("[data-dues-section]").dataset.duesSection === container.dataset.duesSection;
-      }
-    }
-
-    function showSection(key, title, entries, parent = results) {
-      if (!entries.length) return;
-      const section = element(parent, "details");
-      section.dataset.duesSection = key;
-      section.open = openSections.has(key);
-      element(section, "summary", title + " (" + entries.length + ")");
-      showEntries(section, entries);
-    }
-
-    function showRoutine(key, title, routine, linked) {
-      if (!routine.length && !bulkFeedback.has(key)) return;
-      const paymentCount = routine.reduce((count, entry) => count + entry.review.dates.length, 0);
-      const section = element(results, "section");
-      section.dataset.duesSection = key;
-      element(section, "h3", title);
-      const feedback = element(section, "p", bulkFeedback.get(key));
-      feedback.setAttribute("role", "status");
-      feedback.dataset.bulkFeedback = key;
-      feedback.tabIndex = -1;
-      if (!routine.length) return;
-      const actions = element(section, "div");
-      actions.className = "member-dues-actions";
-      section.insertBefore(actions, feedback);
-      element(actions, "span", routine.length + (routine.length === 1 ? " payer · " : " payers · ")
-        + paymentCount + (paymentCount === 1 ? " payment" : " payments"));
-      action(actions, linked ? "Record all linked payments" : "Record all without linking", async () => {
-        if (!window.confirm("Record " + paymentCount + (paymentCount === 1 ? " payment" : " payments")
-          + (linked ? " for linked payers?" : " without linking them to website members?"))) return;
-        const batch = groups;
-        feedback.textContent = "Recording payments…";
-        let recorded = 0;
-        const failures = [];
-        for (const { group, payer, review } of routine) {
-          try {
-            const result = await request("apply", {
-              p_email: group.email, p_dates: review.dates, p_member: payer.member_id, p_name: payer.roster_name
-            });
-            recorded += result.added;
-          } catch (error) {
-            failures.push(group.email + " (" + error.message + ")");
-          }
-        }
-        const outcome = recorded + (recorded === 1 ? " payment recorded." : " payments recorded.");
-        if (batch !== groups || !authorized) return;
-        const message = outcome + (failures.length ? " Could not record payments for " + failures.join("; ") + "." : "");
-        feedback.textContent = message;
-        bulkFeedback.set(key, message);
-        await render(undefined, undefined, { bulk: key });
-      }, feedback, "club-button");
-      showSection(key, "Show payers", routine, section);
-    }
-
-    if (visible.size) {
-      const active = element(results, "section");
-      active.dataset.duesSection = "active";
-      element(active, "h3", "Needs review (" + queue.length + ")");
-      if (!queue.length) element(active, "p", "No payers need review right now.");
-      if (paymentEmails.error) {
-        element(active, "p", "PayPal profile email matches could not be checked. Reload before bulk recording unlinked payments.");
-      }
-      showEntries(active, queue);
-      showRoutine("routine-linked", "Regular linked payers", linkedRoutine, true);
-      showRoutine("routine-unlinked", "Regular unlinked payers", unlinkedRoutine, false);
-      showSection("waiting", "Waiting", waiting);
-      showSection("completed", "Completed", completed);
-    }
-    if (previewImport) {
-      const payerCount = previewImport.groups.size;
-      const skipped = previewImport.skipped;
-      const outcome = !payerCount ? "No subscription payments found in the pasted data."
-        : !newPayments ? "All subscription payments in the pasted data are already recorded."
-        : newPayments + (newPayments === 1 ? " new payment to review." : " new payments to review.");
-      status.textContent = outcome + " " + payerCount + (payerCount === 1 ? " payer group." : " payer groups.")
-        + " " + skipped + (skipped === 1 ? " non-subscription row skipped." : " non-subscription rows skipped.");
-    } else {
-      status.textContent = message || (visible.size ? "" : "No saved reconciliation records.");
-    }
-    if (restoreFocus && panel.getClientRects().length
-      && (document.activeElement === document.body || document.activeElement === previousFocus)) {
-      let target;
-      if (focusTarget.bulk) {
-        target = results.querySelector('[data-bulk-feedback="' + focusTarget.bulk + '"]');
-      } else {
-        const container = [...results.querySelectorAll("[data-dues-section]")].reverse()
-          .find(section => section.dataset.duesSection === previousSection);
-        const rows = [...(container?.querySelectorAll("details[data-payer]") || [])];
-        const row = rows.find(entry => entry.dataset.payer === payerToFocus)
-          || rows.find(entry => entry.dataset.payer === nextPayer);
-        target = row?.querySelector("summary") || container?.querySelector(":scope > h3, :scope > summary")
-          || results.querySelector('section[data-dues-section="active"] > h3');
-      }
-      if (target) {
-        if (target.tagName === "H3") target.tabIndex = -1;
-        target.focus();
-      }
-    }
+    paypalImport.replaceChildren();
+    element(paypalImport,"h3","Payment ledger");
+    element(paypalImport,"p",staging
+      ? "Staging · Payer numbers and sample links protect member identities. Changes here affect staging only."
+      : "Review payments, match members or record cash and checks. Changes to dues leave website access unchanged.");
+    const notice=element(paypalImport,"p","Loading payment history…");
+    try {
+      const rows=await window.SNHMemberPortal.listMembersForAdmin();
+      if (current!==generation || !authorized) return;
+      const members=rows.map(row=>({id:row.member_id,name:window.SNHMemberPortal.adminMemberName(row)}))
+        .sort((a,b)=>a.name.localeCompare(b.name));
+      void refreshOverview(rows);
+      await renderLedger(paypalImport,members,current,message,focusTarget?.ledger);
+      notice.remove();
+      loaded=current===generation;
+    } catch (e) { notice.textContent=e.message || "Refresh to retry."; loaded=false; }
   }
 
   function clear() {
     paypalImport.replaceChildren();
     generation++;
-    groups = new Map();
-    bulkFeedback.clear();
-    input.value = "";
-    results.replaceChildren();
-    status.textContent = "";
   }
 
-  preview.addEventListener("click", async () => {
-    preview.disabled = true;
-    try {
-      const parsed = parse(input.value);
-      groups = parsed.groups;
-      bulkFeedback.clear();
-      await render(undefined, parsed);
-      input.value = "";
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      preview.disabled = false;
-    }
-  });
-  panel.querySelector("[data-dues-clear]").addEventListener("click", () => {
-    clear();
-    render("Pasted data cleared.").catch(error => { status.textContent = error.message; });
-  });
   window.SNHDuesReconciliation = {
     renderMemberPayments,
     refreshOverview,
