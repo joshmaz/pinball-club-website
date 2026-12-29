@@ -181,6 +181,8 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await query("insert into public.member_roles values ($1,'club_admin')", [uid(7)]);
 
     await db.exec(await readMigration('20261224010000_alias_member_labels.sql'));
+    await db.exec(await readMigration('20261229181759_inbox_receiving_address.sql'));
+    await db.exec(await readMigration('20261229192130_directory_routing.sql'));
     const directory = (edit, webmaster) => value('select public.snh_alias_directory($1,$2)', [edit, webmaster]);
     const save = (address, options = {}) => value(
       'select public.snh_save_alias($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -197,6 +199,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
 
     await db.exec('set role authenticated');
     await assert.rejects(directory(true, true), { code: '42501' });
+    await assert.rejects(value('select public.snh_routing_snapshot()'), { code: '42501' });
     await assert.rejects(value('select public.snh_operations_forward_usage()'), { code: '42501' });
     await assert.rejects(save(alias, { member }), { code: '42501' });
     await db.exec('reset role');
@@ -207,6 +210,11 @@ test('alias routing isolates private mail and tracks one accepted forward across
       await query('insert into public.members(id,user_id,display_name) values ($1,$1,$2)', [uid(id), `alias${id}@example.org`]);
     }
     const choices = (await directory(true, true)).members;
+    const lease = uid(998);
+    assert.ok(await value('select public.snh_routing_snapshot($1)', [lease]));
+    assert.equal(await value('select public.snh_routing_snapshot($1)', [uid(999)]), null);
+    assert.equal(await value("select public.snh_routing_finish($1,'[]')", [uid(999)]), false);
+    assert.equal(await value("select public.snh_routing_finish($1,'[]')", [lease]), true);
     assert.equal(choices.find(c => c.id === member).name, 'Fixture Member — verified@example.org');
     assert.equal(choices.find(c => c.name === 'Club member — alias901@example.org').id, uid(901));
     const selected = choices.find(c => c.name === 'Club member — alias902@example.org');
