@@ -22,7 +22,20 @@ begin
   if plans<>1 then raise exception 'Invalid digest'; end if;
   if private.run_dues_notices(false,t)<>1 then raise exception 'No monthly preview'; end if;
   if private.run_dues_notices(false,t+interval '1 hour')<>0 then raise exception 'Duplicate digest'; end if;
-  if private.dues_health(t+interval '7 hours')<>'failed' then raise exception 'Missed job undetected'; end if;
+  if exists (
+    select 1 from generate_series('2026-01-01'::date,'2026-12-31'::date,interval '1 day') d
+    cross join (values (10),(11),(22),(23)) as candidate(h)
+    cross join lateral (select (d::date+h*interval '1 hour') at time zone 'UTC' as moment) c
+    group by d having array_agg(extract(hour from moment at time zone 'America/New_York')::int order by h)
+      filter(where private.paypal_sync_due(moment)) is distinct from array[6,18]
+  ) then raise exception 'Wrong local sync hours'; end if;
+  if private.dues_health(t+interval '17 hours 59 minutes')<>'current'
+    or private.dues_health(t+interval '18 hours')<>'failed'
+    or private.dues_health(t+interval '35 hours 59 minutes')<>'failed'
+    or private.dues_health(t+interval '36 hours')<>'stale'
+    then raise exception 'Incorrect twice-daily health thresholds'; end if;
+  if not exists(select from private.dues_notice_plan(t+interval '36 hours')
+    where condition='stale' and subject like '%36-hour%') then raise exception 'Missing escalation'; end if;
   update private.paypal_jobs set failed_at=t+interval '2 hours';
   if private.run_dues_notices(false,t+interval '2 hours')<>1 then raise exception 'Missing failure alert'; end if;
   if private.run_dues_notices(false,t+interval '3 hours')<>0 then raise exception 'Repeated failure'; end if;

@@ -217,7 +217,9 @@
   function paypalJobs(parent) {
     paypalSummary(parent);
     if (!paypal) return;
-    el('p', 'Schedule · ' + (paypal.schedule === '17 * * * *' ? 'Hourly at :17' : paypal.schedule || 'Not configured'), parent);
+    const schedule = paypal.schedule === '0 10,11,22,23 * * *' ? '6 AM and 6 PM Eastern' : paypal.schedule;
+    el('p', 'Schedule · ' + (schedule || 'Not configured'), parent);
+    el('p', 'Warning after 18 hours without a successful sync · Stale after 36 hours. A sync with zero payments is successful.', parent);
     el('p', 'Last attempt · ' + date(paypal.started), parent);
     if (paypal.duration != null) el('p', 'Last successful run took ' + paypal.duration + ' seconds', parent);
     el('p', 'Failures since last success · ' + (paypal.failures + Number(paypal.timeout)), parent);
