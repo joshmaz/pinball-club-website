@@ -1,0 +1,13 @@
+-- Use an authorized read-only connection. Keep hashed joins in memory only.
+begin read only;
+-- decisions (items)
+with src as (
+ select 'manual' origin,left(encode(sha256(convert_to(payer_email||'|'||floor(extract(epoch from received at time zone 'America/Los_Angeles'))::bigint,'UTF8')),'hex'),24) ref,left(encode(sha256(convert_to(payer_email,'UTF8')),'hex'),24) mail,null::date starts,1 months,null::int gross,null::int dues,null::text extra,'dues' kind,null::text[] family,null::text rule,null::int rate,received::date dt,null::int[] shares from private.dues_receipts
+ union all select 'history',left(encode(sha256(convert_to(txn,'UTF8')),'hex'),24),left(encode(sha256(convert_to(payer_email,'UTF8')),'hex'),24),coverage_start,months_paid,(gross*100)::int,(dues*100)::int,extra_kind,case when cardinality(beneficiaries)>0 then 'family' when months_paid>1 then 'special' else 'dues' end,array(select left(encode(sha256(convert_to(lower(trim(v)),'UTF8')),'hex'),24) from unnest(beneficiaries)v),null,null,(initiated at time zone 'America/New_York')::date,null from private.dues_history_2026
+ union all select 'sync',left(encode(sha256(convert_to(e.txn,'UTF8')),'hex'),24),left(encode(sha256(convert_to(e.email,'UTF8')),'hex'),24),s.coverage_start,coalesce(s.months_paid,1),(e.gross*100)::int,case when s.classification in ('dues','special','family') then (e.gross*100)::int else 0 end,null,s.classification,array(select left(encode(sha256(convert_to(lower(trim(v->>'roster')),'UTF8')),'hex'),24) from jsonb_array_elements(s.split)v),case when s.decision is not null then s.anchor::text end,(s.monthly_rate*100)::int,(e.initiated at time zone 'America/New_York')::date,array(select ((v->>'amount')::numeric*100)::int from jsonb_array_elements(s.split)v) from private.paypal_series s join private.paypal_events e on e.event_id=any(s.event_ids)
+) select json_agg(json_build_array(origin,ref,mail,starts,months,gross,dues,extra,kind,family,rule,rate,dt,shares)) items from src;
+-- links
+select left(encode(sha256(convert_to(email,'UTF8')),'hex'),24) mail,left(encode(sha256(convert_to(member_id::text,'UTF8')),'hex'),24) member,review_enabled enabled,coverage_through until_date from private.dues_payers;
+-- before (items)
+select json_agg(json_build_array(left(encode(sha256(convert_to(email,'UTF8')),'hex'),24),case when kind='family' then left(encode(sha256(convert_to(lower(trim(label)),'UTF8')),'hex'),24) end,left(encode(sha256(convert_to(member_id::text,'UTF8')),'hex'),24),received,coalesce(coverage_start,received),coalesce(months_paid,1),left(encode(sha256(convert_to(payer_key,'UTF8')),'hex'),24),left(encode(sha256(convert_to(coalesce(member_id::text,roster_key),'UTF8')),'hex'),24),monitored)) items from private.dues_coverage;
+rollback;
