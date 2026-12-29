@@ -1074,7 +1074,7 @@
             : " · Breakdown unavailable for this run"));
         }
         element(info, "p", data.total + " historical events stored across all imports.");
-        if (!staging) element(info, "p", data.matched + " possible manual matches.");
+        if (!staging && !targets) element(info, "p", data.matched + " possible manual matches.");
         await showPayPalReview(container, staging ? [] : members, state === "current", targets);
       }
     } catch {
@@ -1095,7 +1095,8 @@
   }
 
   async function renderLedger(root, members, current, message, reopen) {
-    const { data, error } = await window.snhSupabase.rpc("snh_stage_ledger");
+    const ledgerRpc = staging ? "snh_stage_ledger" : "snh_payment_ledger";
+    const { data, error } = await window.snhSupabase.rpc(ledgerRpc);
     if (current !== generation || !authorized) return;
     if (error || !Array.isArray(data)) throw new Error(error?.message || "Payment ledger unavailable.");
     const payers = ledgerGroups(data);
@@ -1105,8 +1106,11 @@
     const feedback = element(root, "p", message || "");
     feedback.setAttribute("role", "status");
     const label = person => names.get(person.member) || person.name;
+    const payerName = g => staging ? g.id : g.rows.find(row=>row.name)?.name
+      || g.rows.find(row=>row.email)?.email || label(g.people.get(g.id) || {})
+      || "Manual payer " + g.rows.at(-1).id;
     async function save(actionName, payload, id) {
-      const { error } = await window.snhSupabase.rpc("snh_stage_ledger", {
+      const { error } = await window.snhSupabase.rpc(ledgerRpc, {
         p_action: actionName, p_data: { ...payload, request: crypto.randomUUID() }
       });
       if (error) throw new Error(error.message);
@@ -1122,7 +1126,7 @@
     element(payer, "option", "New unlinked payer · assign a number").value = "new";
     for (const g of payers) {
       const p = g.people.get(g.id);
-      if (p && g.people.size===1) element(payer, "option", g.id + " · " + label(p)).value=g.id;
+      if (p && g.people.size===1) element(payer, "option", [...new Set([payerName(g),label(p)])].join(" · ")).value=g.id;
     }
     const member = field(add, "Website member", "select");
     element(member, "option", "Select member").value = "";
@@ -1142,7 +1146,7 @@
       if (!payer.value && !member.value) throw new Error("Choose a payer or member.");
       if (![paid,amount,months].every(n => n.value && n.checkValidity())) throw new Error("Check the date, amount and months.");
       const cents=Math.round(Number(amount.value)*100);
-      const name=payer.value==="new" ? "a new unlinked payer" : payer.value || names.get(member.value);
+      const name=payer.value ? payer.selectedOptions[0].textContent : names.get(member.value);
       if (window.confirm("Record " + money(cents) + " for " + name + " on " + paid.value + "?"))
         await save("manual",{payer:payer.value==="new"?null:payer.value, unlinked:payer.value==="new"?"yes":"no",
           member:payer.value?null:member.value, origin:source.value,
@@ -1162,11 +1166,14 @@
       line.className="ledger-payer"; line.dataset.payerId=g.id;
       const people=[...g.people.values()];
       const latest=g.rows.find(r=>r.kind!=="void") || g.rows[0];
-      const heading=[g.id,...people.map(label).filter(n=>n!=="Payer "+g.id),
+      const display=payerName(g);
+      const addresses=staging ? [] : [...new Set(g.rows.map(r=>r.email).filter(Boolean))];
+      const heading=[display,...people.map(label).filter(n=>n!==display && n!=="Payer "+g.id),
         g.pending?"Needs review":people.some(p=>!p.member)?"Unlinked":people.length?"Linked":"No dues",
         latest.date,money(latest.cents)].join(" · ");
       element(line,"summary",heading);
-      rows.push({line,g,heading,unlinked:people.some(p=>!p.member)});
+      if (addresses.length) element(line,"p","PayPal email · "+addresses.join(", "));
+      rows.push({line,g,heading:[heading,...addresses].join(" "),unlinked:people.some(p=>!p.member)});
       for(const p of people) {
         const box=element(line,"details");
         element(box,"summary",label(p)+" · "+(p.member?"Correct member link":"Link to a website member"));
@@ -1245,11 +1252,14 @@
 
   async function render(message, previewImport, focusTarget) {
     const current = ++generation;
-    if (staging) {
+    if (staging || (window.SNH_CONFIG?.supabaseUrl || window.snhSupabase?.supabaseUrl || "")
+      .startsWith("https://dawypferbucqanrkcdkj.supabase.co")) {
       panel.querySelector(".dues-manual").hidden = true;
       paypalImport.replaceChildren();
       element(paypalImport,"h3","Payment ledger");
-      element(paypalImport,"p","Staging · Payer numbers and sample links protect member identities. Changes here affect staging only.");
+      element(paypalImport,"p",staging
+        ? "Staging · Payer numbers and sample links protect member identities. Changes here affect staging only."
+        : "Review payments, match members or record cash and checks. Changes to dues leave website access unchanged.");
       const notice=element(paypalImport,"p","Loading payment history…");
       try {
         const rows=await window.SNHMemberPortal.listMembersForAdmin();
