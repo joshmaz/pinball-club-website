@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reconcileRoutes, syncRoutes, provider} from '../supabase/functions/_shared/directory-routing.mjs';
+
+const address = 'alias@snhpinballclub.com';
+const destination = 'member@example.org';
+const active = {address,destination,enabled:true,rule:'existing'};
+const drop = {enabled:true,matchers:[{type:'all'}],actions:[{type:'drop'}]};
+function forward(email=destination,id='existing'){
+  return {id,enabled:true,matchers:[{type:'literal',field:'to',value:address}],
+    actions:[{type:'forward',value:[email]}]};
+}
+function fixture(existing=[],targets=[{email:destination,verified:'now'}]){
+  const log=[];
+  const api={
+    rules: async()=>[...existing,drop],
+    destinations:async()=>targets,
+    forward:async(id,alias,email)=>{
+      assert.equal(alias,address);
+      log.push(id?'update':'create');
+      existing=[forward(email,id||'new')];
+      return {result:existing[0]};
+    },
+    remove:async id=>{assert.equal(id,'existing');log.push('remove');existing=[];},
+    verify:async email=>{assert.equal(email,destination);log.push('verify');}
+  };
+  const run=async(row=active,apply=true,current)=> (await reconcileRoutes([row],api,apply,current))[0];
+  return {run,api,log};
+}
+test('adopts matching rules without writing, then stays idempotent',async()=>{
+  const {run,log}=fixture([forward()]);
+  for(const shared of [true,false]){
+    const row={...active,shared,rule:null};
+    assert.equal((await run(row,false)).status,'adopt');
+    assert.deepEqual(await run(row),{address,rule:'existing',status:'active'});
+    assert.equal((await run()).status,'active');
+  }
+  assert.deepEqual(log,[]);
+});
+test('does not own divergent, duplicate, shared or reassigned rules',async()=>{
+  for(const rules of [[forward('other@example.org')],[forward(),forward()]]){
+    const {run,log}=fixture(rules);
+    assert.equal((await run({...active,rule:null})).status,'conflict');
+    assert.equal((await run({...active,shared:true})).status,'conflict');
+    assert.deepEqual(log,[]);
+  }
+  const {run,log}=fixture([forward('other@example.org','unowned')]);
+  assert.equal((await run()).status,'conflict');
+  assert.deepEqual(log,[]);
+});
+test('removes old destination before verification, waits and activates once',async()=>{
+  const targets=[];
+  const {run,log}=fixture([forward('former@example.org')],targets);
+  assert.equal((await run(active,false)).status,'remove');
+  assert.deepEqual(log,[]);
+  const next={...active,...await run()};
+  assert.equal(next.status,'pending');
+  assert.equal((await run(next)).status,'pending');
+  targets[0].verified='now';
+  assert.equal((await run(next)).status,'active');
+  assert.deepEqual(log,['remove','verify','create']);
+});
+test('verified destination changes, suspension, eligibility loss and retry',async()=>{
+  const {run,api,log}=fixture([forward('old@example.org')]);
+  assert.equal((await run()).status,'active');
+  assert.deepEqual(log,['update']);
+  const disabled={...active,destination:null,enabled:false};
+  const remove=api.remove;
+  api.remove=async()=>{ throw Error('timeout'); };
+  assert.equal((await run(disabled)).status,'revocation');
+  api.remove=remove;
+  assert.equal((await run(disabled)).status,'disabled');
+  assert.equal((await run({...active,destination:null})).status,'ineligible');
+  assert.deepEqual(log,['update','remove']);
+});
+test('no writes on stale data, unsafe catch-all or staging',async()=>{
+  const {run,api,log}=fixture();
+  await run(active,true,async()=>false);
+  api.rules=async()=>[];
+  assert.equal((await run()).status,'unsafe');
+  await assert.rejects(syncRoutes({},true,{get:()=> 'staging'}),/not configured/);
+  assert.deepEqual(log,[]);
+});
+test('reads all destination pages before deciding verification',async()=>{
+  const client=provider('fixture',async url=>{
+    const page=new URL(url).searchParams.get('page');
+    return Response.json({success:true,result:[page],result_info:{total_count:2}});
+  });
+  assert.deepEqual(await client.destinations(),['1','2']);
+});

@@ -384,6 +384,8 @@ test('Address Directory roles are enforced at the Edge Function', async t => {
   assert.equal(directory.editable,false);
   assert.equal(directory.webmaster,false);
   assert.equal((await inbox.request(memberRoute)).status,403);
+  assert.equal((await inbox.request({action:'alias_sync'})).status,403);
+  assert.equal((await inbox.request({action:'alias_preview'})).status,403);
   assert.equal((await inbox.request(externalRoute)).status,403);
   assert.equal((await inbox.request({ action:'alias_test', address })).status,403);
 
@@ -391,6 +393,7 @@ test('Address Directory roles are enforced at the Edge Function', async t => {
     SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co', EMAIL_FORWARD_FROM:'forward@snhpinballclub.com',
     RESEND_API_KEY:'fixture-key', NOTIFICATION_TEST_EMAIL:'test@example.org'}});
   const editable = await (await admin.request({ action:'alias_directory' })).json();
+  assert.equal((await admin.request({action:'alias_sync'})).status,403);
   assert.equal(editable.editable,true);
   assert.equal(editable.webmaster,true);
   assert.equal((await admin.request(memberRoute)).status,200);

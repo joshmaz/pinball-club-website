@@ -1,4 +1,5 @@
 import { isFeatureEnabled } from "../_shared/feature-flags.mjs";
+import { syncRoutes } from "../_shared/directory-routing.mjs";
 import { loadInboxFixtures } from "../inbound-email/inbox-fixture.mjs";
 import { sendInboundSample } from "../inbound-email/send-sample.ts";
 import { forwardReceived, mailbox, sendForwardPayload } from "../inbound-email/forward.mjs";
@@ -59,8 +60,29 @@ Deno.serve(async req => {
       return json({ preference });
     }
     // The existing RPC calls the external-edit capability p_webmaster.
+    const liveRoutes = url === "https://dawypferbucqanrkcdkj.supabase.co";
+    if (action === "alias_preview" || action === "alias_sync") {
+      if (!clubAdmin || !liveRoutes) return json({ error: "Live routing requires a production administrator." }, 403);
+      try {
+        return json({ routing: await syncRoutes(db, action === "alias_sync") });
+      } catch {
+        return json({ error: "Cloudflare sync is busy or unavailable. Retry shortly." }, 503);
+      }
+    }
     if (action === "alias_directory") {
       const result = await db.rpc("snh_alias_directory", { p_edit: clubAdmin, p_webmaster: clubAdmin });
+      if (clubAdmin && !result.error && liveRoutes) {
+        const state = await db.rpc("snh_routing_snapshot", { p_owner: null });
+        if (state.error) return json({ error: "Routing status unavailable." }, 503);
+        const rows = state.data || [];
+        result.data.routing = Object.fromEntries(rows.map((r: {address:string,status:string}) => [r.address,r.status]));
+        result.data.checked = rows[0]?.checked;
+        result.data.live = true;
+      }
+      if (clubAdmin && staging && !result.error) {
+        result.data.routing = Object.fromEntries(result.data.aliases.map(
+          (a: {address:string,enabled:boolean}) => [a.address,a.enabled ? "simulated" : "disabled"]));
+      }
       return result.error ? json({ error: "Could not load Address Directory." }, 503) : json(result.data);
     }
     if (action === "alias_save" || action === "alias_test") {
@@ -86,6 +108,14 @@ Deno.serve(async req => {
           p_confirm: body.confirm === true, p_revision: revision, p_actor: auth.user.id, p_webmaster: clubAdmin,
         });
         if (saved.error || !saved.data) return json({ error: "Alias could not be saved. Check the route and reload the directory." }, 409);
+        if (liveRoutes) {
+          try {
+            const routes = await syncRoutes(db,true);
+            return json({ ok:true, status:routes[address] });
+          } catch {
+            return json({ ok:true, status:"queued" });
+          }
+        }
         return json({ ok: true });
       }
       if (!revision) return json({ error: "Reload the directory and select a disabled external alias." }, 409);
