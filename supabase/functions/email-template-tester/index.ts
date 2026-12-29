@@ -33,9 +33,68 @@ type TemplateDefinition = {
   description: string;
   trigger: string;
   audience: string;
+  actionPanel?: string;
   fields: TemplateField[];
 };
 const TEMPLATE_TESTS: Record<string, TemplateDefinition> = {
+  "snhpc-membership-monthly-summary-v1": {
+    alias: "snhpc-membership-monthly-summary-v1",
+    name: "Monthly membership summary",
+    description: "Another month of pinball is in the books! Here's a look at how our membership is shaping up. Thank you for everything you do to keep our club growing and our community thriving.",
+    trigger: "Preview only · First of each month",
+    audience: "Membership administrators (six currently)",
+    actionPanel: "member-admin",
+    fields: [
+      { key: "MONTH", label: "Reporting month", description: "Reporting month for this example", sample: "December 2026" },
+      { key: "MEMBERS", label: "Members covered", description: "Members covered for this example", sample: "31" },
+      { key: "PREVIOUS", label: "Previous month", description: "Previous month for this example", sample: "31" },
+      { key: "CHANGE", label: "Net change", description: "Net change for this example", sample: "0" },
+      { key: "LINKED", label: "Linked website accounts", description: "Linked website accounts for this example", sample: "11" },
+      { key: "UNLINKED", label: "Members without a website link", description: "Members without a website link for this example", sample: "20" },
+      { key: "PENDING", label: "Payment groups awaiting review", description: "Payment groups awaiting review for this example", sample: "0" },
+      { key: "CHECKED_THROUGH", label: "Payments checked through", description: "Payments checked through for this example", sample: "Jan 1, 2027 at 3:00 AM ET" },
+    ],
+  },
+  "snhpc-membership-review-reminder-v1": {
+    alias: "snhpc-membership-review-reminder-v1",
+    name: "Membership review reminder",
+    description: "A few PayPal payments couldn't be automatically categorized and could use a little human assistance. Please take a moment to review them and help us make sure they're recorded correctly. Thanks for lending a hand!",
+    trigger: "Preview only · Mondays with unresolved groups, except the first of the month",
+    audience: "Membership administrators",
+    actionPanel: "member-admin&tab=dues",
+    fields: [
+      { key: "PENDING", label: "Payment groups awaiting review", description: "Payment groups awaiting review for this example", sample: "2" },
+      { key: "OLDEST", label: "Oldest group", description: "Oldest group for this example", sample: "Jan 3, 2027" },
+    ],
+  },
+  "snhpc-paypal-sync-alert-v1": {
+    alias: "snhpc-paypal-sync-alert-v1",
+    name: "PayPal sync alert",
+    description: "Check the latest run in Operations before making membership decisions. A gap in payment data can make a current member look overdue.",
+    trigger: "Preview only · When the sync fails or falls behind, including escalation",
+    audience: "Club administrators",
+    actionPanel: "operations&section=jobs",
+    fields: [
+      { key: "STATUS", label: "Sync status", description: "Sync status for this example", sample: "Delayed" },
+      { key: "REASON", label: "What happened", description: "What happened for this example", sample: "PayPal timed out during the scheduled import." },
+      { key: "LAST_SUCCESS", label: "Last successful import", description: "Last successful import for this example", sample: "Jan 1, 2027 at 6:00 AM ET" },
+      { key: "CHECKED_THROUGH", label: "Payments checked through", description: "Payments checked through for this example", sample: "Jan 1, 2027 at 3:00 AM ET" },
+    ],
+  },
+  "snhpc-paypal-sync-recovered-v1": {
+    alias: "snhpc-paypal-sync-recovered-v1",
+    name: "PayPal sync recovery",
+    description: "The latest import completed successfully. You can resume reviewing dues using the updated payment history.",
+    trigger: "Preview only · After a sync alert, once coverage is current again",
+    audience: "Club administrators",
+    actionPanel: "operations&section=jobs",
+    fields: [
+      { key: "RECOVERED", label: "Successful import", description: "Successful import for this example", sample: "Jan 2, 2027 at 6:00 AM ET" },
+      { key: "CHECKED_THROUGH", label: "Payments checked through", description: "Payments checked through for this example", sample: "Jan 2, 2027 at 3:00 AM ET" },
+      { key: "ADDED", label: "New transactions", description: "New transactions for this example", sample: "1" },
+      { key: "UPDATED", label: "Updated transactions", description: "Updated transactions for this example", sample: "0" },
+    ],
+  },
   "snhpc-club-inbox-alert-v1": {
     alias: "snhpc-club-inbox-alert-v1",
     name: "Club Inbox alert",
@@ -183,6 +242,15 @@ function buildTemplate(definition: TemplateDefinition, values: Record<string, st
         variables[field.htmlKey] = items.length ? items.map(escapeHtml).join("<br>") : "None.";
       } else variables[field.htmlKey] = escapeHtml(values[field.key]);
     }
+  }
+  if (definition.actionPanel) {
+    const sample: Record<string, string | number> = {
+      SUBJECT_PREFIX: variables.SUBJECT_PREFIX,
+      PREVIEW_BANNER: variables.PREVIEW_BANNER,
+      ACTION_URL: siteRoot + "/members.html?panel=" + definition.actionPanel,
+    };
+    for (const field of definition.fields) sample[field.key] = escapeHtml(values[field.key]);
+    return { id: definition.alias, variables: sample };
   }
   if (definition.alias === "snhpc-club-inbox-alert-v1") {
     return { id: definition.alias, variables: {
