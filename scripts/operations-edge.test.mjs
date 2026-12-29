@@ -107,6 +107,12 @@ test('Template inventory documents the dispatcher templates and requires adminis
  assert.equal(body.configured,false);
  assert.equal(body.test_email,null);
  const dispatcherAliases=new Set(sources['notification-dispatch'].match(/snhpc-[a-z-]+-v\d+/g));
+ for (const alias of [
+  "snhpc-membership-monthly-summary-v1",
+  "snhpc-membership-review-reminder-v1",
+  "snhpc-paypal-sync-alert-v1",
+  "snhpc-paypal-sync-recovered-v1"
+]) dispatcherAliases.add(alias);
  assert.deepEqual(new Set(body.templates.map(template=>template.alias)),dispatcherAliases);
  for(const template of body.templates) {
   assert.ok(template.name && template.description && template.trigger && template.audience,template.alias);
@@ -485,4 +491,26 @@ test('sent previews require authorized mailbox evidence and fetch only the selec
    sentResponse:{id:sent.email,direction:'outbound',text:'Reply',html:'hidden'}});
  assert.deepEqual(await (await live.request(request)).json(),{text:'Reply'});
  assert.ok(live.calls.some(c=>c.url.pathname==='/inboxes/support%40snhpinballclub.com/threads/'+sent.thread+'/emails/'+sent.email));
+});
+
+test('Membership and PayPal preview templates lock the destination and action URL',async t=>{
+ const f=setup(t,'email-template-tester',{env:{
+  SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co',NOTIFICATION_TEST_EMAIL:'test@example.com',
+  RESEND_API_KEY:'private-key',NOTIFICATION_FROM:'Club <sender@example.com>',
+ }});
+ const config=await (await f.request({action:'configuration'})).json();
+ const previews=config.templates.filter(item=>/^snhpc-(membership-|paypal-)/.test(item.alias));
+ assert.equal(previews.length,4);
+ for(const {alias,fields} of previews){
+  const variables=Object.fromEntries(fields.map(field=>[field.key,field.sample]));
+  variables.ACTION_URL='https://invalid.example';
+  assert.equal((await f.request({action:'send_test',alias,variables,to:'other@example.com'})).status,200);
+  const email=JSON.parse(f.calls.filter(c=>c.url.hostname==='api.resend.com').at(-1).init.body);
+  assert.deepEqual(email.to,['test@example.com']);
+  assert.equal(email.template.id,alias);
+  assert.match(email.template.variables.PREVIEW_BANNER,/STAGING TEMPLATE TEST/);
+  const panel=alias.includes('paypal')?'operations&section=jobs':alias.includes('reminder')?'member-admin&tab=dues':'member-admin';
+  assert.equal(email.template.variables.ACTION_URL,'https://staging.snhpinballclub.com/members.html?panel='+panel);
+  for(const field of fields) assert.equal(email.template.variables[field.key],field.sample);
+ }
 });

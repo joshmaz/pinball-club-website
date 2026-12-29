@@ -243,7 +243,7 @@
     el('strong', !n.scheduled ? 'Paused' : n.status === 'failed' ? 'Failed' : delayed ? 'Check overdue or missing' : n.status || 'Unknown', parent);
     el('p', (n.schedule === '35 * * * *' ? 'Hourly at :35' : n.schedule || 'No schedule') + ' · ' + n.mode, parent);
     el('p', 'Last check · ' + date(n.started), parent);
-    el('p', 'Monthly digest and import alerts · ' + (n.mode === 'Preview' ? 'Preview only. No email sent.' : 'Last queued · ' + date(n.lastQueued)), parent);
+    el('p', 'Monthly summaries, Monday reminders and import alerts · ' + (n.mode === 'Preview' ? 'Preview only. No email sent.' : 'Last queued · ' + date(n.lastQueued)), parent);
   }
   function pinballmapJobs(parent) {
     var latest = pinballmap?.runs[0] || snapshot.jobs.find(function (run) { return run.job === 'pinballmap_ingest'; });

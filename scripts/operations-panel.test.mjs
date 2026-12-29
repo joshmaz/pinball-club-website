@@ -96,7 +96,7 @@ test('Messaging defaults to Outbound and loads each peer view independently',asy
  const samples=content.querySelectorAll('fieldset')[0];
  assert.equal(samples.hidden,true);
  assert.deepEqual(samples.querySelectorAll('button').map(button=>button.textContent),['Use example data','Generate fake data with AI']);
- const sendControls=content.querySelectorAll('section')[0].children.find(node=>node.className==='operations-email-template-send');
+ const sendControls=content.querySelectorAll('section').find(node=>node.className.includes('operations-email-template-tester')).children.find(node=>node.className==='operations-email-template-send');
  assert.ok(sendControls.children.some(node=>node.textContent==='Send template test'));
  assert.match(text(sendControls),/Check test@example\.com/);
  f.buttons().find(b=>b.attrs['aria-label']==='Use Welcome in tester').listeners.click();
@@ -128,7 +128,7 @@ test('Templates deep link shows the inventory while test delivery is unconfigure
  const f=fixture(null,[],null,'preview',[],{search:'?section=messaging&mail=templates',config});
  f.panel.init(['club_admin']);await f.panel.load();
  const content=f.nodes.get('operations-content');
- assert.equal(content.querySelectorAll('h5')[0].textContent,'Welcome');
+ assert.deepEqual(content.querySelectorAll('h5').map(h=>h.textContent),['Welcome']);
  assert.ok(content.querySelectorAll('p').some(p=>p.textContent.includes('Template testing is unavailable')));
  assert.ok(!f.buttons().some(b=>b.textContent==='Use in tester' || b.textContent==='Send template test'));
  assert.ok(!f.calls.some(c=>c.name==='snh_operations_messages'));
