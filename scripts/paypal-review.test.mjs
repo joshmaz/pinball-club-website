@@ -13,15 +13,49 @@ class Node {
     this.children = [];
     this.isConnected = true;
     this.listeners = {};
+    this.dataset = {};
   }
   append(node) { this.children.push(node); node.parentElement = this; }
   replaceChildren() { this.children = []; }
   remove() { this.removed = true; }
   setAttribute() {}
+  querySelector(selector) { return this.descendants().find(n=>n.tag===selector || n.className===selector.slice(1)); }
+  checkValidity() { return true; }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   removeEventListener(type) { delete this.listeners[type]; }
   descendants() { return [this, ...this.children.flatMap(n => n.descendants())]; }
 }
+
+test("staging ledger combines methods and attaches subscription controls to one payer", async () => {
+  const root=new Node("section"), calls=[];
+  const person={key:"P1",member:null,name:"Payer P1",start:"2026-11-01",months:1};
+  const pay={payer:"P1",date:"2026-11-01",cents:4000,people:[person],kind:"dues"};
+  const ledger=[{...pay,id:2,origin:"paypal",anchor:7},{...pay,id:1,origin:"cash"}];
+  const scope={
+    document:{createElement:tag=>new Node(tag)},crypto:{randomUUID:()=>"token"},
+    window:{confirm:()=>true,snhSupabase:{async rpc(name,args){
+      calls.push({name,args});
+      if(name==="snh_stage_ledger")return {data:ledger};
+      if(name==="snh_paypal_status")return {data:{success:new Date().toISOString(),through:new Date().toISOString()}};
+      return {data:[{...sample,classification:"dues",source:"subscription",gross:40,notes:[]}]};
+    }}}
+  };
+  const part=(start,end)=>script.slice(script.indexOf("  "+start),script.indexOf("  "+end));
+  vm.runInNewContext("const staging=true, authorized=true, generation=1, overviewRows=null; async function render(){}\n"+
+    part("function element(","async function request(")+part("function shiftMonths","function overdue")+
+    part("function clubDate","function renderPayer")+part("const paypalKinds","async function render(message"),scope);
+  await scope.renderLedger(root,[{id:"member",name:"Sample account"}],1);
+  const nodes=root.descendants();
+  assert.equal(nodes.filter(n=>n.className==="ledger-payer").length,1);
+  assert.ok(nodes.some(n=>n.textContent==="Payment history (2)"));
+  assert.ok(nodes.some(n=>n.textContent?.startsWith("Review classification")));
+  const picker=nodes.find(n=>n.textContent?.startsWith("Member for this payment history")).children[0];
+  picker.value="member";
+  await nodes.find(n=>n.textContent==="Save link").listeners.click();
+  assert.equal(calls.at(-1).args.p_action,"link");
+  assert.equal(calls.at(-1).args.p_data.person,"P1");
+  assert.equal(calls.at(-1).args.p_data.member,"member");
+});
 
 test("digest link opens dues only for authorized reviewers", () => {
   const nodes = new Map();

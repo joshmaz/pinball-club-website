@@ -3521,6 +3521,19 @@ footer {
   width: auto;
 }
 
+.ledger-payer {
+  border-top: 1px solid #c5d4d4;
+  padding: .75rem 0;
+  overflow-wrap: anywhere;
+}
+.ledger-payer summary { cursor: pointer; }
+.ledger-payer > summary { color: #165961; font-weight: 650; }
+.ledger-payer[open] { background: #f3f8f7; padding: 1rem; border-radius: .5rem; }
+.ledger-payer > details, .ledger-payer .paypal-choice { margin-top: .8rem; }
+.ledger-payer > ul { list-style: none; padding: 0; }
+.ledger-payer > ul > li { padding: .55rem 0; border-bottom: 1px solid #dbe5e3; }
+.ledger-payer > ul > li > div { font-size: .9rem; }
+
 .member-dues-field {
   display: grid;
   gap: .35rem;
