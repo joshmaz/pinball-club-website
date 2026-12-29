@@ -183,6 +183,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec(await readMigration('20261224010000_alias_member_labels.sql'));
     await db.exec(await readMigration('20261229181759_inbox_receiving_address.sql'));
     await db.exec(await readMigration('20261229192130_directory_routing.sql'));
+    await db.exec(await readMigration('20261229195604_alias_notices.sql'));
     const directory = (edit, webmaster) => value('select public.snh_alias_directory($1,$2)', [edit, webmaster]);
     const save = (address, options = {}) => value(
       'select public.snh_save_alias($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -224,6 +225,19 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec('rollback');
 
     assert.equal(await save(alias, { member }), true);
+    const version = await revision(alias);
+    const notice = (kind, provider=null, email='verified@example.org') => value(
+      'select public.snh_routing_notice($1,$2,$3,$4,$5,$6)', [lease,alias,version,email,kind,provider]);
+    await assert.rejects(notice('intro'), /configuration changed/);
+    await value('select public.snh_routing_snapshot($1)', [lease]);
+    await assert.rejects(notice('intro',null,'someone@example.org'), /configuration changed/);
+    const intro = await notice('intro');
+    assert.equal(intro.accepted,false);
+    assert.deepEqual(await notice('intro'),intro);
+    assert.equal((await notice('intro',uid(994))).accepted,true);
+    assert.equal((await notice('intro')).accepted,true);
+    assert.notEqual((await notice('active')).id,intro.id);
+    await value("select public.snh_routing_finish($1,'[]')", [lease]);
     assert.deepEqual((await directory(false, false)).aliases, [{ address: alias, name: 'Fixture Member' }]);
     assert.deepEqual((await directory(false, false)).members, []);
     assert.equal((await directory(false, false)).shared.length, 3);

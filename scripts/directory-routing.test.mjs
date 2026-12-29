@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reconcileRoutes, syncRoutes, provider} from '../supabase/functions/_shared/directory-routing.mjs';
+import {reconcileRoutes, syncRoutes, provider, sendAliasNotice} from '../supabase/functions/_shared/directory-routing.mjs';
 
 const address = 'alias@snhpinballclub.com';
 const destination = 'member@example.org';
@@ -87,4 +87,68 @@ test('reads all destination pages before deciding verification',async()=>{
     return Response.json({success:true,result:[page],result_info:{total_count:2}});
   });
   assert.deepEqual(await client.destinations(),['1','2']);
+});
+
+test('introduce before verification, confirm after verified readback, skip steady state', async()=>{
+  const targets=[];
+  const {api,log}=fixture([],targets);
+  let row={...active,rule:null,status:'queued'};
+  const sync=async (apply=true)=>{
+    const [next]=await reconcileRoutes([row],api,apply,undefined,async (_,kind)=>log.push(kind));
+    if(apply) row={...row,...next};
+  };
+  await sync(false);
+  assert.deepEqual(log,[]);
+  await sync();
+  await sync();
+  assert.deepEqual(log,['intro','verify']);
+  targets[0].verified='now';
+  await sync();
+  await sync();
+  assert.deepEqual(log,['intro','verify','create','active']);
+});
+
+test('fail closed on introduction errors and retry confirmation without changing the rule', async()=>{
+  const {api,log}=fixture([],[]);
+  const fail=async()=>{throw Error('not accepted')};
+  const [blocked]=await reconcileRoutes([active],api,true,undefined,fail);
+  assert.equal(blocked.status,'intro_retry');
+  assert.deepEqual(log,[]);
+  const verified=fixture();
+  const [retry]=await reconcileRoutes([active],verified.api,true,undefined,fail);
+  assert.equal(retry.status,'notice_retry');
+  await reconcileRoutes([{...active,...retry}],verified.api,true,undefined,async (_,kind)=>verified.log.push(kind));
+  assert.deepEqual(verified.log,['create','active']);
+});
+
+test('do not announce a shared route, ordinary adoption, or a failed readback', async()=>{
+  const {api,log}=fixture([forward()]);
+  const notify=async (_,kind)=>log.push(kind);
+  await reconcileRoutes([{...active,shared:true,status:'queued'},{...active,rule:null}],api,true,undefined,notify);
+  assert.deepEqual(log,[]);
+  const missing=fixture();
+  missing.api.rules=async()=>[drop];
+  await reconcileRoutes([active],missing.api,true,undefined,notify);
+  assert.deepEqual(log,[]);
+});
+
+test('Resend uses only the resolved recipient, a stable key and the club template',async()=>{
+  let accepted=false;
+  const db={rpc:async (_,args)=>{if(args.p_provider) accepted=true; return {data:{id:'notice-id',accepted}};}};
+  const env={get:k=>({SUPABASE_URL:'https://dawypferbucqanrkcdkj.supabase.co',
+    RESEND_API_KEY:'fixture',NOTIFICATION_FROM:'Club <club@example.org>'})[k]};
+  const calls=[];
+  const send=()=>sendAliasNotice(db,'lease',env,active,'intro',async (_,options)=>{
+    calls.push(options);
+    return calls.length===1 ? new Response(null,{status:503}) : Response.json({id:'accepted'});
+  });
+  await assert.rejects(send());
+  await send();
+  await send();
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].headers['Idempotency-Key'],calls[1].headers['Idempotency-Key']);
+  const body=JSON.parse(calls[1].body);
+  assert.deepEqual(body.to,[destination]);
+  assert.deepEqual(body.template,{id:'snhpc-alias-intro-v1',variables:{CLUB_ADDRESS:address}});
+  await assert.rejects(sendAliasNotice(db,'lease',{get:()=> 'staging'},active,'intro'));
 });
