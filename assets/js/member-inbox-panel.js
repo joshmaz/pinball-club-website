@@ -528,27 +528,6 @@
           if (existing) existing.remove();
           editAlias(directory, data, alias);
         }, 'club-inbox-alias-edit').setAttribute('aria-label', 'Edit alias ' + alias.address);
-        if (alias.external && !alias.enabled) {
-          async function change(control, action, fields, success) {
-            control.disabled = true;
-            try {
-              await request(action, Object.assign({ address: alias.address, revision: alias.revision }, fields));
-              await loadDirectory(directory, success);
-            } catch (error) {
-              status.textContent = error.message;
-              control.disabled = false;
-            }
-          }
-          button(row, 'Send test', function (event) {
-            void change(event.currentTarget, 'alias_test', {}, 'Resend accepted the test. Confirm after the destination receives it.');
-          });
-          if (alias.tested && !alias.confirmed) button(row, 'Confirm receipt and enable', function (event) {
-            if (!window.confirm('Did the test email arrive in the destination mailbox?')) return;
-            void change(event.currentTarget, 'alias_save', {
-              destination: '', label: alias.name, enabled: true, confirm: true
-            }, 'Alias saved. Check forwarding status below.');
-          });
-        }
       });
       if (data.editable) button(directory, 'Add alias', function () {
         var existing = directory.querySelector('form');
