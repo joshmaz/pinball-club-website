@@ -7,7 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import { mailbox, sendForwardPayload } from '../supabase/functions/inbound-email/forward.mjs';
 import { getInboundSample, sampleId } from '../supabase/functions/inbound-email/samples.mjs';
 const sources = {};
-for (const name of ['operations','notification-dispatch','email-template-tester']) sources[name] = "var deleteAlias = arguments[11];\n" + ts.transpileModule(
+for (const name of ['operations','notification-dispatch','email-template-tester']) sources[name] = "const saveSnapshotSource = saveStagingSnapshotSource;\n" + ts.transpileModule(
  await readFile(new URL(`../supabase/functions/${name}/index.ts`,import.meta.url),'utf8').then(s=>s.replace(/^import .*;\r?\n/gm,'')),
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 function setup(t,name,options={}) {
@@ -68,7 +68,7 @@ function setup(t,name,options={}) {
   throw new Error('Unexpected fetch '+url);
  };
  t.mock.method(globalThis,'fetch',fakeFetch);
- new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveSnapshotSource','isFeatureEnabled','loadInboxFixtures',sources[name])(
+ new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveStagingSnapshotSource','isFeatureEnabled','loadInboxFixtures','deleteAlias',sources[name])(
  {env:{get:k=>env[k]},serve:fn=>{handler=fn;}},
  (url,key,opts)=>createClient(url,key,{...opts,global:{...opts?.global,fetch:fakeFetch}}),
  async()=>{if(options.providerFails) throw new Error('private-token');return {data:{userId:123}};},
