@@ -1,5 +1,5 @@
 import { isFeatureEnabled } from "../_shared/feature-flags.mjs";
-import { syncRoutes } from "../_shared/directory-routing.mjs";
+import { deleteAlias, syncRoutes } from "../_shared/directory-routing.mjs";
 import { loadInboxFixtures } from "../inbound-email/inbox-fixture.mjs";
 import { sendInboundSample } from "../inbound-email/send-sample.ts";
 import { forwardReceived, mailbox } from "../inbound-email/forward.mjs";
@@ -85,12 +85,21 @@ Deno.serve(async req => {
       }
       return result.error ? json({ error: "Could not load Address Directory." }, 503) : json(result.data);
     }
-    if (action === "alias_save") {
+    if (action === "alias_save" || action === "alias_delete") {
       const address = typeof body.address === "string" ? body.address.trim().toLowerCase() : "";
       const revision = body.revision ?? null;
       if (mailbox(address) !== address || !aliasAddress.test(address) || /^(info|support|webmaster)@/.test(address) ||
         (revision !== null && (typeof revision !== "string" || !uuid.test(revision)))) {
         return json({ error: "Choose a valid alias address." }, 400);
+      }
+      if (action === "alias_delete") {
+        if (!revision || (!liveRoutes && !staging)) return json({ error: "Reload the Address Directory." }, 409);
+        try {
+          await deleteAlias(db, address, revision, auth.user.id, Deno.env);
+          return json({ ok: true });
+        } catch {
+          return json({ error: "Deletion could not be confirmed. Reload the directory and check the routing status before retrying." }, 409);
+        }
       }
       const destination = body.destination ?? null;
       const member = body.member_id ?? null;
