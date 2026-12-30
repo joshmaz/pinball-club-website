@@ -1,0 +1,3142 @@
+{
+  "meta": {
+    "fetched_at": "2026-12-30T03:38:58.690Z",
+    "submission_count": 347,
+    "pages": 7,
+    "sizes": [
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      47
+    ],
+    "first_page_rechecked": true
+  },
+  "user_submissions": [
+    {
+      "id": 585437,
+      "submission_type": "add_location",
+      "created_at": "2017-09-08T13:42:44.855-07:00",
+      "location_id": 8908,
+      "machine_id": null,
+      "machine_name": null,
+      "deleted_at": null
+    },
+    {
+      "id": 30732,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.003-07:00",
+      "location_id": 8908,
+      "machine_id": 2353,
+      "machine_name": "Kiss",
+      "deleted_at": null
+    },
+    {
+      "id": 30733,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.075-07:00",
+      "location_id": 8908,
+      "machine_id": 1591,
+      "machine_name": "Metallica (Pro)",
+      "deleted_at": null
+    },
+    {
+      "id": 30734,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.115-07:00",
+      "location_id": 8908,
+      "machine_id": 646,
+      "machine_name": "Johnny Mnemonic",
+      "deleted_at": null
+    },
+    {
+      "id": 30735,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.167-07:00",
+      "location_id": 8908,
+      "machine_id": 2367,
+      "machine_name": "Doodle Bug",
+      "deleted_at": null
+    },
+    {
+      "id": 30736,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.237-07:00",
+      "location_id": 8908,
+      "machine_id": 705,
+      "machine_name": "NASCAR",
+      "deleted_at": null
+    },
+    {
+      "id": 30737,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.299-07:00",
+      "location_id": 8908,
+      "machine_id": 662,
+      "machine_name": "Lord of the Rings",
+      "deleted_at": null
+    },
+    {
+      "id": 30738,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.337-07:00",
+      "location_id": 8908,
+      "machine_id": 966,
+      "machine_name": "Sorcerer",
+      "deleted_at": null
+    },
+    {
+      "id": 30739,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.368-07:00",
+      "location_id": 8908,
+      "machine_id": 657,
+      "machine_name": "NBA Fastbreak",
+      "deleted_at": null
+    },
+    {
+      "id": 30740,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.394-07:00",
+      "location_id": 8908,
+      "machine_id": 751,
+      "machine_name": "F-14 Tomcat",
+      "deleted_at": null
+    },
+    {
+      "id": 30741,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.414-07:00",
+      "location_id": 8908,
+      "machine_id": 916,
+      "machine_name": "Robocop",
+      "deleted_at": null
+    },
+    {
+      "id": 30742,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.446-07:00",
+      "location_id": 8908,
+      "machine_id": 974,
+      "machine_name": "Hot Line",
+      "deleted_at": null
+    },
+    {
+      "id": 30743,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.471-07:00",
+      "location_id": 8908,
+      "machine_id": 1029,
+      "machine_name": "Target Pool",
+      "deleted_at": null
+    },
+    {
+      "id": 30744,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.498-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300",
+      "deleted_at": null
+    },
+    {
+      "id": 30745,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.523-07:00",
+      "location_id": 8908,
+      "machine_id": 1068,
+      "machine_name": "Space Shuttle",
+      "deleted_at": null
+    },
+    {
+      "id": 30746,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.553-07:00",
+      "location_id": 8908,
+      "machine_id": 727,
+      "machine_name": "Flash Gordon",
+      "deleted_at": null
+    },
+    {
+      "id": 30747,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.599-07:00",
+      "location_id": 8908,
+      "machine_id": 815,
+      "machine_name": "Judge Dredd",
+      "deleted_at": null
+    },
+    {
+      "id": 30748,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.625-07:00",
+      "location_id": 8908,
+      "machine_id": 690,
+      "machine_name": "The Flintstones",
+      "deleted_at": null
+    },
+    {
+      "id": 30749,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.649-07:00",
+      "location_id": 8908,
+      "machine_id": 847,
+      "machine_name": "Strikes and Spares",
+      "deleted_at": null
+    },
+    {
+      "id": 30750,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.682-07:00",
+      "location_id": 8908,
+      "machine_id": 699,
+      "machine_name": "World Poker Tour",
+      "deleted_at": null
+    },
+    {
+      "id": 30751,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.713-07:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer",
+      "deleted_at": null
+    },
+    {
+      "id": 30752,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:42:45.753-07:00",
+      "location_id": 8908,
+      "machine_id": 1157,
+      "machine_name": "Charlie's Angels",
+      "deleted_at": null
+    },
+    {
+      "id": 30757,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-08T13:45:39.778-07:00",
+      "location_id": 8908,
+      "machine_id": 760,
+      "machine_name": "The Bally Game Show",
+      "deleted_at": null
+    },
+    {
+      "id": 31207,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-12T08:42:12.608-07:00",
+      "location_id": 8908,
+      "machine_id": 1331,
+      "machine_name": "Old Chicago",
+      "deleted_at": null
+    },
+    {
+      "id": 31208,
+      "submission_type": "remove_machine",
+      "created_at": "2017-09-12T08:42:35.380-07:00",
+      "location_id": 8908,
+      "machine_id": 916,
+      "machine_name": "Robocop",
+      "deleted_at": null
+    },
+    {
+      "id": 31209,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-12T08:44:44.193-07:00",
+      "location_id": 8908,
+      "machine_id": 723,
+      "machine_name": "PIN-BOT",
+      "deleted_at": null
+    },
+    {
+      "id": 31210,
+      "submission_type": "new_lmx",
+      "created_at": "2017-09-12T08:46:04.329-07:00",
+      "location_id": 8908,
+      "machine_id": 835,
+      "machine_name": "Count-Down",
+      "deleted_at": null
+    },
+    {
+      "id": 31320,
+      "submission_type": "remove_machine",
+      "created_at": "2017-09-13T11:16:57.177-07:00",
+      "location_id": 8908,
+      "machine_id": 727,
+      "machine_name": "Flash Gordon",
+      "deleted_at": null
+    },
+    {
+      "id": 31321,
+      "submission_type": "confirm_location",
+      "created_at": "2017-09-13T11:17:16.452-07:00",
+      "location_id": 8908,
+      "machine_id": null,
+      "machine_name": null,
+      "deleted_at": null
+    },
+    {
+      "id": 33941,
+      "submission_type": "remove_machine",
+      "created_at": "2017-10-12T18:06:49.946-07:00",
+      "location_id": 8908,
+      "machine_id": 835,
+      "machine_name": "Count-Down",
+      "deleted_at": null
+    },
+    {
+      "id": 35474,
+      "submission_type": "remove_machine",
+      "created_at": "2017-10-31T10:48:27.818-07:00",
+      "location_id": 8908,
+      "machine_id": 847,
+      "machine_name": "Strikes and Spares",
+      "deleted_at": null
+    },
+    {
+      "id": 35475,
+      "submission_type": "new_lmx",
+      "created_at": "2017-10-31T10:49:03.720-07:00",
+      "location_id": 8908,
+      "machine_id": 823,
+      "machine_name": "Aztec",
+      "deleted_at": null
+    },
+    {
+      "id": 38410,
+      "submission_type": "new_lmx",
+      "created_at": "2017-11-29T07:36:09.856-08:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix",
+      "deleted_at": null
+    },
+    {
+      "id": 38411,
+      "submission_type": "new_lmx",
+      "created_at": "2017-11-29T07:36:29.048-08:00",
+      "location_id": 8908,
+      "machine_id": 715,
+      "machine_name": "Congo",
+      "deleted_at": null
+    },
+    {
+      "id": 38412,
+      "submission_type": "remove_machine",
+      "created_at": "2017-11-29T07:36:54.528-08:00",
+      "location_id": 8908,
+      "machine_id": 760,
+      "machine_name": "The Bally Game Show",
+      "deleted_at": null
+    },
+    {
+      "id": 39291,
+      "submission_type": "new_lmx",
+      "created_at": "2017-12-06T09:13:47.658-08:00",
+      "location_id": 8908,
+      "machine_id": 794,
+      "machine_name": "Hokus Pokus",
+      "deleted_at": null
+    },
+    {
+      "id": 39292,
+      "submission_type": "new_lmx",
+      "created_at": "2017-12-06T09:18:30.590-08:00",
+      "location_id": 8908,
+      "machine_id": 833,
+      "machine_name": "Black Jack",
+      "deleted_at": null
+    },
+    {
+      "id": 49386,
+      "submission_type": "remove_machine",
+      "created_at": "2018-03-13T09:46:41.531-07:00",
+      "location_id": 8908,
+      "machine_id": 815,
+      "machine_name": "Judge Dredd",
+      "deleted_at": null
+    },
+    {
+      "id": 49387,
+      "submission_type": "remove_machine",
+      "created_at": "2018-03-13T09:46:51.787-07:00",
+      "location_id": 8908,
+      "machine_id": 966,
+      "machine_name": "Sorcerer",
+      "deleted_at": null
+    },
+    {
+      "id": 49388,
+      "submission_type": "new_lmx",
+      "created_at": "2018-03-13T09:47:13.536-07:00",
+      "location_id": 8908,
+      "machine_id": 2866,
+      "machine_name": "Total Nuclear Annihilation",
+      "deleted_at": null
+    },
+    {
+      "id": 49389,
+      "submission_type": "remove_machine",
+      "created_at": "2018-03-13T09:47:57.574-07:00",
+      "location_id": 8908,
+      "machine_id": 823,
+      "machine_name": "Aztec",
+      "deleted_at": null
+    },
+    {
+      "id": 49390,
+      "submission_type": "new_lmx",
+      "created_at": "2018-03-13T09:49:01.137-07:00",
+      "location_id": 8908,
+      "machine_id": 760,
+      "machine_name": "The Bally Game Show",
+      "deleted_at": null
+    },
+    {
+      "id": 52000,
+      "submission_type": "new_lmx",
+      "created_at": "2018-04-03T06:33:49.863-07:00",
+      "location_id": 8908,
+      "machine_id": 1455,
+      "machine_name": "Cleopatra",
+      "deleted_at": null
+    },
+    {
+      "id": 52927,
+      "submission_type": "remove_machine",
+      "created_at": "2018-04-11T20:04:07.640-07:00",
+      "location_id": 8908,
+      "machine_id": 690,
+      "machine_name": "The Flintstones",
+      "deleted_at": null
+    },
+    {
+      "id": 52964,
+      "submission_type": "remove_machine",
+      "created_at": "2018-04-12T09:24:44.670-07:00",
+      "location_id": 8908,
+      "machine_id": 833,
+      "machine_name": "Black Jack",
+      "deleted_at": null
+    },
+    {
+      "id": 52965,
+      "submission_type": "confirm_location",
+      "created_at": "2018-04-12T09:24:50.235-07:00",
+      "location_id": 8908,
+      "machine_id": null,
+      "machine_name": null,
+      "deleted_at": null
+    },
+    {
+      "id": 54628,
+      "submission_type": "new_lmx",
+      "created_at": "2018-04-22T08:46:50.276-07:00",
+      "location_id": 8908,
+      "machine_id": 682,
+      "machine_name": "The Simpsons Pinball Party",
+      "deleted_at": null
+    },
+    {
+      "id": 56720,
+      "submission_type": "remove_machine",
+      "created_at": "2018-05-08T09:20:46.378-07:00",
+      "location_id": 8908,
+      "machine_id": 2866,
+      "machine_name": "Total Nuclear Annihilation",
+      "deleted_at": null
+    },
+    {
+      "id": 56721,
+      "submission_type": "new_lmx",
+      "created_at": "2018-05-08T09:21:04.585-07:00",
+      "location_id": 8908,
+      "machine_id": 908,
+      "machine_name": "Space Invaders",
+      "deleted_at": null
+    },
+    {
+      "id": 59080,
+      "submission_type": "remove_machine",
+      "created_at": "2018-05-25T14:18:30.331-07:00",
+      "location_id": 8908,
+      "machine_id": 715,
+      "machine_name": "Congo",
+      "deleted_at": null
+    },
+    {
+      "id": 59081,
+      "submission_type": "new_lmx",
+      "created_at": "2018-05-25T14:18:56.390-07:00",
+      "location_id": 8908,
+      "machine_id": 916,
+      "machine_name": "Robocop",
+      "deleted_at": null
+    },
+    {
+      "id": 72615,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-04T16:14:23.648-07:00",
+      "location_id": 8908,
+      "machine_id": 672,
+      "machine_name": "High Speed",
+      "deleted_at": null
+    },
+    {
+      "id": 72616,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-04T16:14:31.267-07:00",
+      "location_id": 8908,
+      "machine_id": 660,
+      "machine_name": "The Getaway: High Speed II",
+      "deleted_at": null
+    },
+    {
+      "id": 72617,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-04T16:14:42.019-07:00",
+      "location_id": 8908,
+      "machine_id": 2647,
+      "machine_name": "Torpedo Alley",
+      "deleted_at": null
+    },
+    {
+      "id": 72618,
+      "submission_type": "remove_machine",
+      "created_at": "2018-09-04T16:14:56.056-07:00",
+      "location_id": 8908,
+      "machine_id": 1455,
+      "machine_name": "Cleopatra",
+      "deleted_at": null
+    },
+    {
+      "id": 72619,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-04T16:15:08.693-07:00",
+      "location_id": 8908,
+      "machine_id": 1159,
+      "machine_name": "Airborne",
+      "deleted_at": null
+    },
+    {
+      "id": 72620,
+      "submission_type": "remove_machine",
+      "created_at": "2018-09-04T16:15:31.107-07:00",
+      "location_id": 8908,
+      "machine_id": 682,
+      "machine_name": "The Simpsons Pinball Party",
+      "deleted_at": null
+    },
+    {
+      "id": 72621,
+      "submission_type": "remove_machine",
+      "created_at": "2018-09-04T16:15:35.706-07:00",
+      "location_id": 8908,
+      "machine_id": 908,
+      "machine_name": "Space Invaders",
+      "deleted_at": null
+    },
+    {
+      "id": 72622,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-04T16:16:24.087-07:00",
+      "location_id": 8908,
+      "machine_id": 892,
+      "machine_name": "Target Alpha",
+      "deleted_at": null
+    },
+    {
+      "id": 72816,
+      "submission_type": "remove_machine",
+      "created_at": "2018-09-06T07:55:22.670-07:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix",
+      "deleted_at": null
+    },
+    {
+      "id": 72817,
+      "submission_type": "remove_machine",
+      "created_at": "2018-09-06T07:55:35.124-07:00",
+      "location_id": 8908,
+      "machine_id": 974,
+      "machine_name": "Hot Line",
+      "deleted_at": null
+    },
+    {
+      "id": 72818,
+      "submission_type": "remove_machine",
+      "created_at": "2018-09-06T07:56:37.110-07:00",
+      "location_id": 8908,
+      "machine_id": 892,
+      "machine_name": "Target Alpha",
+      "deleted_at": null
+    },
+    {
+      "id": 72819,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-06T07:56:58.370-07:00",
+      "location_id": 8908,
+      "machine_id": 778,
+      "machine_name": "Lost World",
+      "deleted_at": null
+    },
+    {
+      "id": 72820,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-06T07:57:13.075-07:00",
+      "location_id": 8908,
+      "machine_id": 2597,
+      "machine_name": "Time Fantasy",
+      "deleted_at": null
+    },
+    {
+      "id": 72821,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-06T07:58:00.344-07:00",
+      "location_id": 8908,
+      "machine_id": 966,
+      "machine_name": "Sorcerer",
+      "deleted_at": null
+    },
+    {
+      "id": 74012,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-16T12:14:01.393-07:00",
+      "location_id": 8908,
+      "machine_id": 1031,
+      "machine_name": "2001",
+      "deleted_at": null
+    },
+    {
+      "id": 74013,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-16T12:14:13.048-07:00",
+      "location_id": 8908,
+      "machine_id": 974,
+      "machine_name": "Hot Line",
+      "deleted_at": null
+    },
+    {
+      "id": 74857,
+      "submission_type": "new_lmx",
+      "created_at": "2018-09-23T12:38:21.678-07:00",
+      "location_id": 8908,
+      "machine_id": 686,
+      "machine_name": "Terminator 2: Judgment Day",
+      "deleted_at": null
+    },
+    {
+      "id": 77397,
+      "submission_type": "new_lmx",
+      "created_at": "2018-10-16T07:25:25.096-07:00",
+      "location_id": 8908,
+      "machine_id": 892,
+      "machine_name": "Target Alpha",
+      "deleted_at": null
+    },
+    {
+      "id": 89871,
+      "submission_type": "new_lmx",
+      "created_at": "2019-01-29T10:41:36.350-08:00",
+      "location_id": 8908,
+      "machine_id": 1055,
+      "machine_name": "Black Knight",
+      "deleted_at": null
+    },
+    {
+      "id": 89872,
+      "submission_type": "new_lmx",
+      "created_at": "2019-01-29T10:42:40.764-08:00",
+      "location_id": 8908,
+      "machine_id": 870,
+      "machine_name": "Genie",
+      "deleted_at": null
+    },
+    {
+      "id": 89873,
+      "submission_type": "new_lmx",
+      "created_at": "2019-01-29T10:43:04.963-08:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix",
+      "deleted_at": null
+    },
+    {
+      "id": 89874,
+      "submission_type": "new_lmx",
+      "created_at": "2019-01-29T10:43:30.797-08:00",
+      "location_id": 8908,
+      "machine_id": 2315,
+      "machine_name": "Hot Shot",
+      "deleted_at": null
+    },
+    {
+      "id": 89875,
+      "submission_type": "new_lmx",
+      "created_at": "2019-01-29T10:43:55.199-08:00",
+      "location_id": 8908,
+      "machine_id": 964,
+      "machine_name": "Last Action Hero",
+      "deleted_at": null
+    },
+    {
+      "id": 89876,
+      "submission_type": "new_lmx",
+      "created_at": "2019-01-29T10:44:23.513-08:00",
+      "location_id": 8908,
+      "machine_id": 2399,
+      "machine_name": "Lucky Seven (SS)",
+      "deleted_at": null
+    },
+    {
+      "id": 89877,
+      "submission_type": "remove_machine",
+      "created_at": "2019-01-29T10:44:54.057-08:00",
+      "location_id": 8908,
+      "machine_id": 1331,
+      "machine_name": "Old Chicago",
+      "deleted_at": null
+    },
+    {
+      "id": 89878,
+      "submission_type": "remove_machine",
+      "created_at": "2019-01-29T10:45:04.075-08:00",
+      "location_id": 8908,
+      "machine_id": 916,
+      "machine_name": "Robocop",
+      "deleted_at": null
+    },
+    {
+      "id": 118502,
+      "submission_type": "confirm_location",
+      "created_at": "2019-08-07T16:56:40.937-07:00",
+      "location_id": 8908,
+      "machine_id": null,
+      "machine_name": null,
+      "deleted_at": null
+    },
+    {
+      "id": 118554,
+      "submission_type": "confirm_location",
+      "created_at": "2019-08-08T02:09:20.617-07:00",
+      "location_id": 8908,
+      "machine_id": null,
+      "machine_name": null,
+      "deleted_at": null
+    },
+    {
+      "id": 121121,
+      "submission_type": "new_msx",
+      "created_at": "2019-08-23T14:06:26.746-07:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer",
+      "deleted_at": null
+    },
+    {
+      "id": 122965,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:12:41.139-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300",
+      "deleted_at": null
+    },
+    {
+      "id": 122966,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:12:46.015-07:00",
+      "location_id": 8908,
+      "machine_id": 1159,
+      "machine_name": "Airborne",
+      "deleted_at": null
+    },
+    {
+      "id": 122967,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:12:51.391-07:00",
+      "location_id": 8908,
+      "machine_id": 1055,
+      "machine_name": "Black Knight",
+      "deleted_at": null
+    },
+    {
+      "id": 122968,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:12:57.252-07:00",
+      "location_id": 8908,
+      "machine_id": 751,
+      "machine_name": "F-14 Tomcat",
+      "deleted_at": null
+    },
+    {
+      "id": 122969,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:13:12.509-07:00",
+      "location_id": 8908,
+      "machine_id": 778,
+      "machine_name": "Lost World",
+      "deleted_at": null
+    },
+    {
+      "id": 122970,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:13:15.676-07:00",
+      "location_id": 8908,
+      "machine_id": 2399,
+      "machine_name": "Lucky Seven (SS)",
+      "deleted_at": null
+    },
+    {
+      "id": 122971,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:13:22.111-07:00",
+      "location_id": 8908,
+      "machine_id": 966,
+      "machine_name": "Sorcerer",
+      "deleted_at": null
+    },
+    {
+      "id": 122972,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:13:25.059-07:00",
+      "location_id": 8908,
+      "machine_id": 1068,
+      "machine_name": "Space Shuttle",
+      "deleted_at": null
+    },
+    {
+      "id": 122973,
+      "submission_type": "remove_machine",
+      "created_at": "2019-09-05T11:13:32.415-07:00",
+      "location_id": 8908,
+      "machine_id": 2597,
+      "machine_name": "Time Fantasy",
+      "deleted_at": null
+    },
+    {
+      "id": 122974,
+      "submission_type": "new_lmx",
+      "created_at": "2019-09-05T11:14:05.361-07:00",
+      "location_id": 8908,
+      "machine_id": 835,
+      "machine_name": "Count-Down",
+      "deleted_at": null
+    },
+    {
+      "id": 151550,
+      "submission_type": "remove_machine",
+      "created_at": "2020-03-01T18:42:27.207-08:00",
+      "location_id": 8908,
+      "machine_id": 699,
+      "machine_name": "World Poker Tour",
+      "deleted_at": null
+    },
+    {
+      "id": 151551,
+      "submission_type": "new_lmx",
+      "created_at": "2020-03-01T18:42:42.127-08:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker",
+      "deleted_at": null
+    },
+    {
+      "id": 151552,
+      "submission_type": "new_lmx",
+      "created_at": "2020-03-01T18:42:59.768-08:00",
+      "location_id": 8908,
+      "machine_id": 1159,
+      "machine_name": "Airborne",
+      "deleted_at": null
+    },
+    {
+      "id": 185445,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T19:22:48.042-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300",
+      "deleted_at": null
+    },
+    {
+      "id": 185446,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T19:24:38.317-07:00",
+      "location_id": 8908,
+      "machine_id": 726,
+      "machine_name": "Xenon",
+      "deleted_at": null
+    },
+    {
+      "id": 185449,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T19:25:32.564-07:00",
+      "location_id": 8908,
+      "machine_id": 2840,
+      "machine_name": "Jacks Open",
+      "deleted_at": null
+    },
+    {
+      "id": 185450,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T19:26:13.416-07:00",
+      "location_id": 8908,
+      "machine_id": 1962,
+      "machine_name": "Aquarius",
+      "deleted_at": null
+    },
+    {
+      "id": 185455,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T19:27:45.005-07:00",
+      "location_id": 8908,
+      "machine_id": 2490,
+      "machine_name": "Joust",
+      "deleted_at": null
+    },
+    {
+      "id": 185456,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T19:29:38.924-07:00",
+      "location_id": 8908,
+      "machine_id": 1797,
+      "machine_name": "Argosy",
+      "deleted_at": null
+    },
+    {
+      "id": 185457,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T19:30:00.324-07:00",
+      "location_id": 8908,
+      "machine_id": 2805,
+      "machine_name": "Amigo",
+      "deleted_at": null
+    },
+    {
+      "id": 185458,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T19:30:10.834-07:00",
+      "location_id": 8908,
+      "machine_id": 2515,
+      "machine_name": "Apollo",
+      "deleted_at": null
+    },
+    {
+      "id": 185487,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T20:51:29.308-07:00",
+      "location_id": 8908,
+      "machine_id": 1096,
+      "machine_name": "Black Pyramid",
+      "deleted_at": null
+    },
+    {
+      "id": 185488,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T20:54:54.018-07:00",
+      "location_id": 8908,
+      "machine_id": 830,
+      "machine_name": "Fun Land",
+      "deleted_at": null
+    },
+    {
+      "id": 185489,
+      "submission_type": "new_lmx",
+      "created_at": "2021-06-11T20:57:50.947-07:00",
+      "location_id": 8908,
+      "machine_id": 751,
+      "machine_name": "F-14 Tomcat",
+      "deleted_at": null
+    },
+    {
+      "id": 192215,
+      "submission_type": "new_lmx",
+      "created_at": "2021-07-23T19:39:36.755-07:00",
+      "location_id": 8908,
+      "machine_id": 2513,
+      "machine_name": "Robo-War",
+      "deleted_at": null
+    },
+    {
+      "id": 192216,
+      "submission_type": "remove_machine",
+      "created_at": "2021-07-23T19:42:06.413-07:00",
+      "location_id": 8908,
+      "machine_id": 660,
+      "machine_name": "The Getaway: High Speed II",
+      "deleted_at": null
+    },
+    {
+      "id": 192217,
+      "submission_type": "remove_machine",
+      "created_at": "2021-07-23T19:42:33.012-07:00",
+      "location_id": 8908,
+      "machine_id": 672,
+      "machine_name": "High Speed",
+      "deleted_at": null
+    },
+    {
+      "id": 192218,
+      "submission_type": "remove_machine",
+      "created_at": "2021-07-23T19:42:52.006-07:00",
+      "location_id": 8908,
+      "machine_id": 723,
+      "machine_name": "PIN-BOT",
+      "deleted_at": null
+    },
+    {
+      "id": 213455,
+      "submission_type": "remove_machine",
+      "created_at": "2021-12-12T13:16:12.840-08:00",
+      "location_id": 8908,
+      "machine_id": 1031,
+      "machine_name": "2001",
+      "deleted_at": null
+    },
+    {
+      "id": 216776,
+      "submission_type": "new_lmx",
+      "created_at": "2022-01-09T20:17:51.728-08:00",
+      "location_id": 8908,
+      "machine_id": 833,
+      "machine_name": "Black Jack",
+      "deleted_at": null
+    },
+    {
+      "id": 216777,
+      "submission_type": "new_lmx",
+      "created_at": "2022-01-09T20:18:48.243-08:00",
+      "location_id": 8908,
+      "machine_id": 757,
+      "machine_name": "Solar City",
+      "deleted_at": null
+    },
+    {
+      "id": 216778,
+      "submission_type": "new_lmx",
+      "created_at": "2022-01-09T20:19:03.264-08:00",
+      "location_id": 8908,
+      "machine_id": 1969,
+      "machine_name": "Crescendo",
+      "deleted_at": null
+    },
+    {
+      "id": 216779,
+      "submission_type": "new_lmx",
+      "created_at": "2022-01-09T20:19:14.339-08:00",
+      "location_id": 8908,
+      "machine_id": 663,
+      "machine_name": "Spider-Man",
+      "deleted_at": null
+    },
+    {
+      "id": 234027,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:41:30.075-07:00",
+      "location_id": 8908,
+      "machine_id": 1159,
+      "machine_name": "Airborne",
+      "deleted_at": null
+    },
+    {
+      "id": 234028,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:41:42.186-07:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker",
+      "deleted_at": null
+    },
+    {
+      "id": 234029,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:41:53.370-07:00",
+      "location_id": 8908,
+      "machine_id": 1962,
+      "machine_name": "Aquarius",
+      "deleted_at": null
+    },
+    {
+      "id": 234030,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:42:08.566-07:00",
+      "location_id": 8908,
+      "machine_id": 1096,
+      "machine_name": "Black Pyramid",
+      "deleted_at": null
+    },
+    {
+      "id": 234031,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:42:17.294-07:00",
+      "location_id": 8908,
+      "machine_id": 835,
+      "machine_name": "Count-Down",
+      "deleted_at": null
+    },
+    {
+      "id": 234032,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:42:25.773-07:00",
+      "location_id": 8908,
+      "machine_id": 751,
+      "machine_name": "F-14 Tomcat",
+      "deleted_at": null
+    },
+    {
+      "id": 234033,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:42:41.653-07:00",
+      "location_id": 8908,
+      "machine_id": 870,
+      "machine_name": "Genie",
+      "deleted_at": null
+    },
+    {
+      "id": 234034,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:42:53.969-07:00",
+      "location_id": 8908,
+      "machine_id": 2315,
+      "machine_name": "Hot Shot",
+      "deleted_at": null
+    },
+    {
+      "id": 234035,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:43:03.499-07:00",
+      "location_id": 8908,
+      "machine_id": 2490,
+      "machine_name": "Joust",
+      "deleted_at": null
+    },
+    {
+      "id": 234036,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:43:12.151-07:00",
+      "location_id": 8908,
+      "machine_id": 2353,
+      "machine_name": "Kiss",
+      "deleted_at": null
+    },
+    {
+      "id": 234037,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:43:20.672-07:00",
+      "location_id": 8908,
+      "machine_id": 964,
+      "machine_name": "Last Action Hero",
+      "deleted_at": null
+    },
+    {
+      "id": 234038,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:43:30.738-07:00",
+      "location_id": 8908,
+      "machine_id": 705,
+      "machine_name": "NASCAR",
+      "deleted_at": null
+    },
+    {
+      "id": 234039,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:43:37.762-07:00",
+      "location_id": 8908,
+      "machine_id": 2513,
+      "machine_name": "Robo-War",
+      "deleted_at": null
+    },
+    {
+      "id": 234040,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:43:46.436-07:00",
+      "location_id": 8908,
+      "machine_id": 892,
+      "machine_name": "Target Alpha",
+      "deleted_at": null
+    },
+    {
+      "id": 234041,
+      "submission_type": "remove_machine",
+      "created_at": "2022-05-07T06:43:52.702-07:00",
+      "location_id": 8908,
+      "machine_id": 2647,
+      "machine_name": "Torpedo Alley",
+      "deleted_at": null
+    },
+    {
+      "id": 234042,
+      "submission_type": "new_lmx",
+      "created_at": "2022-05-07T06:44:17.775-07:00",
+      "location_id": 8908,
+      "machine_id": 3267,
+      "machine_name": "Avengers: Infinity Quest (Pro)",
+      "deleted_at": null
+    },
+    {
+      "id": 234043,
+      "submission_type": "new_lmx",
+      "created_at": "2022-05-07T06:45:07.191-07:00",
+      "location_id": 8908,
+      "machine_id": 1463,
+      "machine_name": "Monte Carlo",
+      "deleted_at": null
+    },
+    {
+      "id": 254997,
+      "submission_type": "confirm_location",
+      "created_at": "2022-09-05T18:33:03.475-07:00",
+      "location_id": 8908,
+      "machine_id": null,
+      "machine_name": null,
+      "deleted_at": null
+    },
+    {
+      "id": 276498,
+      "submission_type": "new_lmx",
+      "created_at": "2023-01-09T18:48:37.867-08:00",
+      "location_id": 8908,
+      "machine_id": 937,
+      "machine_name": "Flight 2000",
+      "deleted_at": null
+    },
+    {
+      "id": 276499,
+      "submission_type": "new_lmx",
+      "created_at": "2023-01-09T18:50:38.325-08:00",
+      "location_id": 8908,
+      "machine_id": 2283,
+      "machine_name": "Kings of Steel",
+      "deleted_at": null
+    },
+    {
+      "id": 276501,
+      "submission_type": "new_lmx",
+      "created_at": "2023-01-09T18:52:04.320-08:00",
+      "location_id": 8908,
+      "machine_id": 783,
+      "machine_name": "Evel Knievel",
+      "deleted_at": null
+    },
+    {
+      "id": 276502,
+      "submission_type": "new_lmx",
+      "created_at": "2023-01-09T18:52:45.836-08:00",
+      "location_id": 8908,
+      "machine_id": 1181,
+      "machine_name": "Mr. & Mrs. Pac-Man",
+      "deleted_at": null
+    },
+    {
+      "id": 277857,
+      "submission_type": "new_lmx",
+      "created_at": "2023-01-16T17:37:27.677-08:00",
+      "location_id": 8908,
+      "machine_id": 2362,
+      "machine_name": "Lightning Ball",
+      "deleted_at": null
+    },
+    {
+      "id": 277858,
+      "submission_type": "remove_machine",
+      "created_at": "2023-01-16T17:37:36.283-08:00",
+      "location_id": 8908,
+      "machine_id": 726,
+      "machine_name": "Xenon",
+      "deleted_at": null
+    },
+    {
+      "id": 277859,
+      "submission_type": "new_lmx",
+      "created_at": "2023-01-16T17:47:22.044-08:00",
+      "location_id": 8908,
+      "machine_id": 2513,
+      "machine_name": "Robo-War",
+      "deleted_at": null
+    },
+    {
+      "id": 278869,
+      "submission_type": "remove_machine",
+      "created_at": "2023-01-22T20:55:21.584-08:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300",
+      "deleted_at": null
+    },
+    {
+      "id": 278870,
+      "submission_type": "remove_machine",
+      "created_at": "2023-01-22T20:55:26.492-08:00",
+      "location_id": 8908,
+      "machine_id": 760,
+      "machine_name": "The Bally Game Show",
+      "deleted_at": null
+    },
+    {
+      "id": 278871,
+      "submission_type": "remove_machine",
+      "created_at": "2023-01-22T20:55:36.950-08:00",
+      "location_id": 8908,
+      "machine_id": 2367,
+      "machine_name": "Doodle Bug",
+      "deleted_at": null
+    },
+    {
+      "id": 278872,
+      "submission_type": "remove_machine",
+      "created_at": "2023-01-22T20:55:57.376-08:00",
+      "location_id": 8908,
+      "machine_id": 2513,
+      "machine_name": "Robo-War",
+      "deleted_at": null
+    },
+    {
+      "id": 278873,
+      "submission_type": "remove_machine",
+      "created_at": "2023-01-22T20:56:03.048-08:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer",
+      "deleted_at": null
+    },
+    {
+      "id": 315772,
+      "submission_type": "remove_machine",
+      "created_at": "2023-07-13T07:36:45.100-07:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix (Williams, 1976)",
+      "deleted_at": null
+    },
+    {
+      "id": 315773,
+      "submission_type": "remove_machine",
+      "created_at": "2023-07-13T07:36:55.966-07:00",
+      "location_id": 8908,
+      "machine_id": 662,
+      "machine_name": "Lord of the Rings (Stern, 2003)",
+      "deleted_at": null
+    },
+    {
+      "id": 315774,
+      "submission_type": "new_lmx",
+      "created_at": "2023-07-13T07:37:21.414-07:00",
+      "location_id": 8908,
+      "machine_id": 702,
+      "machine_name": "Earthshaker (Williams, 1989)",
+      "deleted_at": null
+    },
+    {
+      "id": 336039,
+      "submission_type": "remove_machine",
+      "created_at": "2023-10-03T09:01:05.783-07:00",
+      "location_id": 8908,
+      "machine_id": 1797,
+      "machine_name": "Argosy (Williams, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 336040,
+      "submission_type": "remove_machine",
+      "created_at": "2023-10-03T09:01:13.646-07:00",
+      "location_id": 8908,
+      "machine_id": 783,
+      "machine_name": "Evel Knievel (Bally, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 336041,
+      "submission_type": "remove_machine",
+      "created_at": "2023-10-03T09:01:18.579-07:00",
+      "location_id": 8908,
+      "machine_id": 937,
+      "machine_name": "Flight 2000 (Stern, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 336042,
+      "submission_type": "new_lmx",
+      "created_at": "2023-10-03T09:01:44.976-07:00",
+      "location_id": 8908,
+      "machine_id": 2349,
+      "machine_name": "Diamond Lady (Gottlieb, 1988)",
+      "deleted_at": null
+    },
+    {
+      "id": 336043,
+      "submission_type": "new_lmx",
+      "created_at": "2023-10-03T09:02:17.693-07:00",
+      "location_id": 8908,
+      "machine_id": 883,
+      "machine_name": "Starship Troopers (Sega, 1997)",
+      "deleted_at": null
+    },
+    {
+      "id": 336044,
+      "submission_type": "new_lmx",
+      "created_at": "2023-10-03T09:02:41.131-07:00",
+      "location_id": 8908,
+      "machine_id": 699,
+      "machine_name": "World Poker Tour (Stern, 2006)",
+      "deleted_at": null
+    },
+    {
+      "id": 336045,
+      "submission_type": "new_lmx",
+      "created_at": "2023-10-03T09:03:08.013-07:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker (Williams, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 336046,
+      "submission_type": "new_lmx",
+      "created_at": "2023-10-03T09:03:49.521-07:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix (Williams, 1976)",
+      "deleted_at": null
+    },
+    {
+      "id": 357070,
+      "submission_type": "remove_machine",
+      "created_at": "2023-12-29T18:35:41.776-08:00",
+      "location_id": 8908,
+      "machine_id": 2515,
+      "machine_name": "Apollo (Williams, 1967)",
+      "deleted_at": null
+    },
+    {
+      "id": 357071,
+      "submission_type": "remove_machine",
+      "created_at": "2023-12-29T18:36:01.133-08:00",
+      "location_id": 8908,
+      "machine_id": 830,
+      "machine_name": "Fun Land (Gottlieb, 1968)",
+      "deleted_at": null
+    },
+    {
+      "id": 357072,
+      "submission_type": "remove_machine",
+      "created_at": "2023-12-29T18:36:09.457-08:00",
+      "location_id": 8908,
+      "machine_id": 646,
+      "machine_name": "Johnny Mnemonic (Williams, 1995)",
+      "deleted_at": null
+    },
+    {
+      "id": 357073,
+      "submission_type": "remove_machine",
+      "created_at": "2023-12-29T18:36:14.626-08:00",
+      "location_id": 8908,
+      "machine_id": 2362,
+      "machine_name": "Lightning Ball (Gottlieb, 1959)",
+      "deleted_at": null
+    },
+    {
+      "id": 357074,
+      "submission_type": "remove_machine",
+      "created_at": "2023-12-29T18:36:22.747-08:00",
+      "location_id": 8908,
+      "machine_id": 1591,
+      "machine_name": "Metallica (Pro) (Stern, 2013)",
+      "deleted_at": null
+    },
+    {
+      "id": 357075,
+      "submission_type": "remove_machine",
+      "created_at": "2023-12-29T18:36:31.101-08:00",
+      "location_id": 8908,
+      "machine_id": 663,
+      "machine_name": "Spider-Man (Stern, 2007)",
+      "deleted_at": null
+    },
+    {
+      "id": 362083,
+      "submission_type": "remove_machine",
+      "created_at": "2024-01-18T19:05:18.282-08:00",
+      "location_id": 8908,
+      "machine_id": 2349,
+      "machine_name": "Diamond Lady (Gottlieb, 1988)",
+      "deleted_at": null
+    },
+    {
+      "id": 362084,
+      "submission_type": "remove_machine",
+      "created_at": "2024-01-18T19:05:34.378-08:00",
+      "location_id": 8908,
+      "machine_id": 657,
+      "machine_name": "NBA Fastbreak (Bally, 1997)",
+      "deleted_at": null
+    },
+    {
+      "id": 362085,
+      "submission_type": "remove_machine",
+      "created_at": "2024-01-18T19:05:40.865-08:00",
+      "location_id": 8908,
+      "machine_id": 883,
+      "machine_name": "Starship Troopers (Sega, 1997)",
+      "deleted_at": null
+    },
+    {
+      "id": 362086,
+      "submission_type": "remove_machine",
+      "created_at": "2024-01-18T19:05:46.787-08:00",
+      "location_id": 8908,
+      "machine_id": 699,
+      "machine_name": "World Poker Tour (Stern, 2006)",
+      "deleted_at": null
+    },
+    {
+      "id": 362087,
+      "submission_type": "new_lmx",
+      "created_at": "2024-01-18T19:06:05.539-08:00",
+      "location_id": 8908,
+      "machine_id": 937,
+      "machine_name": "Flight 2000 (Stern, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 362088,
+      "submission_type": "new_lmx",
+      "created_at": "2024-01-18T19:06:20.958-08:00",
+      "location_id": 8908,
+      "machine_id": 1089,
+      "machine_name": "The Rolling Stones (Stern, 2011)",
+      "deleted_at": null
+    },
+    {
+      "id": 362089,
+      "submission_type": "new_lmx",
+      "created_at": "2024-01-18T19:06:41.614-08:00",
+      "location_id": 8908,
+      "machine_id": 897,
+      "machine_name": "Paragon (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 362090,
+      "submission_type": "new_lmx",
+      "created_at": "2024-01-18T19:07:31.482-08:00",
+      "location_id": 8908,
+      "machine_id": 1096,
+      "machine_name": "Black Pyramid (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 362224,
+      "submission_type": "new_condition",
+      "created_at": "2024-01-19T12:21:53.082-08:00",
+      "location_id": 8908,
+      "machine_id": 702,
+      "machine_name": "Earthshaker (Williams, 1989)",
+      "deleted_at": null
+    },
+    {
+      "id": 362225,
+      "submission_type": "new_condition",
+      "created_at": "2024-01-19T12:22:06.774-08:00",
+      "location_id": 8908,
+      "machine_id": 1463,
+      "machine_name": "Monte Carlo (Gottlieb, 1987)",
+      "deleted_at": null
+    },
+    {
+      "id": 362330,
+      "submission_type": "new_lmx",
+      "created_at": "2024-01-19T18:57:47.001-08:00",
+      "location_id": 8908,
+      "machine_id": 662,
+      "machine_name": "Lord of the Rings (Stern, 2003)",
+      "deleted_at": null
+    },
+    {
+      "id": 362341,
+      "submission_type": "new_lmx",
+      "created_at": "2024-01-19T19:18:02.333-08:00",
+      "location_id": 8908,
+      "machine_id": 2895,
+      "machine_name": "Lectronamo (Stern, 1978)",
+      "deleted_at": null
+    },
+    {
+      "id": 362342,
+      "submission_type": "new_condition",
+      "created_at": "2024-01-19T19:18:02.402-08:00",
+      "location_id": 8908,
+      "machine_id": 2895,
+      "machine_name": "Lectronamo (Stern, 1978)",
+      "deleted_at": null
+    },
+    {
+      "id": 363369,
+      "submission_type": "new_condition",
+      "created_at": "2024-01-24T19:15:05.121-08:00",
+      "location_id": 8908,
+      "machine_id": 686,
+      "machine_name": "Terminator 2: Judgment Day (Williams, 1991)",
+      "deleted_at": null
+    },
+    {
+      "id": 363482,
+      "submission_type": "remove_machine",
+      "created_at": "2024-01-25T14:25:26.332-08:00",
+      "location_id": 8908,
+      "machine_id": 757,
+      "machine_name": "Solar City (Gottlieb, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 363483,
+      "submission_type": "new_lmx",
+      "created_at": "2024-01-25T14:25:45.577-08:00",
+      "location_id": 8908,
+      "machine_id": 663,
+      "machine_name": "Spider-Man (Stern, 2007)",
+      "deleted_at": null
+    },
+    {
+      "id": 364932,
+      "submission_type": "remove_machine",
+      "created_at": "2024-01-30T12:51:21.092-08:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker (Williams, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 364933,
+      "submission_type": "remove_machine",
+      "created_at": "2024-01-30T12:51:35.989-08:00",
+      "location_id": 8908,
+      "machine_id": 662,
+      "machine_name": "Lord of the Rings (Stern, 2003)",
+      "deleted_at": null
+    },
+    {
+      "id": 364934,
+      "submission_type": "remove_machine",
+      "created_at": "2024-01-30T12:51:42.100-08:00",
+      "location_id": 8908,
+      "machine_id": 1089,
+      "machine_name": "The Rolling Stones (Stern, 2011)",
+      "deleted_at": null
+    },
+    {
+      "id": 364939,
+      "submission_type": "new_condition",
+      "created_at": "2024-01-30T12:56:27.511-08:00",
+      "location_id": 8908,
+      "machine_id": 2895,
+      "machine_name": "Lectronamo (Stern, 1978)",
+      "deleted_at": null
+    },
+    {
+      "id": 367985,
+      "submission_type": "new_condition",
+      "created_at": "2024-02-09T19:32:08.345-08:00",
+      "location_id": 8908,
+      "machine_id": 2283,
+      "machine_name": "Kings of Steel (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 367986,
+      "submission_type": "new_condition",
+      "created_at": "2024-02-09T19:32:41.706-08:00",
+      "location_id": 8908,
+      "machine_id": 2283,
+      "machine_name": "Kings of Steel (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 367987,
+      "submission_type": "new_lmx",
+      "created_at": "2024-02-09T19:33:05.160-08:00",
+      "location_id": 8908,
+      "machine_id": 699,
+      "machine_name": "World Poker Tour (Stern, 2006)",
+      "deleted_at": null
+    },
+    {
+      "id": 380652,
+      "submission_type": "new_lmx",
+      "created_at": "2024-03-24T14:05:07.753-07:00",
+      "location_id": 8908,
+      "machine_id": 780,
+      "machine_name": "Pool Sharks (Bally, 1990)",
+      "deleted_at": null
+    },
+    {
+      "id": 380653,
+      "submission_type": "new_lmx",
+      "created_at": "2024-03-24T14:05:23.411-07:00",
+      "location_id": 8908,
+      "machine_id": 3167,
+      "machine_name": "Jurassic Park (Pro) (Stern, 2019)",
+      "deleted_at": null
+    },
+    {
+      "id": 382263,
+      "submission_type": "remove_machine",
+      "created_at": "2024-03-29T18:33:13.666-07:00",
+      "location_id": 8908,
+      "machine_id": 1096,
+      "machine_name": "Black Pyramid (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 382264,
+      "submission_type": "remove_machine",
+      "created_at": "2024-03-29T18:33:27.385-07:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix (Williams, 1976)",
+      "deleted_at": null
+    },
+    {
+      "id": 387623,
+      "submission_type": "remove_machine",
+      "created_at": "2024-04-18T15:11:06.813-07:00",
+      "location_id": 8908,
+      "machine_id": 702,
+      "machine_name": "Earthshaker (Williams, 1989)",
+      "deleted_at": null
+    },
+    {
+      "id": 387624,
+      "submission_type": "remove_machine",
+      "created_at": "2024-04-18T15:11:18.189-07:00",
+      "location_id": 8908,
+      "machine_id": 3167,
+      "machine_name": "Jurassic Park (Pro) (Stern, 2019)",
+      "deleted_at": null
+    },
+    {
+      "id": 387625,
+      "submission_type": "remove_machine",
+      "created_at": "2024-04-18T15:11:30.582-07:00",
+      "location_id": 8908,
+      "machine_id": 897,
+      "machine_name": "Paragon (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 387626,
+      "submission_type": "remove_machine",
+      "created_at": "2024-04-18T15:11:35.130-07:00",
+      "location_id": 8908,
+      "machine_id": 780,
+      "machine_name": "Pool Sharks (Bally, 1990)",
+      "deleted_at": null
+    },
+    {
+      "id": 387627,
+      "submission_type": "remove_machine",
+      "created_at": "2024-04-18T15:11:44.079-07:00",
+      "location_id": 8908,
+      "machine_id": 699,
+      "machine_name": "World Poker Tour (Stern, 2006)",
+      "deleted_at": null
+    },
+    {
+      "id": 387628,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-18T15:12:07.375-07:00",
+      "location_id": 8908,
+      "machine_id": 3433,
+      "machine_name": "Rush (LE) (Stern, 2022)",
+      "deleted_at": null
+    },
+    {
+      "id": 387630,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-18T15:12:22.970-07:00",
+      "location_id": 8908,
+      "machine_id": 1299,
+      "machine_name": "The Amazing Spider-Man (Gottlieb, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 387631,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-18T15:12:40.320-07:00",
+      "location_id": 8908,
+      "machine_id": 1096,
+      "machine_name": "Black Pyramid (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 387632,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-18T15:13:00.684-07:00",
+      "location_id": 8908,
+      "machine_id": 1091,
+      "machine_name": "Disco Fever (Williams, 1978)",
+      "deleted_at": null
+    },
+    {
+      "id": 387633,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-18T15:13:09.949-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 387634,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-18T15:13:55.825-07:00",
+      "location_id": 8908,
+      "machine_id": 746,
+      "machine_name": "Rollergames (Williams, 1990)",
+      "deleted_at": null
+    },
+    {
+      "id": 387638,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-18T15:32:58.661-07:00",
+      "location_id": 8908,
+      "machine_id": 757,
+      "machine_name": "Solar City (Gottlieb, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 388485,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-21T15:46:43.480-07:00",
+      "location_id": 8908,
+      "machine_id": 2197,
+      "machine_name": "Rock (Gottlieb, 1985)",
+      "deleted_at": null
+    },
+    {
+      "id": 390600,
+      "submission_type": "new_lmx",
+      "created_at": "2024-04-30T16:30:13.836-07:00",
+      "location_id": 8908,
+      "machine_id": 3279,
+      "machine_name": "Led Zeppelin (Pro) (Stern, 2020)",
+      "deleted_at": null
+    },
+    {
+      "id": 390999,
+      "submission_type": "new_lmx",
+      "created_at": "2024-05-02T09:59:07.425-07:00",
+      "location_id": 8908,
+      "machine_id": 2923,
+      "machine_name": "Iron Maiden: Legacy of the Beast (Pro) (Stern, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 391001,
+      "submission_type": "remove_machine",
+      "created_at": "2024-05-02T10:05:43.613-07:00",
+      "location_id": 8908,
+      "machine_id": 3433,
+      "machine_name": "Rush (LE) (Stern, 2022)",
+      "deleted_at": null
+    },
+    {
+      "id": 391002,
+      "submission_type": "new_lmx",
+      "created_at": "2024-05-02T10:06:02.520-07:00",
+      "location_id": 8908,
+      "machine_id": 3433,
+      "machine_name": "Rush (LE) (Stern, 2022)",
+      "deleted_at": null
+    },
+    {
+      "id": 391060,
+      "submission_type": "remove_machine",
+      "created_at": "2024-05-02T12:57:04.098-07:00",
+      "location_id": 8908,
+      "machine_id": 746,
+      "machine_name": "Rollergames (Williams, 1990)",
+      "deleted_at": null
+    },
+    {
+      "id": 394144,
+      "submission_type": "remove_machine",
+      "created_at": "2024-05-11T17:06:53.476-07:00",
+      "location_id": 8908,
+      "machine_id": 1096,
+      "machine_name": "Black Pyramid (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 394145,
+      "submission_type": "remove_machine",
+      "created_at": "2024-05-11T17:07:30.838-07:00",
+      "location_id": 8908,
+      "machine_id": 1463,
+      "machine_name": "Monte Carlo (Gottlieb, 1987)",
+      "deleted_at": null
+    },
+    {
+      "id": 394146,
+      "submission_type": "new_lmx",
+      "created_at": "2024-05-11T17:08:01.074-07:00",
+      "location_id": 8908,
+      "machine_id": 795,
+      "machine_name": "High Hand (Gottlieb, 1973)",
+      "deleted_at": null
+    },
+    {
+      "id": 394147,
+      "submission_type": "new_lmx",
+      "created_at": "2024-05-11T17:08:11.442-07:00",
+      "location_id": 8908,
+      "machine_id": 887,
+      "machine_name": "Freddy: A Nightmare on Elm Street (Gottlieb, 1994)",
+      "deleted_at": null
+    },
+    {
+      "id": 406852,
+      "submission_type": "remove_machine",
+      "created_at": "2024-06-24T06:19:51.677-07:00",
+      "location_id": 8908,
+      "machine_id": 3267,
+      "machine_name": "Avengers: Infinity Quest (Pro) (Stern, 2020)",
+      "deleted_at": null
+    },
+    {
+      "id": 406853,
+      "submission_type": "remove_machine",
+      "created_at": "2024-06-24T06:20:04.877-07:00",
+      "location_id": 8908,
+      "machine_id": 3433,
+      "machine_name": "Rush (LE) (Stern, 2022)",
+      "deleted_at": null
+    },
+    {
+      "id": 406854,
+      "submission_type": "new_lmx",
+      "created_at": "2024-06-24T06:20:13.554-07:00",
+      "location_id": 8908,
+      "machine_id": 3432,
+      "machine_name": "Rush (Premium) (Stern, 2022)",
+      "deleted_at": null
+    },
+    {
+      "id": 425561,
+      "submission_type": "new_lmx",
+      "created_at": "2024-08-29T12:16:29.770-07:00",
+      "location_id": 8908,
+      "machine_id": 3167,
+      "machine_name": "Jurassic Park (Pro) (Stern, 2019)",
+      "deleted_at": null
+    },
+    {
+      "id": 425562,
+      "submission_type": "remove_machine",
+      "created_at": "2024-08-29T12:16:41.291-07:00",
+      "location_id": 8908,
+      "machine_id": 3432,
+      "machine_name": "Rush (Premium) (Stern, 2022)",
+      "deleted_at": null
+    },
+    {
+      "id": 427740,
+      "submission_type": "remove_machine",
+      "created_at": "2024-09-05T12:41:40.629-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 427741,
+      "submission_type": "remove_machine",
+      "created_at": "2024-09-05T12:41:48.926-07:00",
+      "location_id": 8908,
+      "machine_id": 887,
+      "machine_name": "Freddy: A Nightmare on Elm Street (Gottlieb, 1994)",
+      "deleted_at": null
+    },
+    {
+      "id": 427742,
+      "submission_type": "remove_machine",
+      "created_at": "2024-09-05T12:42:03.262-07:00",
+      "location_id": 8908,
+      "machine_id": 2923,
+      "machine_name": "Iron Maiden: Legacy of the Beast (Pro) (Stern, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 427743,
+      "submission_type": "remove_machine",
+      "created_at": "2024-09-05T12:42:09.572-07:00",
+      "location_id": 8908,
+      "machine_id": 2895,
+      "machine_name": "Lectronamo (Stern, 1978)",
+      "deleted_at": null
+    },
+    {
+      "id": 427744,
+      "submission_type": "remove_machine",
+      "created_at": "2024-09-05T12:42:12.578-07:00",
+      "location_id": 8908,
+      "machine_id": 3279,
+      "machine_name": "Led Zeppelin (Pro) (Stern, 2020)",
+      "deleted_at": null
+    },
+    {
+      "id": 427745,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-05T12:42:46.126-07:00",
+      "location_id": 8908,
+      "machine_id": 3079,
+      "machine_name": "Oktoberfest (American, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 427746,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-05T12:43:37.814-07:00",
+      "location_id": 8908,
+      "machine_id": 3415,
+      "machine_name": "Godzilla (Pro) (Stern, 2021)",
+      "deleted_at": null
+    },
+    {
+      "id": 427747,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-05T12:44:06.970-07:00",
+      "location_id": 8908,
+      "machine_id": 2054,
+      "machine_name": "Harley-Davidson (2nd Edition) (Stern, 2002)",
+      "deleted_at": null
+    },
+    {
+      "id": 427748,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-05T12:44:47.814-07:00",
+      "location_id": 8908,
+      "machine_id": 883,
+      "machine_name": "Starship Troopers (Sega, 1997)",
+      "deleted_at": null
+    },
+    {
+      "id": 427749,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-05T12:46:49.643-07:00",
+      "location_id": 8908,
+      "machine_id": 760,
+      "machine_name": "The Bally Game Show (Bally, 1990)",
+      "deleted_at": null
+    },
+    {
+      "id": 427750,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-05T12:47:19.732-07:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer (Bally, 1994)",
+      "deleted_at": null
+    },
+    {
+      "id": 428009,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-06T09:27:51.269-07:00",
+      "location_id": 8908,
+      "machine_id": 826,
+      "machine_name": "Truck Stop (Bally, 1988)",
+      "deleted_at": null
+    },
+    {
+      "id": 428839,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-09T07:39:46.245-07:00",
+      "location_id": 8908,
+      "machine_id": 662,
+      "machine_name": "Lord of the Rings (Stern, 2003)",
+      "deleted_at": null
+    },
+    {
+      "id": 431065,
+      "submission_type": "remove_machine",
+      "created_at": "2024-09-17T05:06:53.908-07:00",
+      "location_id": 8908,
+      "machine_id": 3079,
+      "machine_name": "Oktoberfest (American, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 431802,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-20T05:23:52.609-07:00",
+      "location_id": 8908,
+      "machine_id": 3272,
+      "machine_name": "Guns N' Roses (SE) (Jersey Jack, 2020)",
+      "deleted_at": null
+    },
+    {
+      "id": 432909,
+      "submission_type": "remove_machine",
+      "created_at": "2024-09-23T19:36:18.731-07:00",
+      "location_id": 8908,
+      "machine_id": 795,
+      "machine_name": "High Hand (Gottlieb, 1973)",
+      "deleted_at": null
+    },
+    {
+      "id": 433531,
+      "submission_type": "remove_machine",
+      "created_at": "2024-09-26T16:07:06.608-07:00",
+      "location_id": 8908,
+      "machine_id": 760,
+      "machine_name": "The Bally Game Show (Bally, 1990)",
+      "deleted_at": null
+    },
+    {
+      "id": 433565,
+      "submission_type": "new_condition",
+      "created_at": "2024-09-26T18:16:01.998-07:00",
+      "location_id": 8908,
+      "machine_id": 2197,
+      "machine_name": "Rock (Gottlieb, 1985)",
+      "deleted_at": null
+    },
+    {
+      "id": 433566,
+      "submission_type": "new_condition",
+      "created_at": "2024-09-26T18:16:15.352-07:00",
+      "location_id": 8908,
+      "machine_id": 662,
+      "machine_name": "Lord of the Rings (Stern, 2003)",
+      "deleted_at": null
+    },
+    {
+      "id": 433568,
+      "submission_type": "new_lmx",
+      "created_at": "2024-09-26T18:16:39.814-07:00",
+      "location_id": 8908,
+      "machine_id": 760,
+      "machine_name": "The Bally Game Show (Bally, 1990)",
+      "deleted_at": null
+    },
+    {
+      "id": 437927,
+      "submission_type": "remove_machine",
+      "created_at": "2024-10-13T09:45:24.398-07:00",
+      "location_id": 8908,
+      "machine_id": 3272,
+      "machine_name": "Guns N' Roses (SE) (Jersey Jack, 2020)",
+      "deleted_at": null
+    },
+    {
+      "id": 450432,
+      "submission_type": "new_lmx",
+      "created_at": "2024-11-30T15:34:56.889-08:00",
+      "location_id": 8908,
+      "machine_id": 777,
+      "machine_name": "Barb Wire (Gottlieb, 1996)",
+      "deleted_at": null
+    },
+    {
+      "id": 453592,
+      "submission_type": "new_lmx",
+      "created_at": "2024-12-14T11:40:00.204-08:00",
+      "location_id": 8908,
+      "machine_id": 1462,
+      "machine_name": "Mustang (Gottlieb, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 457961,
+      "submission_type": "remove_machine",
+      "created_at": "2024-12-31T15:51:15.627-08:00",
+      "location_id": 8908,
+      "machine_id": 2840,
+      "machine_name": "Jacks Open (Gottlieb, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 459603,
+      "submission_type": "new_lmx",
+      "created_at": "2025-01-06T13:09:27.043-08:00",
+      "location_id": 8908,
+      "machine_id": 2137,
+      "machine_name": "Heavy Metal Meltdown (Bally, 1987)",
+      "deleted_at": null
+    },
+    {
+      "id": 462643,
+      "submission_type": "remove_machine",
+      "created_at": "2025-01-17T11:05:47.329-08:00",
+      "location_id": 8908,
+      "machine_id": 777,
+      "machine_name": "Barb Wire (Gottlieb, 1996)",
+      "deleted_at": null
+    },
+    {
+      "id": 463636,
+      "submission_type": "new_lmx",
+      "created_at": "2025-01-20T14:03:29.035-08:00",
+      "location_id": 8908,
+      "machine_id": 3022,
+      "machine_name": "Deadpool (Pro) (Stern, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 465594,
+      "submission_type": "new_condition",
+      "created_at": "2025-01-26T11:56:49.282-08:00",
+      "location_id": 8908,
+      "machine_id": 3167,
+      "machine_name": "Jurassic Park (Pro) (Stern, 2019)",
+      "deleted_at": null
+    },
+    {
+      "id": 466051,
+      "submission_type": "new_lmx",
+      "created_at": "2025-01-27T16:07:39.221-08:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix (Williams, 1976)",
+      "deleted_at": null
+    },
+    {
+      "id": 471450,
+      "submission_type": "remove_machine",
+      "created_at": "2025-02-15T12:02:20.224-08:00",
+      "location_id": 8908,
+      "machine_id": 937,
+      "machine_name": "Flight 2000 (Stern, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 471451,
+      "submission_type": "new_lmx",
+      "created_at": "2025-02-15T12:02:30.603-08:00",
+      "location_id": 8908,
+      "machine_id": 726,
+      "machine_name": "Xenon (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 475236,
+      "submission_type": "remove_machine",
+      "created_at": "2025-02-26T20:56:08.343-08:00",
+      "location_id": 8908,
+      "machine_id": 662,
+      "machine_name": "Lord of the Rings (Stern, 2003)",
+      "deleted_at": null
+    },
+    {
+      "id": 475237,
+      "submission_type": "new_lmx",
+      "created_at": "2025-02-26T20:58:13.498-08:00",
+      "location_id": 8908,
+      "machine_id": 827,
+      "machine_name": "Road Kings (Williams, 1986)",
+      "deleted_at": null
+    },
+    {
+      "id": 479729,
+      "submission_type": "new_lmx",
+      "created_at": "2025-03-14T08:44:03.973-07:00",
+      "location_id": 8908,
+      "machine_id": 657,
+      "machine_name": "NBA Fastbreak (Bally, 1997)",
+      "deleted_at": null
+    },
+    {
+      "id": 483145,
+      "submission_type": "new_lmx",
+      "created_at": "2025-03-24T20:35:36.869-07:00",
+      "location_id": 8908,
+      "machine_id": 1381,
+      "machine_name": "Solar Ride (Gottlieb, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 488862,
+      "submission_type": "remove_machine",
+      "created_at": "2025-04-13T12:04:37.090-07:00",
+      "location_id": 8908,
+      "machine_id": 760,
+      "machine_name": "The Bally Game Show (Bally, 1990)",
+      "deleted_at": null
+    },
+    {
+      "id": 488867,
+      "submission_type": "new_lmx",
+      "created_at": "2025-04-13T12:26:56.616-07:00",
+      "location_id": 8908,
+      "machine_id": 3267,
+      "machine_name": "Avengers: Infinity Quest (Pro) (Stern, 2020)",
+      "deleted_at": null
+    },
+    {
+      "id": 488869,
+      "submission_type": "new_lmx",
+      "created_at": "2025-04-13T12:28:16.539-07:00",
+      "location_id": 8908,
+      "machine_id": 3292,
+      "machine_name": "Dogies (Bally, 1968)",
+      "deleted_at": null
+    },
+    {
+      "id": 489699,
+      "submission_type": "remove_machine",
+      "created_at": "2025-04-16T06:57:01.012-07:00",
+      "location_id": 8908,
+      "machine_id": 726,
+      "machine_name": "Xenon (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 493837,
+      "submission_type": "new_lmx",
+      "created_at": "2025-04-28T07:40:56.455-07:00",
+      "location_id": 8908,
+      "machine_id": 796,
+      "machine_name": "Embryon (Bally, 1981)",
+      "deleted_at": null
+    },
+    {
+      "id": 494586,
+      "submission_type": "remove_machine",
+      "created_at": "2025-04-30T18:14:56.793-07:00",
+      "location_id": 8908,
+      "machine_id": 2805,
+      "machine_name": "Amigo (Bally, 1973)",
+      "deleted_at": null
+    },
+    {
+      "id": 494587,
+      "submission_type": "new_condition",
+      "created_at": "2025-04-30T18:15:32.685-07:00",
+      "location_id": 8908,
+      "machine_id": 2054,
+      "machine_name": "Harley-Davidson (2nd Edition) (Stern, 2002)",
+      "deleted_at": null
+    },
+    {
+      "id": 494588,
+      "submission_type": "remove_machine",
+      "created_at": "2025-04-30T18:15:51.864-07:00",
+      "location_id": 8908,
+      "machine_id": 2197,
+      "machine_name": "Rock (Gottlieb, 1985)",
+      "deleted_at": null
+    },
+    {
+      "id": 494589,
+      "submission_type": "new_condition",
+      "created_at": "2025-04-30T18:16:10.223-07:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer (Bally, 1994)",
+      "deleted_at": null
+    },
+    {
+      "id": 506603,
+      "submission_type": "new_lmx",
+      "created_at": "2025-06-06T08:12:03.367-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 506604,
+      "submission_type": "new_condition",
+      "created_at": "2025-06-06T08:12:03.417-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 506605,
+      "submission_type": "new_condition",
+      "created_at": "2025-06-06T08:13:09.243-07:00",
+      "location_id": 8908,
+      "machine_id": 3022,
+      "machine_name": "Deadpool (Pro) (Stern, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 519624,
+      "submission_type": "remove_machine",
+      "created_at": "2025-07-18T15:08:01.635-07:00",
+      "location_id": 8908,
+      "machine_id": 3292,
+      "machine_name": "Dogies (Bally, 1968)",
+      "deleted_at": null
+    },
+    {
+      "id": 519625,
+      "submission_type": "new_lmx",
+      "created_at": "2025-07-18T15:08:09.944-07:00",
+      "location_id": 8908,
+      "machine_id": 726,
+      "machine_name": "Xenon (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 519626,
+      "submission_type": "new_lmx",
+      "created_at": "2025-07-18T15:08:37.830-07:00",
+      "location_id": 8908,
+      "machine_id": 2490,
+      "machine_name": "Joust (Bally, 1969)",
+      "deleted_at": null
+    },
+    {
+      "id": 519627,
+      "submission_type": "remove_machine",
+      "created_at": "2025-07-18T15:09:00.832-07:00",
+      "location_id": 8908,
+      "machine_id": 2283,
+      "machine_name": "Kings of Steel (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 531745,
+      "submission_type": "new_condition",
+      "created_at": "2025-08-27T10:34:59.803-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 535586,
+      "submission_type": "remove_machine",
+      "created_at": "2025-09-08T19:45:05.675-07:00",
+      "location_id": 8908,
+      "machine_id": 1299,
+      "machine_name": "The Amazing Spider-Man (Gottlieb, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 549876,
+      "submission_type": "new_lmx",
+      "created_at": "2025-10-27T20:41:10.957-07:00",
+      "location_id": 8908,
+      "machine_id": 698,
+      "machine_name": "Monopoly (Stern, 2001)",
+      "deleted_at": null
+    },
+    {
+      "id": 550105,
+      "submission_type": "new_condition",
+      "created_at": "2025-10-28T13:26:48.109-07:00",
+      "location_id": 8908,
+      "machine_id": 686,
+      "machine_name": "Terminator 2: Judgment Day (Williams, 1991)",
+      "deleted_at": null
+    },
+    {
+      "id": 550106,
+      "submission_type": "remove_machine",
+      "created_at": "2025-10-28T13:27:01.410-07:00",
+      "location_id": 8908,
+      "machine_id": 757,
+      "machine_name": "Solar City (Gottlieb, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 550450,
+      "submission_type": "remove_machine",
+      "created_at": "2025-10-29T16:12:16.435-07:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer (Bally, 1994)",
+      "deleted_at": null
+    },
+    {
+      "id": 551767,
+      "submission_type": "new_lmx",
+      "created_at": "2025-11-03T16:14:09.848-08:00",
+      "location_id": 8908,
+      "machine_id": 808,
+      "machine_name": "Future Spa (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 551768,
+      "submission_type": "new_condition",
+      "created_at": "2025-11-03T16:14:10.042-08:00",
+      "location_id": 8908,
+      "machine_id": 808,
+      "machine_name": "Future Spa (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 552072,
+      "submission_type": "remove_machine",
+      "created_at": "2025-11-04T15:57:04.248-08:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 552073,
+      "submission_type": "remove_machine",
+      "created_at": "2025-11-04T15:57:12.923-08:00",
+      "location_id": 8908,
+      "machine_id": 1969,
+      "machine_name": "Crescendo (Gottlieb, 1970)",
+      "deleted_at": null
+    },
+    {
+      "id": 552074,
+      "submission_type": "remove_machine",
+      "created_at": "2025-11-04T15:57:26.077-08:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix (Williams, 1976)",
+      "deleted_at": null
+    },
+    {
+      "id": 565867,
+      "submission_type": "new_lmx",
+      "created_at": "2025-12-25T09:41:06.160-08:00",
+      "location_id": 8908,
+      "machine_id": 1096,
+      "machine_name": "Black Pyramid (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 565900,
+      "submission_type": "new_lmx",
+      "created_at": "2025-12-25T16:20:54.943-08:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker (Williams, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 566030,
+      "submission_type": "new_condition",
+      "created_at": "2025-12-26T13:09:46.979-08:00",
+      "location_id": 8908,
+      "machine_id": 2054,
+      "machine_name": "Harley-Davidson (2nd Edition) (Stern, 2002)",
+      "deleted_at": null
+    },
+    {
+      "id": 566285,
+      "submission_type": "new_lmx",
+      "created_at": "2025-12-26T22:11:57.248-08:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 567390,
+      "submission_type": "new_condition",
+      "created_at": "2025-12-29T18:28:19.658-08:00",
+      "location_id": 8908,
+      "machine_id": 833,
+      "machine_name": "Black Jack (Bally, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 567391,
+      "submission_type": "new_condition",
+      "created_at": "2025-12-29T18:29:16.115-08:00",
+      "location_id": 8908,
+      "machine_id": 3022,
+      "machine_name": "Deadpool (Pro) (Stern, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 567392,
+      "submission_type": "new_condition",
+      "created_at": "2025-12-29T18:30:01.395-08:00",
+      "location_id": 8908,
+      "machine_id": 3167,
+      "machine_name": "Jurassic Park (Pro) (Stern, 2019)",
+      "deleted_at": null
+    },
+    {
+      "id": 567922,
+      "submission_type": "new_lmx",
+      "created_at": "2025-12-31T10:08:49.896-08:00",
+      "location_id": 8908,
+      "machine_id": 822,
+      "machine_name": "Royal Flush (Gottlieb, 1976)",
+      "deleted_at": null
+    },
+    {
+      "id": 567923,
+      "submission_type": "remove_machine",
+      "created_at": "2025-12-31T10:11:10.284-08:00",
+      "location_id": 8908,
+      "machine_id": 2490,
+      "machine_name": "Joust (Bally, 1969)",
+      "deleted_at": null
+    },
+    {
+      "id": 605354,
+      "submission_type": "remove_machine",
+      "created_at": "2026-03-22T10:08:57.768-07:00",
+      "location_id": 8908,
+      "machine_id": 822,
+      "machine_name": "Royal Flush (Gottlieb, 1976)",
+      "deleted_at": null
+    },
+    {
+      "id": 605356,
+      "submission_type": "remove_machine",
+      "created_at": "2026-03-22T10:09:48.976-07:00",
+      "location_id": 8908,
+      "machine_id": 726,
+      "machine_name": "Xenon (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 608609,
+      "submission_type": "remove_machine",
+      "created_at": "2026-03-30T16:24:32.356-07:00",
+      "location_id": 8908,
+      "machine_id": 3022,
+      "machine_name": "Deadpool (Pro) (Stern, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 608610,
+      "submission_type": "remove_machine",
+      "created_at": "2026-03-30T16:24:51.905-07:00",
+      "location_id": 8908,
+      "machine_id": 3167,
+      "machine_name": "Jurassic Park (Pro) (Stern, 2019)",
+      "deleted_at": null
+    },
+    {
+      "id": 610335,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T08:48:51.809-07:00",
+      "location_id": 8908,
+      "machine_id": 3267,
+      "machine_name": "Avengers: Infinity Quest (Pro) (Stern, 2020)",
+      "deleted_at": null
+    },
+    {
+      "id": 610365,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T10:00:24.765-07:00",
+      "location_id": 8908,
+      "machine_id": 1157,
+      "machine_name": "Charlie's Angels (Gottlieb, 1978)",
+      "deleted_at": null
+    },
+    {
+      "id": 610366,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T10:00:40.864-07:00",
+      "location_id": 8908,
+      "machine_id": 663,
+      "machine_name": "Spider-Man (Stern, 2007)",
+      "deleted_at": null
+    },
+    {
+      "id": 610367,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T10:00:47.934-07:00",
+      "location_id": 8908,
+      "machine_id": 1381,
+      "machine_name": "Solar Ride (Gottlieb, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 610419,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T12:18:30.006-07:00",
+      "location_id": 8908,
+      "machine_id": 974,
+      "machine_name": "Hot Line (Williams, 1966)",
+      "deleted_at": null
+    },
+    {
+      "id": 610420,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T12:18:34.231-07:00",
+      "location_id": 8908,
+      "machine_id": 657,
+      "machine_name": "NBA Fastbreak (Bally, 1997)",
+      "deleted_at": null
+    },
+    {
+      "id": 610421,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T12:18:45.018-07:00",
+      "location_id": 8908,
+      "machine_id": 1029,
+      "machine_name": "Target Pool (Gottlieb, 1969)",
+      "deleted_at": null
+    },
+    {
+      "id": 610422,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T12:18:49.561-07:00",
+      "location_id": 8908,
+      "machine_id": 1462,
+      "machine_name": "Mustang (Gottlieb, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 610423,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T12:18:56.596-07:00",
+      "location_id": 8908,
+      "machine_id": 827,
+      "machine_name": "Road Kings (Williams, 1986)",
+      "deleted_at": null
+    },
+    {
+      "id": 610424,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T12:19:04.380-07:00",
+      "location_id": 8908,
+      "machine_id": 1091,
+      "machine_name": "Disco Fever (Williams, 1978)",
+      "deleted_at": null
+    },
+    {
+      "id": 610425,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T12:19:08.065-07:00",
+      "location_id": 8908,
+      "machine_id": 2054,
+      "machine_name": "Harley-Davidson (2nd Edition) (Stern, 2002)",
+      "deleted_at": null
+    },
+    {
+      "id": 610508,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-04T16:19:46.403-07:00",
+      "location_id": 8908,
+      "machine_id": 3415,
+      "machine_name": "Godzilla (Pro) (Stern, 2021)",
+      "deleted_at": null
+    },
+    {
+      "id": 611397,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-07T15:59:33.858-07:00",
+      "location_id": 8908,
+      "machine_id": 698,
+      "machine_name": "Monopoly (Stern, 2001)",
+      "deleted_at": null
+    },
+    {
+      "id": 611398,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-07T15:59:39.601-07:00",
+      "location_id": 8908,
+      "machine_id": 686,
+      "machine_name": "Terminator 2: Judgment Day (Williams, 1991)",
+      "deleted_at": null
+    },
+    {
+      "id": 615941,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-21T05:46:53.656-07:00",
+      "location_id": 8908,
+      "machine_id": 833,
+      "machine_name": "Black Jack (Bally, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 615942,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-21T05:47:02.348-07:00",
+      "location_id": 8908,
+      "machine_id": 1181,
+      "machine_name": "Mr. & Mrs. Pac-Man (Bally, 1982)",
+      "deleted_at": null
+    },
+    {
+      "id": 615943,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-21T05:47:08.648-07:00",
+      "location_id": 8908,
+      "machine_id": 2137,
+      "machine_name": "Heavy Metal Meltdown (Bally, 1987)",
+      "deleted_at": null
+    },
+    {
+      "id": 616498,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-23T10:39:25.799-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 616499,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-23T10:39:29.883-07:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker (Williams, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 616500,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-23T10:39:33.666-07:00",
+      "location_id": 8908,
+      "machine_id": 1096,
+      "machine_name": "Black Pyramid (Bally, 1984)",
+      "deleted_at": null
+    },
+    {
+      "id": 616501,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-23T10:39:37.155-07:00",
+      "location_id": 8908,
+      "machine_id": 796,
+      "machine_name": "Embryon (Bally, 1981)",
+      "deleted_at": null
+    },
+    {
+      "id": 616502,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-23T10:39:41.311-07:00",
+      "location_id": 8908,
+      "machine_id": 808,
+      "machine_name": "Future Spa (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 616503,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-23T10:39:44.331-07:00",
+      "location_id": 8908,
+      "machine_id": 794,
+      "machine_name": "Hokus Pokus (Bally, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 616504,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-23T10:39:47.445-07:00",
+      "location_id": 8908,
+      "machine_id": 883,
+      "machine_name": "Starship Troopers (Sega, 1997)",
+      "deleted_at": null
+    },
+    {
+      "id": 616505,
+      "submission_type": "remove_machine",
+      "created_at": "2026-04-23T10:39:50.913-07:00",
+      "location_id": 8908,
+      "machine_id": 826,
+      "machine_name": "Truck Stop (Bally, 1988)",
+      "deleted_at": null
+    },
+    {
+      "id": 617122,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-24T17:28:20.900-07:00",
+      "location_id": 8908,
+      "machine_id": 3022,
+      "machine_name": "Deadpool (Pro) (Stern, 2018)",
+      "deleted_at": null
+    },
+    {
+      "id": 617940,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:16:08.848-07:00",
+      "location_id": 8908,
+      "machine_id": 3167,
+      "machine_name": "Jurassic Park (Pro) (Stern, 2019)",
+      "deleted_at": null
+    },
+    {
+      "id": 617941,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:16:19.804-07:00",
+      "location_id": 8908,
+      "machine_id": 870,
+      "machine_name": "Genie (Gottlieb, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 617942,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:16:26.861-07:00",
+      "location_id": 8908,
+      "machine_id": 1029,
+      "machine_name": "Target Pool (Gottlieb, 1969)",
+      "deleted_at": null
+    },
+    {
+      "id": 617943,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:16:35.339-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 617944,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:16:44.858-07:00",
+      "location_id": 8908,
+      "machine_id": 3415,
+      "machine_name": "Godzilla (Pro) (Stern, 2021)",
+      "deleted_at": null
+    },
+    {
+      "id": 617945,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:17:02.986-07:00",
+      "location_id": 8908,
+      "machine_id": 808,
+      "machine_name": "Future Spa (Bally, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 617946,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:17:39.278-07:00",
+      "location_id": 8908,
+      "machine_id": 794,
+      "machine_name": "Hokus Pokus (Bally, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 617948,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:17:58.542-07:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker (Williams, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 617949,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:18:12.930-07:00",
+      "location_id": 8908,
+      "machine_id": 826,
+      "machine_name": "Truck Stop (Bally, 1988)",
+      "deleted_at": null
+    },
+    {
+      "id": 617950,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:18:37.493-07:00",
+      "location_id": 8908,
+      "machine_id": 827,
+      "machine_name": "Road Kings (Williams, 1986)",
+      "deleted_at": null
+    },
+    {
+      "id": 617951,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:18:47.074-07:00",
+      "location_id": 8908,
+      "machine_id": 657,
+      "machine_name": "NBA Fastbreak (Bally, 1997)",
+      "deleted_at": null
+    },
+    {
+      "id": 617952,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:19:14.389-07:00",
+      "location_id": 8908,
+      "machine_id": 1381,
+      "machine_name": "Solar Ride (Gottlieb, 1979)",
+      "deleted_at": null
+    },
+    {
+      "id": 617953,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:20:00.514-07:00",
+      "location_id": 8908,
+      "machine_id": 1157,
+      "machine_name": "Charlie's Angels (Gottlieb, 1978)",
+      "deleted_at": null
+    },
+    {
+      "id": 617955,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-26T13:26:01.110-07:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer (Bally, 1994)",
+      "deleted_at": null
+    },
+    {
+      "id": 617956,
+      "submission_type": "new_condition",
+      "created_at": "2026-04-26T13:26:01.165-07:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer (Bally, 1994)",
+      "deleted_at": null
+    },
+    {
+      "id": 618458,
+      "submission_type": "new_lmx",
+      "created_at": "2026-04-27T17:39:59.504-07:00",
+      "location_id": 8908,
+      "machine_id": 937,
+      "machine_name": "Flight 2000 (Stern Electronics, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 618459,
+      "submission_type": "new_condition",
+      "created_at": "2026-04-27T17:39:59.610-07:00",
+      "location_id": 8908,
+      "machine_id": 937,
+      "machine_name": "Flight 2000 (Stern Electronics, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 619985,
+      "submission_type": "new_lmx",
+      "created_at": "2026-05-03T09:29:25.429-07:00",
+      "location_id": 8908,
+      "machine_id": 2840,
+      "machine_name": "Jacks Open (Gottlieb, 1977)",
+      "deleted_at": null
+    },
+    {
+      "id": 655473,
+      "submission_type": "new_condition",
+      "created_at": "2026-07-26T05:58:29.363-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 658881,
+      "submission_type": "new_condition",
+      "created_at": "2026-08-01T23:27:11.287-07:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker (Williams, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 666920,
+      "submission_type": "new_condition",
+      "created_at": "2026-08-20T10:10:06.454-07:00",
+      "location_id": 8908,
+      "machine_id": 1387,
+      "machine_name": "300 (Gottlieb, 1975)",
+      "deleted_at": null
+    },
+    {
+      "id": 670074,
+      "submission_type": "new_lmx",
+      "created_at": "2026-08-26T18:13:11.095-07:00",
+      "location_id": 8908,
+      "machine_id": 2843,
+      "machine_name": "Star Wars (Pro) (Stern, 2017)",
+      "deleted_at": null
+    },
+    {
+      "id": 672490,
+      "submission_type": "new_lmx",
+      "created_at": "2026-08-31T16:54:17.568-07:00",
+      "location_id": 8908,
+      "machine_id": 3289,
+      "machine_name": "The Mandalorian (Premium) (Stern, 2021)",
+      "deleted_at": null
+    },
+    {
+      "id": 679030,
+      "submission_type": "new_lmx",
+      "created_at": "2026-09-15T15:47:33.341-07:00",
+      "location_id": 8908,
+      "machine_id": 2844,
+      "machine_name": "Star Wars (Premium) (Stern, 2017)",
+      "deleted_at": null
+    },
+    {
+      "id": 679031,
+      "submission_type": "remove_machine",
+      "created_at": "2026-09-15T15:47:43.332-07:00",
+      "location_id": 8908,
+      "machine_id": 2843,
+      "machine_name": "Star Wars (Pro) (Stern, 2017)",
+      "deleted_at": null
+    },
+    {
+      "id": 683727,
+      "submission_type": "confirm_location",
+      "created_at": "2026-09-27T10:57:10.865-07:00",
+      "location_id": 8908,
+      "machine_id": null,
+      "machine_name": null,
+      "deleted_at": null
+    },
+    {
+      "id": 683741,
+      "submission_type": "new_condition",
+      "created_at": "2026-09-27T11:11:48.007-07:00",
+      "location_id": 8908,
+      "machine_id": 707,
+      "machine_name": "World Cup Soccer (Bally, 1994)",
+      "deleted_at": null
+    },
+    {
+      "id": 709836,
+      "submission_type": "new_lmx",
+      "created_at": "2026-11-30T19:25:37.421-08:00",
+      "location_id": 8908,
+      "machine_id": 793,
+      "machine_name": "Grand Prix (Williams, 1976)",
+      "deleted_at": null
+    },
+    {
+      "id": 712155,
+      "submission_type": "remove_machine",
+      "created_at": "2026-12-07T11:24:15.289-08:00",
+      "location_id": 8908,
+      "machine_id": 878,
+      "machine_name": "Alien Poker (Williams, 1980)",
+      "deleted_at": null
+    },
+    {
+      "id": 712156,
+      "submission_type": "new_lmx",
+      "created_at": "2026-12-07T11:25:15.500-08:00",
+      "location_id": 8908,
+      "machine_id": 3739,
+      "machine_name": "Venom (Premium) (Stern, 2023)",
+      "deleted_at": null
+    },
+    {
+      "id": 712157,
+      "submission_type": "new_condition",
+      "created_at": "2026-12-07T11:25:15.568-08:00",
+      "location_id": 8908,
+      "machine_id": 3739,
+      "machine_name": "Venom (Premium) (Stern, 2023)",
+      "deleted_at": null
+    },
+    {
+      "id": 718333,
+      "submission_type": "new_condition",
+      "created_at": "2026-12-25T18:18:12.539-08:00",
+      "location_id": 8908,
+      "machine_id": 3739,
+      "machine_name": "Venom (Premium) (Stern, 2023)",
+      "deleted_at": null
+    }
+  ]
+}
