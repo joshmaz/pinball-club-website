@@ -91,8 +91,8 @@ test('member role controls use canonical delegation while membership editing sta
   }
   assert.match(html, /if \(adminMayRemoveRole\(row, slug\)\)/);
   assert.match(html, /return adminMayManageRole\(slug\) && !\(row.role_slugs/);
-  assert.match(html, /if \(select.options.length === 1\) grant.hidden = true/);
-  assert.match(html, /!adminMayManageRole\(select.value\)/);
+  assert.match(html, /if \(options\.size\) box\.appendChild\(grant\)/);
+  assert.match(html, /!options\.has\(select\.value\)/);
   assert.match(html, /setMemberMembership\(row.member_id/);
   assert.match(html, /data-rbac-roles="membership_editor,membership_admin,club_admin"/);
 });
