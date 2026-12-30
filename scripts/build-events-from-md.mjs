@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Reads Facebook events export markdown and writes data/events.json
- * Usage: node scripts/build-events-from-md.mjs <path-to.md>
+ * Reads Facebook events export markdown and writes a supplied output path
+ * Usage: node scripts/build-events-from-md.mjs <path-to.md> <output.json>
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -40,7 +40,8 @@ function canonicalUrl(u) {
 
 async function main() {
   const mdPath = process.argv[2] || path.join(__dirname, '..', '..', 'Downloads', 'Untitled document.md');
-  const outPath = path.join(__dirname, '..', 'data', 'events.json');
+  const outPath = process.argv[3];
+  if (!outPath) throw new Error('Supply the input Markdown and output JSON paths.');
   const raw = await readFile(mdPath, 'utf8');
   const lines = raw.split(/\r?\n/);
 

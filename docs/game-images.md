@@ -205,8 +205,8 @@ original `displayUrl`. CSS cropping, lazy loading, and async decoding did not
 reduce the encoded bytes downloaded. There was no ingestion resize step.
 `game_images.location_value` is the source URL; `metadata.storageBucket` and
 `storagePath` identify club objects. `games_catalog_v1` resolves approval and
-primary selection; `assets/js/public-data.js` reads that view with a static
-`data/games.json` fallback. The snapshot exporter preserves the view payload.
+primary selection; `assets/js/public-data.js` reads that view or the published
+`/snapshots/games.json` object. The snapshot exporter preserves the view payload.
 
 New still club uploads generate WebP variants locally before writing to Storage,
 using widths 320, 640, and 1200, quality 78, preserving aspect ratio and avoiding

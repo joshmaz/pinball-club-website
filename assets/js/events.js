@@ -1,6 +1,5 @@
 // Loads event data and renders event cards into #events-container.
 // Upcoming (today onward) events are shown first; past events open when a year is selected.
-// If loading fails, an on-page error message is shown with debug details.
 let eventsCanManage = false;
 let eventsPhotoAlbums = [];
 let linkedEventFocused = false;
@@ -615,11 +614,7 @@ async function loadEvents() {
     });
   } catch (error) {
     console.error('Error loading events:', error);
-    showMessage(
-      container,
-      'Unable to load events',
-      `We could not load the events list right now. Details: ${error.message}`
-    );
+    window.SNHPublicData.offerRetry(container, 'event calendar', loadEvents);
   }
 }
 
