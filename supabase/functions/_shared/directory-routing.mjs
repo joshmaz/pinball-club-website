@@ -56,11 +56,49 @@ export function provider(token, request = fetch) {
   };
 }
 
+function hasDrop(rules) {
+  return rules.some(r => r.enabled && r.matchers.length === 1 && r.matchers[0].type === "all" &&
+    r.actions.length === 1 && r.actions[0].type === "drop");
+}
+
+// Operate on one alias only. Never reconcile other routes or remove account destinations.
+export async function deleteAlias(db, address, revision, actor, env, request = fetch) {
+  const url = env.get("SUPABASE_URL");
+  const owner = crypto.randomUUID();
+  const started = Date.now();
+  const rows = await rpc(db, "snapshot", {p_owner:owner});
+  let deleted = false;
+  try {
+    const row = rows.find(r => r.address === address);
+    if (!row || row.shared || !revision || row.revision !== revision) throw Error("Alias changed");
+    if (url === production) {
+      const token = env.get("CF_EMAIL_ROUTING_TOKEN");
+      if (!token) throw Error("Missing routing token");
+      const api = provider(token, request);
+      const disabled = {...row, enabled:false, destination:null};
+      let rules = await api.rules();
+      if (!hasDrop(rules)) throw Error("Unsafe catch-all");
+      if (planRoute(disabled, rules, []) === "remove") {
+        if (Date.now() - started > 48000) throw Error("Routing lease expiring");
+        await api.remove(row.rule);
+        rules = await api.rules();
+      }
+      if (!hasDrop(rules) || planRoute(disabled, rules, []) !== "disabled") throw Error("Rule conflict");
+    } else if (url !== "https://eptbdrwmcwogxcjleudv.supabase.co") {
+      throw Error("Unknown environment");
+    }
+    await rpc(db, "delete_alias", {p_owner:owner, p_address:address, p_revision:revision,
+      p_rule:row.rule ?? null, p_actor:actor});
+    deleted = true;
+  } finally {
+    if (!deleted) await rpc(db, "finish", {p_owner:owner, p_results:[]});
+  }
+}
+
 export async function reconcileRoutes(rows, api, apply, stillCurrent = async () => true, notify) {
   let [rules, destinations] = await Promise.all([api.rules(), api.destinations()]);
   const results = [];
-  const drop = rules.some(r => r.enabled && r.matchers.length === 1 && r.matchers[0].type === "all" &&
-    r.actions.length === 1 && r.actions[0].type === "drop");
+  const drop = hasDrop(rules);
   for (const row of rows) {
     const {address,destination} = row;
     let rule = row.rule;

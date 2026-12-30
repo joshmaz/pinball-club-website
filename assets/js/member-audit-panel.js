@@ -149,7 +149,7 @@
 
   function aliasAction(entry) {
     var actions = { assigned: "Alias assigned", reassigned: "Alias reassigned",
-      unassigned: "Alias unassigned", enabled: "Alias enabled", disabled: "Alias disabled" };
+      unassigned: "Alias unassigned", enabled: "Alias enabled", disabled: "Alias disabled", deleted: "Alias deleted" };
     return actions[object(entry.metadata).alias_event] || "Alias saved";
   }
 
@@ -385,6 +385,10 @@
   function renderAliasDetails(cell, entry) {
     var data = object(entry.new_data), before = object(entry.old_data);
     var metadata = object(entry.metadata), names = object(metadata.alias_destination_labels);
+    if (metadata.alias_event === "deleted") {
+      appendAliasDetail(cell, "Previous destination: " + aliasDestination(before, names.before));
+      return;
+    }
     var destination = aliasDestination(data, metadata.alias_event ? names.after : entry.current_destination_label);
     if (!metadata.alias_event && entry.current_destination_label) destination += " (current member name)";
     var lead = "Forwarding destination: " + destination;

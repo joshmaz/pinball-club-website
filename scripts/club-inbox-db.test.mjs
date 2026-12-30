@@ -185,6 +185,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec(await readMigration('20261229192130_directory_routing.sql'));
     await db.exec(await readMigration('20261229195604_alias_notices.sql'));
     await db.exec(await readMigration('20261229223000_cloudflare_alias_verification.sql'));
+    await db.exec(await readMigration('20261230010000_delete_directory_alias.sql'));
     const directory = (edit, webmaster) => value('select public.snh_alias_directory($1,$2)', [edit, webmaster]);
     const save = (address, options = {}) => value(
       'select public.snh_save_alias($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -366,6 +367,20 @@ test('alias routing isolates private mail and tracks one accepted forward across
     assert.equal(log.length, 2);
     assert.ok(log.every(run => run.outcome === 'unassigned' && run.subject === 'fixture subject'));
     assert.equal((await value('select public.snh_operations_email_event($1)', [first.id])).alias, alias);
+    const remove = (rev, rule='board-rule') => value(
+      'select public.snh_routing_delete_alias($1,$2,$3,$4,$5)', [lease,board,rev,rule,actor]);
+    const current = await revision(board);
+    assert.equal(await remove(current), false);
+    await value('select public.snh_routing_snapshot($1)', [lease]);
+    assert.equal(await remove(boardRevision), false);
+    assert.equal(await remove(current,'other'), false);
+    assert.equal(await remove(current), true);
+    assert.equal((await directory(true,true)).aliases.some(row => row.address === board), false);
+    assert.ok(await revision(alias));
+    assert.equal(await value('select count(*)::int from private.snh_routing_state where address=$1',[board]), 0);
+    assert.equal(await value("select count(*)::int from public.audit_log where entity_id=$1 and metadata->>'alias_event'='deleted'",[board]),1);
+    assert.equal(await save(board, {destination:'other@example.org',label:'New',webmaster:true}),true);
+    assert.notEqual(await revision(board),current);
     assert.doesNotMatch(JSON.stringify(await query('select * from public.audit_log')), /fixture subject|board@example/);
     await db.exec('reset role');
     await verifyMirror(db, value, stranded);

@@ -528,6 +528,21 @@
           if (existing) existing.remove();
           editAlias(directory, data, alias);
         }, 'club-inbox-alias-edit').setAttribute('aria-label', 'Edit alias ' + alias.address);
+        button(row, '(delete)', async function (event) {
+          var warning = 'Delete ' + alias.address + '? ' + (data.live
+            ? 'This permanently removes the directory entry and its forwarding rule. New mail to this address will be dropped.'
+            : 'This removes the staging directory entry only.');
+          if (!window.confirm(warning + ' The destination mailbox and audit history are kept.')) return;
+          var control = event.currentTarget;
+          control.disabled = true;
+          try {
+            await request('alias_delete', { address: alias.address, revision: alias.revision });
+            await loadDirectory(directory, 'Deleted ' + alias.address + '.');
+          } catch (error) {
+            status.textContent = error.message;
+            control.disabled = false;
+          }
+        }, 'club-inbox-alias-edit').setAttribute('aria-label', 'Delete alias ' + alias.address);
       });
       if (data.editable) button(directory, 'Add alias', function () {
         var existing = directory.querySelector('form');
