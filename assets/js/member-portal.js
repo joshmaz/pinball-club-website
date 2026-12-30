@@ -475,6 +475,15 @@
     return data;
   }
 
+  async function saveMemberRoles(memberId, added, removed) {
+    var client = getClient();
+    if (!client) throw new Error("Supabase is not available.");
+    var result = await client.rpc("snh_save_member_roles", {
+      p_member_id: memberId, p_add: added, p_remove: removed
+    });
+    if (result.error) throw result.error;
+  }
+
   async function grantMemberRole(memberId, roleSlug) {
     var client = getClient();
     if (!client) throw new Error("Supabase is not available.");
@@ -1451,6 +1460,7 @@
     listMembersForAdmin: listMembersForAdmin,
     adminMemberName: adminMemberName,
     listAuditHistoryForAdmin: listAuditHistoryForAdmin,
+    saveMemberRoles: saveMemberRoles,
     grantMemberRole: grantMemberRole,
     revokeMemberRole: revokeMemberRole,
     setMemberMembership: setMemberMembership,
