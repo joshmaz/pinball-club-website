@@ -286,6 +286,11 @@ destination with **Enabled** checked. For a new destination the club sends an in
 and Cloudflare emails a verification link. Forwarding starts automatically after
 verification and the club confirms activation. Already verified destinations skip
 verification. No manual receipt check is needed.
+Disable an alias to stop forwarding while keeping its settings. To remove it permanently,
+choose **(delete)** and confirm the address. The directory checks that its managed rule
+is gone before removing the entry. Verified destinations and audit history are retained.
+Shared inboxes cannot be deleted here.
+
 Members with an active alias see the subject-line access notice in My Account.
 Give external mailbox owners the same notice when setting up their alias.
 

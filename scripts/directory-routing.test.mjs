@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reconcileRoutes, syncRoutes, provider, sendAliasNotice} from '../supabase/functions/_shared/directory-routing.mjs';
+import {deleteAlias, reconcileRoutes, syncRoutes, provider, sendAliasNotice} from '../supabase/functions/_shared/directory-routing.mjs';
 
 const address = 'alias@snhpinballclub.com';
 const destination = 'member@example.org';
@@ -151,4 +151,43 @@ test('Resend uses only the resolved recipient, a stable key and the club templat
   assert.deepEqual(body.to,[destination]);
   assert.deepEqual(body.template,{id:'snhpc-alias-intro-v1',variables:{CLUB_ADDRESS:address}});
   await assert.rejects(sendAliasNotice(db,'lease',{get:()=> 'staging'},active,'intro'));
+});
+
+test('delete only the selected managed rule, confirm removal and preserve destinations',async()=>{
+  const run=async({rules=[drop,forward()],row={},stage=false,stuck=false,fail=false}={})=>{
+    const calls=[];
+    const db={rpc:async(name,args)=>{
+      calls.push(name);
+      if(name==='snh_routing_snapshot') return {data:[{...active,revision:'rev',...row}]};
+      if(name==='snh_routing_delete_alias') {
+        assert.equal(args.p_address,address);
+        assert.equal(args.p_revision,'rev');
+        assert.equal(args.p_actor,'admin');
+      }
+      return {data:true};
+    }};
+    const env={get:key=>key==='SUPABASE_URL' ?
+      (stage?'https://eptbdrwmcwogxcjleudv.supabase.co':'https://dawypferbucqanrkcdkj.supabase.co'):'test'};
+    const request=async(url,{method})=>{
+      calls.push(method);
+      assert.match(url,/routing\/rules/);
+      if(method==='DELETE'){
+        assert.ok(url.endsWith('/existing'));
+        if(!stuck) rules=rules.filter(r=>r.id!=='existing');
+      }
+      return Response.json({success:true,result:rules});
+    };
+    const result=deleteAlias(db,address,'rev','admin',env,request);
+    if(fail) await assert.rejects(result); else await result;
+    assert.equal(calls.at(-1),fail?'snh_routing_finish':'snh_routing_delete_alias');
+    return calls.slice(1,-1);
+  };
+  assert.deepEqual(await run(),['GET','DELETE','GET']);
+  assert.deepEqual(await run({rules:[drop],row:{enabled:false,rule:null}}),['GET']);
+  assert.deepEqual(await run({stage:true}),[]);
+  assert.deepEqual(await run({row:{shared:true},fail:true}),[]);
+  assert.deepEqual(await run({row:{revision:'changed'},fail:true}),[]);
+  assert.deepEqual(await run({rules:[drop,forward(destination,'unmanaged')],fail:true}),['GET']);
+  assert.deepEqual(await run({rules:[forward()],fail:true}),['GET']);
+  assert.deepEqual(await run({stuck:true,fail:true}),['GET','DELETE','GET']);
 });
