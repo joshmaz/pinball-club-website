@@ -25,7 +25,6 @@ async function fixture(t) {
     'assets/js/config.js': 'LOCAL CONFIG MUST NOT BE COPIED',
     'assets/js/site-auth.js': '// Public script',
     'assets/.env': 'private nested file',
-    'data/games.json': '[]', 'data/events.json': '[]',
     'data/highlights.json': '[]', 'data/resources.json': '[]',
     'data/latest-opdb.json': 'maintenance input',
     'scripts/private.mjs': 'private tooling',
@@ -44,11 +43,11 @@ async function fixture(t) {
 test('preview publishes public pages, nested routes and fresh config without private files', async (t) => {
   const root = await fixture(t);
   const output = await buildSite(root, env);
-  for (const file of ['index.html', 'members.html', 'donate.html', 'wix_archive/site/home/index.html', 'assets/js/site-auth.js', 'data/events.json']) {
+  for (const file of ['index.html', 'members.html', 'donate.html', 'wix_archive/site/home/index.html', 'assets/js/site-auth.js', 'data/resources.json']) {
     await access(path.join(output, file));
   }
   await assert.rejects(access(path.join(output, 'donate/index.html')), { code: 'ENOENT' });
-  for (const file of ['.env', 'assets/.env', 'scripts', 'supabase', 'README.md', 'data/latest-opdb.json', 'stale.html']) {
+  for (const file of ['data/games.json', 'data/events.json', '.env', 'assets/.env', 'scripts', 'supabase', 'README.md', 'data/latest-opdb.json', 'stale.html']) {
     await assert.rejects(access(path.join(output, file)), { code: 'ENOENT' });
   }
   const config = await readFile(path.join(output, 'assets/js/config.js'), 'utf8');

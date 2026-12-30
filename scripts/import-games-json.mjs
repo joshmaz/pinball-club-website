@@ -1,18 +1,11 @@
 /**
- * One-shot import of data/games.json into Supabase via RPC snh_games_import_from_json.
+ * One-shot import of a supplied Games export into Supabase via RPC snh_games_import_from_json.
  *
  * Requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (never use in browser).
  *
- *   node --env-file=.env scripts/import-games-json.mjs
  *   node --env-file=.env scripts/import-games-json.mjs path/to/games.json
  */
 import { readFileSync } from 'fs';
-import { dirname, join } from 'path';
-import { fileURLToPath } from 'url';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const root = join(__dirname, '..');
-
 const url = process.env.SUPABASE_URL?.trim();
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
@@ -21,7 +14,8 @@ if (!url || !key) {
   process.exit(1);
 }
 
-const gamesPath = process.argv[2] || join(root, 'data', 'games.json');
+const gamesPath = process.argv[2];
+if (!gamesPath) throw new Error('Supply the Games JSON path.');
 const raw = readFileSync(gamesPath, 'utf8');
 const body = JSON.parse(raw);
 if (!body || !Array.isArray(body.games)) {

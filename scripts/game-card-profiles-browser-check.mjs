@@ -6,13 +6,14 @@ import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 const root=path.resolve(import.meta.dirname,'..');
-const catalog=JSON.parse(await readFile(path.join(root,'data/games.json'),'utf8'));
+const catalog=JSON.parse(await readFile(path.join(root,'scripts/fixtures/games.json'),'utf8'));
 const game=catalog.games.find(g=>g.title==='Future Spa');
 const output=process.env.GAME_CARD_QA_DIR || '/tmp/game-card-qa';
 await mkdir(output,{recursive:true});
 const server=createServer(async(req,res)=>{
  try {
-  const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
+  const url = new URL(req.url,'http://localhost');
+  const file=path.resolve(root,url.pathname === '/snapshots/games.json' ? 'scripts/fixtures/games.json' : '.'+url.pathname);
   if(!file.startsWith(root+path.sep)) throw Error('outside root');
   const data=await readFile(file);
   res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.json':'application/json','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'})[path.extname(file)] || 'application/octet-stream'});res.end(data);
@@ -30,14 +31,15 @@ try {
   if(url.pathname.endsWith('/supabase-init.js'))return route.fulfill({contentType:'text/javascript',body:''});
   if(url.pathname.endsWith('/site-auth.js'))return route.fulfill({contentType:'text/javascript',body:`window.SNHSiteAuth={getSession:async()=>window.__member?{user:{id:'member'}}:null,fetchMemberRoles:async()=>[],can:()=>false,onAuthStateChange:callback=>{window.__authListeners=window.__authListeners||new Set();if(callback)window.__authListeners.add(callback);return {data:{subscription:{unsubscribe(){window.__authListeners.delete(callback);}}}}}};`});
   if(url.hostname!=='127.0.0.1') {
-   if(route.request().resourceType()==='image' && process.env.GAME_CARD_QA_PHOTO)
-    return route.fulfill({contentType:'image/webp',body:await readFile(process.env.GAME_CARD_QA_PHOTO)});
+   if(route.request().resourceType()==='image')
+    return route.fulfill({contentType:'image/webp',body:await readFile(process.env.GAME_CARD_QA_PHOTO || path.join(root,'assets/images/club-night.webp'))});
    return route.abort();
   }
   return route.continue();
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/games.html`);
  await page.locator('.games-list-item').first().waitFor();
+ await page.locator('.games-era-disclosure summary').click();
  const eraGroup=page.getByRole('group',{name:'Show eras',exact:true});
  const eraCheck=name=>eraGroup.getByRole('checkbox',{name,exact:true});
  assert.equal(await page.locator('.games-era-badge').count(),0,'era stays in the metadata line');
@@ -48,25 +50,26 @@ try {
  await eraCheck('Modern').uncheck(); assert.ok(await cardCount()<initialCount);
  await eraCheck('Solid State').uncheck();
  assert.deepEqual((await page.locator('.games-machine-metadata').allTextContents()).map(value=>value.split(' · ').at(-1)),Array(await cardCount()).fill('EM'));
- await eraCheck('EM').uncheck();await page.getByRole('heading',{name:'No matching games',exact:true}).waitFor();
+ await eraCheck('Electromechanical').uncheck();await page.getByRole('heading',{name:'No matching games',exact:true}).waitFor();
  await eraGroup.getByRole('button',{name:'All eras',exact:true}).click();assert.equal(await cardCount(),initialCount);
- await page.getByRole('checkbox',{name:'Show all games',exact:true}).check();
- assert.equal(await cardCount(),126);
- await eraCheck('EM').uncheck();await eraCheck('Solid State').uncheck();await eraCheck('Modern').uncheck();
+ await page.locator('[data-games-view=timeline]').click();
+ await page.locator('#games-show-all').check();
+ assert.equal(await cardCount(),catalog.games.length);
+ await eraCheck('Electromechanical').uncheck();await eraCheck('Solid State').uncheck();await eraCheck('Modern').uncheck();
  assert.equal(await cardCount(),2,'non-OPDB exceptions remain in Other');
  await eraCheck('Other').uncheck();assert.equal(await cardCount(),0);
  await eraGroup.getByRole('button',{name:'All eras',exact:true}).click();
- await page.getByRole('checkbox',{name:'Show all games',exact:true}).uncheck();
+ await page.locator('#games-show-all').uncheck();
  await page.getByRole('searchbox',{name:'Search this lineup',exact:true}).fill('Future Spa');assert.equal(await cardCount(),1);
  await eraCheck('Solid State').uncheck();assert.equal(await cardCount(),0);
  await eraCheck('Solid State').check();assert.equal(await cardCount(),1);
  await page.getByRole('searchbox',{name:'Search this lineup',exact:true}).fill('');
- await eraCheck('Solid State').uncheck();await eraCheck('Modern').uncheck();await eraCheck('Other').uncheck();
+ await eraCheck('Solid State').uncheck();await eraCheck('Modern').uncheck();
  const date=page.getByLabel('Jump to date',{exact:true});await date.fill('2019-01-01');
- await page.getByRole('button',{name:'Apply',exact:true}).click();
+ await page.getByRole('button',{name:'Go',exact:true}).click();
  assert.equal(await eraCheck('Modern').isChecked(),false,'era selection survives timeline changes');
  assert.ok((await page.locator('.games-machine-metadata').allTextContents()).every(value=>value.endsWith('EM')));
- await date.fill(await date.getAttribute('max'));await page.getByRole('button',{name:'Apply',exact:true}).click();
+ await date.fill(await date.getAttribute('max'));await page.getByRole('button',{name:'Go',exact:true}).click();
  await eraGroup.getByRole('button',{name:'All eras',exact:true}).click();
  await eraGroup.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(output,'era-filters-desktop.png')});
  await page.setViewportSize({width:390,height:844});await eraGroup.scrollIntoViewIfNeeded();
@@ -322,7 +325,7 @@ try {
   if(url.hostname==='photo-size.test') { sizeRequests.push(url.pathname);return route.fulfill({contentType:'image/webp',body:await readFile(process.env.GAME_CARD_QA_PHOTO || path.join(root,'assets/images/icons/kineticist-k.png'))}); }
   if(url.pathname.endsWith('/config.js'))return route.fulfill({contentType:'text/javascript',body:'window.SNH_CONFIG={gamesCatalogSource:"json"};'});
   if(url.pathname.endsWith('/supabase-init.js'))return route.fulfill({contentType:'text/javascript',body:''});
-  if(url.pathname.endsWith('/data/games.json'))return route.fulfill({contentType:'application/json',body:JSON.stringify({...catalog,_meta:{...catalog._meta,recordCount:1},games:[{...game,primaryImage:{url:'https://photo-size.test/original.webp',sourceType:'club',altText:'Size test',variants:[{url:'https://photo-size.test/small.webp',width:250},{url:'https://photo-size.test/medium.webp',width:640},{url:'https://photo-size.test/large.webp',width:2000}]}}]})});
+  if(url.pathname.endsWith('/snapshots/games.json'))return route.fulfill({contentType:'application/json',body:JSON.stringify({...catalog,_meta:{...catalog._meta,recordCount:1},games:[{...game,primaryImage:{url:'https://photo-size.test/original.webp',sourceType:'club',altText:'Size test',variants:[{url:'https://photo-size.test/small.webp',width:250},{url:'https://photo-size.test/medium.webp',width:640},{url:'https://photo-size.test/large.webp',width:2000}]}}]})});
   return url.hostname==='127.0.0.1'?route.continue():route.abort();
  });
  await sized.goto(`http://127.0.0.1:${server.address().port}/games.html`);

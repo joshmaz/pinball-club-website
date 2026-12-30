@@ -1,9 +1,7 @@
 # Public snapshots
 
-Supabase is authoritative for Games and Events. Their committed JSON files are
-public snapshots for static mode and temporary database failures, not database
-backups. The refresh command performs GET requests only and never changes the
-database, authentication, storage, or permissions.
+Supabase is authoritative for Games and Events. The publisher maintains
+versioned JSON in the snapshot bucket. Site builds do not include copies of either export.
 
 ## Staging S3 publisher
 
@@ -12,8 +10,7 @@ private, versioned snapshot bucket defined in `infrastructure/aws-staging.yaml`.
 Staging CloudFront serves `/snapshots/games.json` and `/snapshots/events.json`.
 The site deployment syncs a separate bucket. The publisher checks the staging
 Supabase hostname and the destination AWS account, and uses a role limited to
-the staging snapshot bucket. The website continues to use its existing reader
-until the source switch ships.
+the staging snapshot bucket. The public readers use the source switch below.
 
 Apply the queue migrations to staging. Generate a random 32-byte token
 encoded as lowercase hex, store its SHA-256 hash in
@@ -69,14 +66,16 @@ If finalization fails after upload, either writer can recover the receipt
 from the current object's metadata while holding the shared publisher lease.
 No-op runs produce no receipt.
 
-## Staging read source
+## Public read source
 
-On `staging.snhpinballclub.com`, the Games, Events, and homepage game readers
+The Games, Events, slideshow and homepage game readers
 look up `/snapshots/read-source.json` through CloudFront. A missing or invalid
 setting defaults to Database first. The alternate source is tried when the
 preferred source fails validation or is unavailable. A successful empty read
-is authoritative. The committed snapshots remain available during the pilot
-if both sources fail. Preview and production builds use the existing behavior.
+is authoritative. If both sources fail, Games and Events display a Retry
+button that rechecks the preference and reloads only that list. No bundled
+third source exists. Restore missing objects from version history before
+replaying queued changes. See the staging rehearsal below.
 
 Staging website administrators can choose the preferred source in
 **Operations → Feature Flags → Public Games and Events read source**.
@@ -86,7 +85,14 @@ Select Database first to roll back. The object is initialized by a one-time
 conditional upload with `schemaVersion: 1`, `mode: "database-first"`, and a UUID
 `revision`. CloudFront caches the setting for one second.
 
-## Refresh and check
+## Local development and optional offline checks
+
+Use the staging public URL and publishable key for previews, never production
+secrets. A local server without a source switch tries the database first.
+For offline testing, serve versioned fixtures under /snapshots/ from a local
+test server. The browser QA scripts intercept these requests. For manual
+exports set SNAPSHOT_DIR to a scratch directory outside the checkout.
+The site build needs only public configuration and never reads these exports.
 
 ```bash
 node --env-file=.env scripts/snapshots.mjs refresh
@@ -107,14 +113,14 @@ and rename; the pair is not a database transaction. A network/schema failure
 leaves both previous snapshots intact. Changes made during a multi-page read are
 not transactionally isolated; retry if pagination consistency checks fail.
 
-Review generated diffs and commit them through a PR. The single-dataset exporter
+Keep exports out of Git. The single-dataset exporter
 filenames remain compatibility wrappers around the same implementation.
 
 `check` is offline. It validates metadata, record shape, IDs, dates, and duplicate
 IDs. Snapshots older than seven days warn by default. An explicit
-`--max-age-days=N` makes the age threshold a failure. Both AWS and Netlify builds
-run validation, but intentionally do not fail solely because a snapshot aged:
-scheduled refresh and CI freshness enforcement belong to the next PR.
+`--max-age-days=N` makes the age threshold a failure. Run duplicate checks with
+`node scripts/check-events-duplicates.mjs path/to/events.json`. For imports,
+supply EVENTS_JSON_PATH or pass a Games export to scripts/import-games-json.mjs.
 
 ## Snapshot contract (version 1)
 
@@ -138,29 +144,18 @@ Events records retain UUID `id`, `title`, UTC calendar `date` (or `TBD`),
 the public view's existing structure, including UUIDs and primary-image data.
 
 `assets/js/public-data.js` owns the shared browser/export validation contract.
-Readers accept legacy `{ games: [...] }` and bare Events arrays during rollout;
-those have unknown freshness. Newly generated files and build-time checks require
-versioned metadata and valid UUIDs. The Events duplicate checker and legacy import
-reader accept both Events shapes. Legacy import scripts are migration tools, not
-round-trip database restore commands.
+Published responses must have versioned metadata and valid IDs.
 
-## Runtime source rules
+## Staging rehearsal
 
-- Events attempts Supabase first. Games and the homepage game gallery do so when
-  `GAMES_CATALOG_SOURCE=db`; explicit JSON mode reads the saved snapshot.
-- A successful database response, including an empty array, is authoritative.
-- Missing clients, rejected queries, network errors, or invalid live records may
-  use a validated snapshot. Invalid or unavailable snapshots produce the existing
-  failure state instead of silently presenting malformed content.
-- Results identify their source as `supabase`, `static-fallback`, or `static`.
-- Games and Events show the snapshot save date and warn if freshness is unknown
-  or over seven days. The homepage game carousel shares the same loader.
-- UUIDs survive fallback, so authorized contextual Edit links still work.
-
-A snapshot can temporarily contain a subsequently deleted or unpublished record.
-It is public data at generation time, not an immediate revocation mechanism. This
-PR avoids resurrecting snapshots after valid empty queries; it cannot guarantee
-current data during an outage. Automated refresh is the next mitigation.
+Use isolated test objects and staging fixtures only. Confirm each source
+works on its own, then block both and retry twice. Restore one source and
+verify the list recovers. Check a valid empty result separately. For a
+storage recovery drill, record the original version and pending revisions,
+switch to Database first, restore a validated object version as a new version,
+replay queued edits and reconcile. Verify the public CDN body and intervening
+changes before restoring the source preference. Record elapsed time and
+rollback steps. Never simulate an outage against production.
 
 ## Other JSON files
 
@@ -173,14 +168,7 @@ current data during an outage. Automated refresh is the next mitigation.
   not copied into the public catalog or static publish. Pinball Map activity
   JSON remains a separate maintenance input, not a runtime fallback.
 - Historical Markdown/Facebook import scripts are not snapshot refresh tools.
-  Do not use them to overwrite the generated `data/events.json`; export from
-  Supabase after intentional import work.
-
-## Next separate PR
-
-Add manual/scheduled refresh automation that opens a snapshot-update PR, reports
-export/validation failures, and applies an agreed freshness threshold. No workflow
-in this foundation PR automatically refreshes data or writes directly to `main`.
+  Use explicit working files outside the checkout.
 
 Event snapshots now preserve the canonical `starts_at` timestamp. Cards use it
 for both Eastern date and time; the editor labels its browser-local inputs;

@@ -2,16 +2,9 @@
 
 import { canonicalStart } from './event-start.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 const FB_EVENTS_URL = 'https://www.facebook.com/snhpinball/events';
-const DATA_PATH = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'data',
-  'events.json'
-);
+const DATA_PATH = process.env.EVENTS_JSON_PATH;
+if (!DATA_PATH) throw new Error('Set EVENTS_JSON_PATH to a local working file.');
 
 function extractLdJsonBlocks(html) {
   const blocks = [];

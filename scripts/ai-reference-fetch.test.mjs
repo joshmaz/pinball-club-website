@@ -76,19 +76,9 @@ test('the fetch boundary accepts catalog/provider generators and rejects hostile
   assert.equal(f.calls.length,3,'Invalid references never reach fetch');
   assert.equal(f.researchUrl('Pinside',' HTTPS://PINSIDE.COM/pinball/machine/test#details ').href,
     'https://pinside.com/pinball/machine/test');
-  const snapshot=JSON.parse(await readFile(new URL('../data/games.json',import.meta.url),'utf8'));
-  const fields={ipdbUrl:'IPDB',pinsideUrl:'Pinside',kineticistUrl:'Kineticist'};
-  let covered=0;
-  function walk(value) {
-    if(!value||typeof value!=='object')return;
-    for(const [key,item] of Object.entries(value)) {
-      if(fields[key]&&typeof item==='string'&&item) {
-        assert.ok(f.researchUrl(fields[key],item),`Existing provider link: ${item}`);covered++;
-      }
-      walk(item);
-    }
+  for (const [provider, url] of Object.entries(providerLinks)) {
+    assert.ok(f.researchUrl(provider, url), provider);
   }
-  walk(snapshot);assert.ok(covered>100,'Exercise the real catalog, not only synthetic examples');
 });
 
 test('redirects, HTTP errors, non-HTML responses and network failures yield no snippets', async () => {

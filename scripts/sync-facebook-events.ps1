@@ -1,6 +1,6 @@
 param(
     [string]$EventsUrl = "https://www.facebook.com/snhpinball/events",
-    [string]$DataFile = (Join-Path $PSScriptRoot "..\data\events.json"),
+    [Parameter(Mandatory=$true)][string]$DataFile,
     [string]$InputHtmlFile = "",
     [switch]$DebugMatches,
     [switch]$SkipEnrichment

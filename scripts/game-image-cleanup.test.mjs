@@ -6,11 +6,6 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("static catalog no longer carries legacy image filenames", async () => {
-  const catalog = JSON.parse(await readFile(path.join(root, "data", "games.json"), "utf8"));
-  assert.equal(catalog.games.some((game) => Object.hasOwn(game, "imageFilename")), false);
-});
-
 test("public image resolvers do not construct legacy machine asset paths", async () => {
   const sources = await Promise.all([
     readFile(path.join(root, "assets", "js", "games.js"), "utf8"),

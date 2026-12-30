@@ -6,7 +6,7 @@ import { generatePublicConfig } from './write-config.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDirectories = ['assets', 'wix_archive'];
-const publicData = ['games.json', 'events.json', 'highlights.json', 'resources.json'];
+const publicData = ['highlights.json', 'resources.json'];
 
 export async function buildSite(root = repositoryRoot, env = process.env) {
   // Validate before clearing output. No network or database writes during builds.
@@ -70,10 +70,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const tests = (await readdir(path.join(repositoryRoot, 'scripts')))
       .filter((name) => name.endsWith('.test.mjs'))
       .sort().map((name) => path.join('scripts', name));
-    for (const args of [['--test', ...tests], ['scripts/check-events-duplicates.mjs'], ['scripts/snapshots.mjs', 'check']]) {
-      const result = spawnSync(process.execPath, args, { cwd: repositoryRoot, stdio: 'inherit' });
-      if (result.error || result.status !== 0) throw new Error('Build validation failed.');
-    }
+    const result = spawnSync(process.execPath, ['--test', ...tests], { cwd: repositoryRoot, stdio: 'inherit' });
+    if (result.error || result.status !== 0) throw new Error('Build validation failed.');
     console.log(`Site build ready: ${await buildSite()}`);
   } catch (error) {
     console.error(error.message);
