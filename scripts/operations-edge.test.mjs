@@ -39,7 +39,6 @@ function setup(t,name,options={}) {
    return Response.json({ editable:perms.p_edit, webmaster:perms.p_webmaster, aliases:[], shared:[], members:[] });
   }
   if(url.pathname==='/rest/v1/rpc/snh_save_alias') return Response.json(true);
-  if(url.pathname==='/rest/v1/rpc/snh_alias_test') return Response.json('test@example.org');
   if(url.pathname==='/rest/v1/rpc/snh_inbox_alert_settings') {
    return Response.json({ editable:JSON.parse(init.body).p_editable, routes:[] });
   }
@@ -402,10 +401,8 @@ test('Address Directory roles are enforced at the Edge Function', async t => {
     revision:memberRoute.member_id})).status,200);
   assert.ok(admin.calls.filter(call => /snh_save_alias$/.test(call.url.pathname))
     .every(call => JSON.parse(call.init.body).p_webmaster === true));
-  assert.equal((await admin.request({ action:'alias_test', address, revision:memberRoute.member_id })).status,200);
-  const send = admin.calls.find(call => call.url.hostname === 'api.resend.com');
-  assert.deepEqual(JSON.parse(send.init.body).to,['test@example.org']);
-  assert.equal(admin.calls.filter(call => /snh_alias_test$/.test(call.url.pathname)).length,2);
+  assert.equal((await admin.request({ action:'alias_test', address, revision:memberRoute.member_id })).status,400);
+  assert.ok(!admin.calls.some(call => call.url.hostname === 'api.resend.com' || call.url.pathname.endsWith('snh_alias_test')));
 });
 
 test('one-message rescue requires Club Administrator and staging only simulates synthetic mail', async t => {

@@ -114,7 +114,7 @@ export async function reconcileRoutes(rows, api, apply, stillCurrent = async () 
         status = "notice_retry";
       }
     }
-    results.push({address,rule,status});
+    results.push({address,rule,status, ...(row.revision ? {revision:row.revision} : {})});
   }
   return results;
 }
