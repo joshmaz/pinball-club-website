@@ -1753,11 +1753,7 @@ async function loadGames() {
     });
   } catch (error) {
     console.error("Error loading games:", error);
-    showMessage(
-      container,
-      "Unable to load games",
-      `We could not load the games list right now. Details: ${error.message}`
-    );
+    window.SNHPublicData.offerRetry(container, 'game list', loadGames);
   }
 }
 

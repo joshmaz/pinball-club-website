@@ -1,5 +1,5 @@
 """
-Merge Pinball Map location activity into data/games.json.
+Merge Pinball Map location activity into the supplied Games export.
 
 Per-game club presence is stored in locationStints[] (one object per physical
 location / Pinball Map location id), for example:
@@ -392,14 +392,10 @@ def machine_id_from_game(game: dict[str, Any], location_id: int) -> int | None:
 
 
 def main() -> None:
-    root = Path(__file__).resolve().parent.parent
-    activity_path = root / "data" / "pinballmap-location-8908-activity.json"
-    games_path = root / "data" / "games.json"
-
-    if len(sys.argv) >= 2:
-        activity_path = Path(sys.argv[1]).resolve()
-    if len(sys.argv) >= 3:
-        games_path = Path(sys.argv[2]).resolve()
+    if len(sys.argv) != 3:
+        raise SystemExit("Usage: merge_pinballmap_into_games.py activity.json games.json")
+    activity_path = Path(sys.argv[1]).resolve()
+    games_path = Path(sys.argv[2]).resolve()
 
     with open(activity_path, encoding="utf-8") as f:
         activity = json.load(f)
