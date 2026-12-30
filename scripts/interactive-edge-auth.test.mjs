@@ -48,7 +48,7 @@ function fixture(name, db, options = {}) {
       } finally { await db.exec('reset role'); }
     }
     // Every other fetch is protected work, and requires prior authorization.
-    if (url.hostname === 'pinballmap.com') return Response.json({ user_submissions: [], machines: [] });
+    if (url.hostname === 'pinballmap.com') return Response.json({ pagy:{page:1,pages:1,count:1}, user_submissions:[{id:1,location_id:8908}], machines: [] });
     assert.equal(headers.get('Authorization'), 'Bearer service-key');
     if (url.pathname === '/rest/v1/games') return Response.json(name === 'opdb-image-sync' ? { id: uid(20), opdb_id: 'G-test' } : []);
     if (url.pathname === '/rest/v1/game_location_stints') return Response.json([]);
