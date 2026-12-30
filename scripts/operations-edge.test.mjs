@@ -68,11 +68,11 @@ function setup(t,name,options={}) {
   throw new Error('Unexpected fetch '+url);
  };
  t.mock.method(globalThis,'fetch',fakeFetch);
- new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveStagingSnapshotSource','isFeatureEnabled','loadInboxFixtures',sources[name])(
+ new Function('Deno','createClient','getMatchplay','getReceivedEmail','mailbox','sendForwardPayload','getInboundSample','forwardReceived','saveStagingSnapshotSource','isFeatureEnabled','loadInboxFixtures','deleteAlias',sources[name])(
  {env:{get:k=>env[k]},serve:fn=>{handler=fn;}},
  (url,key,opts)=>createClient(url,key,{...opts,global:{...opts?.global,fetch:fakeFetch}}),
  async()=>{if(options.providerFails) throw new Error('private-token');return {data:{userId:123}};},
- async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload, getInboundSample, options.forwardReceived, options.saveSnapshotSource, isFeatureEnabled, options.loadFixtures);
+ async id=>{assert.equal(id,'resend-message');return Response.json({text:'Plain text',html:'<b>HTML</b>'});}, mailbox, sendForwardPayload, getInboundSample, options.forwardReceived, options.saveSnapshotSource, isFeatureEnabled, options.loadFixtures, options.deleteAlias);
  return {calls,request: (body,headers={Authorization:'Bearer user-session'})=>handler(new Request('https://function.test',{
  method:'POST',headers,body:JSON.stringify(body)}))};
 }
@@ -373,6 +373,15 @@ test('Address Directory roles are enforced at the Edge Function', async t => {
   assert.equal(directory.editable,false);
   assert.equal(directory.webmaster,false);
   assert.equal((await inbox.request(memberRoute)).status,403);
+  const deletion = {action:'alias_delete',address,revision:memberRoute.member_id};
+  assert.equal((await inbox.request(deletion)).status,403);
+  const deleted=[];
+  const editor=setup(t,'operations',{env:{SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co'},
+    deleteAlias:async(db,a,r)=>deleted.push([a,r])});
+  assert.equal((await editor.request({...deletion,address:'info@snhpinballclub.com'})).status,400);
+  assert.equal((await editor.request({...deletion,revision:null})).status,409);
+  assert.equal((await editor.request(deletion)).status,200);
+  assert.deepEqual(deleted,[[address,deletion.revision]]);
   assert.equal((await inbox.request({action:'alias_sync'})).status,403);
   assert.equal((await inbox.request({action:'alias_preview'})).status,403);
   assert.equal((await inbox.request(externalRoute)).status,403);
