@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 // Match the existing Edge harnesses: transpile locally, then inject runtime imports.
 const authSource = await readFile(new URL('../supabase/functions/pinballmap-ingest/auth.ts', import.meta.url), 'utf8');
-const authCode = ts.transpileModule(authSource.replace(/^import .*;\n/gm, '').replace(/^export /gm, ''), {
+const authCode = ts.transpileModule(authSource.replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, ''), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
 }).outputText;
 const { authorizeIngest, ingestMethodResponse, SCHEDULER_HEADER } = new Function(
@@ -134,7 +134,7 @@ async function handlerFixture({ allowed = false, schedulerSecret = secret, roleE
       effects.push(['service-client']);
       return db;
     },
-    fetch: async () => { effects.push(['fetch']); if(failure==='fetch') throw new Error('private details'); return { ok: true, json: async () => ({ user_submissions: [], machines: [] }) }; },
+    fetch: async () => { effects.push(['fetch']); if(failure==='fetch') throw new Error('private details'); return { ok: true, json: async () => ({ pagy:{page:1,pages:1,count:failure==='partial'?2:1}, user_submissions:[{id:1,location_id:8908}], machines: [] }) }; },
     buildPinballRpcPayload: () => ({ location_id: 8908, updates: failure==='images' ? [{opdbId:'Gtest'}] : [], creates: [] }),
     buildPinballConditionPayload: () => ({ rows: failure==='conditions' ? [{}] : [] }),
     importOpdbImages: async () => { effects.push(['opdb']); if(failure==='images') throw new Error('private details'); },
@@ -191,4 +191,12 @@ test('real handler preflight and unsupported methods have no ingestion effects',
     assert.deepEqual(effects, []);
     if (method === 'OPTIONS') assert.equal(response.headers.get('Access-Control-Allow-Methods'), 'POST, OPTIONS');
   }
+});
+
+test('partial activity fails before the catalog or notifications are imported',async()=>{
+ const {handler,effects}=await handlerFixture({allowed:true,failure:'partial'});
+ const response=await handler(request({Authorization:'Bearer valid-user-jwt'}));
+ assert.equal(response.status,500);
+ assert.deepEqual(effects.filter(e=>e[0]==='rpc').map(e=>e[1]),['snh_pinballmap_begin','snh_pinballmap_finish']);
+ assert.equal(effects.some(e=>e[0]==='read'),false);
 });

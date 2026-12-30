@@ -86,7 +86,7 @@ function ingestFixture({creates=[],updates=[],providerFails=false}={}) {
       if (providerFails) return Response.json({}, {status:503});
       return Response.json({machines:[machine('Gtest-Mone',{images:[{group:'play',type:'playfield',urls:{large:'https://img.opdb.org/play.jpg'}}]})]});
     }
-    return Response.json({user_submissions:[],machines:[]});
+    return Response.json({pagy:{page:1,pages:1,count:1}, user_submissions:[{id:1,location_id:8908}],machines:[]});
   };
   const helpers=new Function('fetch',code+'\nreturn {prepareNewGameOpdbImports,importOpdbImages};')(fakeFetch);
   const client={
