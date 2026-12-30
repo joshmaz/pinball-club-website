@@ -1,0 +1,75 @@
+{
+  "_meta": {
+    "schemaVersion": 1,
+    "dataset": "games",
+    "source": "games_catalog_v1",
+    "generatedAt": "2026-01-01T00:00:00.000Z",
+    "recordCount": 5
+  },
+  "games": [
+    {
+      "id": "25703a70-e35a-4b34-b0ff-23bcbd2bcaa1",
+      "title": "Future Spa",
+      "slug": "future-spa",
+      "atClub": true,
+      "locationStints": [
+        {
+          "address": "48 Bridge St",
+          "joinedClubDate": "2026-04-26"
+        }
+      ],
+      "display": "alphanumeric",
+      "opdbId": "Gtest-M1",
+      "manufacturer": "Bally",
+      "releaseDate": "1979-10-01",
+      "primaryImage": {
+        "id": "fixture",
+        "url": "https://example.org/game.jpg",
+        "altText": "Future Spa",
+        "sourceType": "club"
+      }
+    },
+    {
+      "id": "25703a70-e35a-4b34-b0ff-23bcbd2bcaa2",
+      "title": "Modern Test",
+      "slug": "modern-test",
+      "atClub": true,
+      "locationStints": [
+        {
+          "address": "48 Bridge St",
+          "joinedClubDate": "2018-01-01"
+        }
+      ],
+      "display": "lcd",
+      "opdbId": "Gtest-M2"
+    },
+    {
+      "id": "25703a70-e35a-4b34-b0ff-23bcbd2bcaa3",
+      "title": "Classic Test",
+      "slug": "classic-test",
+      "atClub": true,
+      "locationStints": [
+        {
+          "address": "48 Bridge St",
+          "joinedClubDate": "2018-01-01"
+        }
+      ],
+      "display": "reels",
+      "opdbId": "Gtest-M3"
+    },
+    {
+      "id": "25703a70-e35a-4b34-b0ff-23bcbd2bcaa4",
+      "title": "Other One",
+      "slug": "other-one",
+      "atClub": false,
+      "locationStints": []
+    },
+    {
+      "id": "25703a70-e35a-4b34-b0ff-23bcbd2bcaa5",
+      "title": "Other Two",
+      "slug": "other-two",
+      "atClub": false,
+      "locationStints": []
+    }
+  ]
+}

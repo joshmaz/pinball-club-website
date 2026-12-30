@@ -1,15 +1,12 @@
 #!/usr/bin/env node
 /**
- * Fails if data/events.json contains duplicate events by (title/name + date).
+ * Fails if the supplied export contains duplicate events by (title/name + date).
  * Usage:
- *   node scripts/check-events-duplicates.mjs
+ *   node scripts/check-events-duplicates.mjs path/to/events.json
  */
 import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const eventsPath = path.join(__dirname, "..", "data", "events.json");
+const eventsPath = process.argv[2];
+if (!eventsPath) throw new Error('Supply the Events JSON path.');
 
 function norm(value) {
   return String(value || "").trim().toLowerCase();
@@ -24,7 +21,7 @@ async function main() {
   const payload = JSON.parse(raw);
   const rows = Array.isArray(payload) ? payload : payload.events;
   if (!Array.isArray(rows)) {
-    throw new Error("data/events.json must contain an events array.");
+    throw new Error("the supplied export must contain an events array.");
   }
 
   const seen = new Map();

@@ -12,7 +12,7 @@ const eventRow = { id, title: 'League', starts_at: '2026-09-21T00:30:00Z', exter
 const env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'sb_publishable_test' };
 const response = (payload) => ({ ok: true, json: async () => payload });
 
-test('staging preference drives published and database reads with symmetric fallback', async () => {
+test('source preference drives published and database reads with symmetric fallback', async () => {
   const record = data.eventFromRow(eventRow);
   const snapshot = data.createSnapshot('events', [record]);
   const unavailable = () => { throw new Error('database unavailable'); };
@@ -21,13 +21,11 @@ test('staging preference drives published and database reads with symmetric fall
     { mode: 'database-first', live: unavailable, source: 'published', paths: ['/snapshots/read-source.json', '/snapshots/events.json'] },
     { mode: 'json-first', live: () => assert.fail('expected published only'), source: 'published', paths: ['/snapshots/read-source.json', '/snapshots/events.json'] },
     { mode: 'json-first', live: async () => [record], broken: true, source: 'supabase', paths: ['/snapshots/read-source.json', '/snapshots/events.json'] },
-    { mode: 'json-first', live: unavailable, broken: true, source: 'static-fallback', paths: ['/snapshots/read-source.json', '/snapshots/events.json', 'data/events.json'] },
     { mode: 'invalid', live: async () => [], source: 'supabase', paths: ['/snapshots/read-source.json'] },
   ]) {
     const paths = [];
     const result = await data.load('events', {
       live: scenario.live,
-      published: true,
       fetchImpl: async (path) => {
         paths.push(path);
         if (path.endsWith('/read-source.json')) return response({ schemaVersion: 1, mode: scenario.mode, revision: id });
@@ -113,7 +111,7 @@ test('event snapshot preserves edit UUIDs and maps the current schema only', () 
 
 test('successful empty database response never resurrects old events', async () => {
   const result = await data.load('events', {
-    live: async () => [], fetchImpl: async () => assert.fail('must not fetch snapshot'),
+    live: async () => [], fetchImpl: async path => { assert.equal(path, '/snapshots/read-source.json'); return response({}); },
   });
   assert.deepEqual(result.data, []);
   assert.equal(result.source, 'supabase');
@@ -123,21 +121,43 @@ test('network and malformed database failures use a validated, dated snapshot', 
   const payload = data.createSnapshot('events', [data.eventFromRow(eventRow)]);
   for (const live of [async () => { throw new Error('offline'); }, async () => null]) {
     const result = await data.load('events', { live, fetchImpl: async () => response(payload) });
-    assert.equal(result.source, 'static-fallback');
+    assert.equal(result.source, 'published');
     assert.equal(result.data[0].id, id);
     assert.match(data.sourceLabel(result), /saved \d{4}-\d{2}-\d{2}/);
   }
 });
 
-test('explicit static Games mode skips database access; invalid fallbacks fail safely', async () => {
-  const result = await data.load('games', {
-    preferLive: false, live: async () => assert.fail('must not query live'),
-    fetchImpl: async () => response({ games: [{ title: 'Legacy game' }] }),
-  });
-  assert.equal(result.source, 'static');
-  assert.equal(result.stale, true);
-  await assert.rejects(data.load('events', { fetchImpl: async () => response({ events: 'bad' }) }), /expected an array/);
-  await assert.rejects(data.load('games', { fetchImpl: async () => ({ ok: false, status: 404 }) }), /404/);
+test('both lists stop after two failures and recover through either source on retry', async () => {
+  for (const dataset of ['games', 'events']) {
+    for (const mode of ['json-first', 'database-first']) {
+      const calls = [];
+      let healthy = '';
+      const load = () => data.load(dataset, {
+        live: async () => {
+          calls.push('database');
+          if (healthy !== 'database') throw new Error('timeout');
+          return [];
+        },
+        fetchImpl: async (url, {signal}) => {
+          assert.ok(signal);
+          if (url === '/snapshots/read-source.json') return response({schemaVersion:1, mode, revision:id});
+          calls.push(url);
+          if (healthy === 'published') return response(data.createSnapshot(dataset, []));
+          return healthy === 'database' ? response({}) : {ok:false, status:404};
+        },
+      });
+      const paths = ['/snapshots/' + dataset + '.json', 'database'];
+      if (mode === 'database-first') paths.reverse();
+      for (let i = 0; i < 2; i++) {
+        await assert.rejects(load());
+        assert.deepEqual(calls.splice(0), paths);
+      }
+      healthy = 'database';
+      assert.equal((await load()).source, 'supabase');
+      healthy = 'published';
+      assert.equal((await load()).source, 'published');
+    }
+  }
 });
 
 test('legacy arrays remain readable while versioned snapshots enforce IDs, metadata and dates', () => {

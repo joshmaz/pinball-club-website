@@ -6,7 +6,7 @@ This note outlines how SNHPC can introduce focused agents that perform repeatabl
 
 Some tasks are structured, repetitive, and easy to validate:
 
-- updating game listing content in `data/games.json`
+- updating game listing content in the catalog
 - processing Pinball Map telemetry into normalized machine/location updates
 
 Agentizing these tasks reduces manual drift while keeping humans in approval control.
@@ -39,12 +39,12 @@ Purpose:
 
 - maintain and normalize records in the games catalog (title/details/images/links/stints)
 
-**Source of truth today:** production can read the catalog from Supabase (`games_catalog_v1`) when `GAMES_CATALOG_SOURCE=db`, or from `data/games.json` when `json`. Agents should target the same write path as humans: SECURITY DEFINER RPCs (see `docs/games-relational-migration-plan.md`), not ad-hoc table edits.
+**Source of truth today:** Supabase supplies the public view and published JSON. Agents should target the same write path as humans: SECURITY DEFINER RPCs (see `docs/games-relational-migration-plan.md`), not ad-hoc table edits.
 
 Inputs:
 
 - operator request (manual edit intent) or scheduled quality checks
-- current catalog snapshot: `data/games.json` **or** exported via `scripts/export-games-json-from-supabase.mjs`, or editor/RPC load for structured fields
+- current catalog snapshot: exported to SNAPSHOT_DIR via `scripts/export-games-json-from-supabase.mjs`, or editor/RPC load for structured fields
 - exact OPDB/IPDB crosswalk and Kineticist reference data through the server-side
   resolver described in `docs/game-reference-data.md`
 
@@ -79,7 +79,7 @@ Purpose:
 Inputs:
 
 - telemetry file(s) such as `data/pinballmap-location-*-activity.json`
-- existing game stints in `data/games.json`
+- existing game stints in the catalog
 
 Outputs:
 

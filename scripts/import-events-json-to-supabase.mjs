@@ -1,26 +1,20 @@
 #!/usr/bin/env node
 import eventLinks from '../assets/js/event-links.js';
 /**
- * One-time/repeatable backfill from data/events.json to public.events.
+ * One-time/repeatable backfill from an explicit JSON file to public.events.
  *
  * Required env vars:
  * - SUPABASE_URL
  * - SUPABASE_SERVICE_ROLE_KEY
  *
  * Optional env vars:
- * - EVENTS_JSON_PATH (default: data/events.json)
+ * - EVENTS_JSON_PATH (required)
  * - DRY_RUN=true
  */
 import { importedStart } from "./event-start.mjs";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.join(__dirname, "..");
-const defaultEventsPath = path.join(repoRoot, "data", "events.json");
-
 function toIsoDateOnly(value) {
   if (value == null) return "";
   const raw = String(value).trim();
@@ -98,9 +92,8 @@ async function main() {
   }
 
   const dryRun = String(process.env.DRY_RUN || "").toLowerCase() === "true";
-  const jsonPath = process.env.EVENTS_JSON_PATH
-    ? path.resolve(process.env.EVENTS_JSON_PATH)
-    : defaultEventsPath;
+  if (!process.env.EVENTS_JSON_PATH) throw new Error('Set EVENTS_JSON_PATH to the import file.');
+  const jsonPath = path.resolve(process.env.EVENTS_JSON_PATH);
 
   const raw = await readFile(jsonPath, "utf8");
   const payload = JSON.parse(raw);
