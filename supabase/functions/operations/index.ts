@@ -2,7 +2,7 @@ import { isFeatureEnabled } from "../_shared/feature-flags.mjs";
 import { syncRoutes } from "../_shared/directory-routing.mjs";
 import { loadInboxFixtures } from "../inbound-email/inbox-fixture.mjs";
 import { sendInboundSample } from "../inbound-email/send-sample.ts";
-import { forwardReceived, mailbox, sendForwardPayload } from "../inbound-email/forward.mjs";
+import { forwardReceived, mailbox } from "../inbound-email/forward.mjs";
 import { getInboundSample } from "../inbound-email/samples.mjs";
 import { getReceivedEmail } from "../inbound-email/provider.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.56.1";
@@ -83,60 +83,36 @@ Deno.serve(async req => {
       }
       return result.error ? json({ error: "Could not load Address Directory." }, 503) : json(result.data);
     }
-    if (action === "alias_save" || action === "alias_test") {
+    if (action === "alias_save") {
       const address = typeof body.address === "string" ? body.address.trim().toLowerCase() : "";
       const revision = body.revision ?? null;
       if (mailbox(address) !== address || !aliasAddress.test(address) || /^(info|support|webmaster)@/.test(address) ||
         (revision !== null && (typeof revision !== "string" || !uuid.test(revision)))) {
         return json({ error: "Choose a valid alias address." }, 400);
       }
-      if (action === "alias_save") {
-        const destination = body.destination ?? null;
-        const member = body.member_id ?? null;
-        const label = typeof body.label === "string" ? body.label.trim() : null;
-        if ((destination !== null && (typeof destination !== "string" ||
-          (destination !== "" && mailbox(destination) !== destination) || !label || label.length > 80 || label.includes("@"))) ||
-          (member !== null && (typeof member !== "string" || !uuid.test(member))) ||
-          typeof body.enabled !== "boolean") {
-          return json({ error: "Choose one eligible member or enter one external email and a directory label." }, 400);
+      const destination = body.destination ?? null;
+      const member = body.member_id ?? null;
+      const label = typeof body.label === "string" ? body.label.trim() : null;
+      if ((destination !== null && (typeof destination !== "string" ||
+        (destination !== "" && mailbox(destination) !== destination) || !label || label.length > 80 || label.includes("@"))) ||
+        (member !== null && (typeof member !== "string" || !uuid.test(member))) ||
+        typeof body.enabled !== "boolean") {
+        return json({ error: "Choose one eligible member or enter one external email and a directory label." }, 400);
+      }
+      const saved = await db.rpc("snh_save_alias", {
+        p_address: address, p_member: member, p_destination: destination,
+        p_label: destination === null ? null : label, p_enabled: body.enabled,
+        p_confirm: false, p_revision: revision, p_actor: auth.user.id, p_webmaster: clubAdmin,
+      });
+      if (saved.error || !saved.data) return json({ error: "Alias could not be saved. Check the route and reload the directory." }, 409);
+      if (liveRoutes) {
+        try {
+          const routes = await syncRoutes(db,true);
+          return json({ ok:true, status:routes[address] });
+        } catch {
+          return json({ ok:true, status:"queued" });
         }
-        const saved = await db.rpc("snh_save_alias", {
-          p_address: address, p_member: member, p_destination: destination,
-          p_label: destination === null ? null : label, p_enabled: body.enabled,
-          p_confirm: body.confirm === true, p_revision: revision, p_actor: auth.user.id, p_webmaster: clubAdmin,
-        });
-        if (saved.error || !saved.data) return json({ error: "Alias could not be saved. Check the route and reload the directory." }, 409);
-        if (liveRoutes) {
-          try {
-            const routes = await syncRoutes(db,true);
-            return json({ ok:true, status:routes[address] });
-          } catch {
-            return json({ ok:true, status:"queued" });
-          }
-        }
-        return json({ ok: true });
       }
-      if (!revision) return json({ error: "Reload the directory and select a disabled external alias." }, 409);
-      const args = { p_address: address, p_revision: revision, p_actor: auth.user.id };
-      const route = await db.rpc("snh_alias_test", { ...args, p_accepted: false });
-      if (route.error || !route.data) return json({ error: "Choose a disabled external alias." }, 409);
-      const from = Deno.env.get("EMAIL_FORWARD_FROM");
-      const key = Deno.env.get("RESEND_API_KEY");
-      if (!from || !/@(?:[a-z0-9-]+\.)*snhpinballclub\.com$/i.test(mailbox(from) || "") || !key ||
-        (staging && route.data.toLowerCase() !== Deno.env.get("NOTIFICATION_TEST_EMAIL")?.trim().toLowerCase())) {
-        return json({ error: "Test mail is unavailable for this address in this environment." }, 409);
-      }
-      try {
-        await sendForwardPayload(fetch, key, "club-alias-test/" + revision, {
-          from, to: [route.data], subject: "SNH Pinball Club forwarding test",
-          text: "This is a test of the forwarding destination for " + address + ". Tell the Webmaster if this arrives.",
-          headers: { "x-snh-club-forward": "1" },
-        }, AbortSignal.timeout(8000));
-      } catch {
-        return json({ error: "Resend did not confirm the test send. Try again or check Resend." }, 502);
-      }
-      const recorded = await db.rpc("snh_alias_test", { ...args, p_accepted: true });
-      if (recorded.error || !recorded.data) return json({ error: "The route changed. Test the current destination." }, 409);
       return json({ ok: true });
     }
     if (action === "inbound_alert_settings") {

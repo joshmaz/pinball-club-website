@@ -282,8 +282,10 @@ The original **Operations → Messaging → Inbound** view also links to Club In
 
 Use **Club Inbox → Address Directory** to see active forwarding aliases and the
 three locked Resend inbox addresses. Website Administrators can manage verified member aliases and external club mailboxes. Save an external
-destination, send a test, and confirm receipt from the directory after someone
-checks the mailbox. A destination change requires a new test and confirmation.
+destination with **Enabled** checked. For a new destination the club sends an introduction
+and Cloudflare emails a verification link. Forwarding starts automatically after
+verification and the club confirms activation. Already verified destinations skip
+verification. No manual receipt check is needed.
 Members with an active alias see the subject-line access notice in My Account.
 Give external mailbox owners the same notice when setting up their alias.
 
@@ -326,8 +328,7 @@ That account needs a verified external email for the failure alerts.
 Set `EMAIL_FORWARD_FROM` to a verified club address in the test Resend account.
 Use receiving read access through `RESEND_INBOUND_API_KEY` and sending access
 through `RESEND_API_KEY`. The existing staging inbound sample path records
-fixture outcomes without contacting Resend. An external test send in staging
-is limited to the address in `NOTIFICATION_TEST_EMAIL`. For bounce tracking,
+fixture outcomes without contacting Resend. Staging simulates alias changes. For bounce tracking,
 subscribe the same signed endpoint to `email.bounced` in the isolated provider
 setup and verify acceptance and bounce reporting with synthetic mail. Use an
 isolated provider integration check for attachment and Reply-To rendering.

@@ -184,6 +184,7 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec(await readMigration('20261229181759_inbox_receiving_address.sql'));
     await db.exec(await readMigration('20261229192130_directory_routing.sql'));
     await db.exec(await readMigration('20261229195604_alias_notices.sql'));
+    await db.exec(await readMigration('20261229223000_cloudflare_alias_verification.sql'));
     const directory = (edit, webmaster) => value('select public.snh_alias_directory($1,$2)', [edit, webmaster]);
     const save = (address, options = {}) => value(
       'select public.snh_save_alias($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -263,12 +264,24 @@ test('alias routing isolates private mail and tracks one accepted forward across
     const boardRevision = await revision(board);
     const confirm = { destination: '', label: 'Board mailbox', webmaster: true, confirm: true, revision: boardRevision };
     assert.equal(await save(board, confirm), false);
-    assert.equal(await value('select public.snh_alias_test($1,$2,$3,true)', [board, boardRevision, actor]), 'board@example.org');
-    assert.equal(await save(board, confirm), true);
+    const snapshot = await value('select public.snh_routing_snapshot($1)', [lease]);
+    assert.equal(snapshot.find(r => r.address === board).destination, 'board@example.org');
+    const finishBoard = () => value('select public.snh_routing_finish($1,$2)', [lease,
+      JSON.stringify([{address:board,revision:boardRevision,status:'active',rule:'board-rule'}])]);
+    await value("select public.snh_routing_notice($1,$2,$3,$4,'intro')", [lease,board,boardRevision,'board@example.org']);
+    assert.equal(await finishBoard(), true);
+    assert.equal((await directory(false, false)).aliases.length, 2);
+    assert.equal(await revision(board), boardRevision);
+    assert.equal(await value('select status from private.snh_routing_state where address=$1',[board]), 'active');
     assert.equal(await save(board, { destination: 'new-board@example.org', label: 'Board mailbox', webmaster: true,
       revision: await revision(board) }), true);
     const updated = (await directory(true, true)).aliases.find(route => route.address === board);
-    assert.equal(updated.enabled || updated.tested || updated.confirmed, false);
+    await value('select public.snh_routing_snapshot($1)', [lease]);
+    assert.equal(updated.enabled, true);
+    assert.equal(updated.tested || updated.confirmed, false);
+    assert.equal(await finishBoard(), true);
+    assert.equal((await directory(false, false)).aliases.length, 1);
+    assert.equal(await value('select enabled from private.snh_email_aliases where address=$1',[board]), false);
     assert.equal(await save(board, confirm), false);
 
     await query('select public.snh_set_inbox_alert_recipient($1,$2)', [support, member]);
