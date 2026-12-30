@@ -90,7 +90,9 @@ conditional upload with `schemaVersion: 1`, `mode: "database-first"`, and a UUID
 Use the staging public URL and publishable key for previews, never production
 secrets. A local server without a source switch tries the database first.
 For offline testing, serve versioned fixtures under /snapshots/ from a local
-test server. The browser QA scripts intercept these requests. For manual
+test server. Run `node scripts/public-retry-browser-check.mjs` with Playwright installed
+to exercise repeat failure and recovery using local responses. Set
+`CHROMIUM_EXECUTABLE` to use a system browser. For manual
 exports set SNAPSHOT_DIR to a scratch directory outside the checkout.
 The site build needs only public configuration and never reads these exports.
 

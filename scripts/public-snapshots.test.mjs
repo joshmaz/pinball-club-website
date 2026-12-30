@@ -12,7 +12,7 @@ const eventRow = { id, title: 'League', starts_at: '2026-09-21T00:30:00Z', exter
 const env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'sb_publishable_test' };
 const response = (payload) => ({ ok: true, json: async () => payload });
 
-test('staging preference drives published and database reads with symmetric fallback', async () => {
+test('source preference drives published and database reads with symmetric fallback', async () => {
   const record = data.eventFromRow(eventRow);
   const snapshot = data.createSnapshot('events', [record]);
   const unavailable = () => { throw new Error('database unavailable'); };

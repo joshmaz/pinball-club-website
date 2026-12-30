@@ -246,6 +246,7 @@ try {
  assert.equal(await page.getByRole('tab',{name:'Overview',exact:true}).getAttribute('aria-selected'),'true');
  // Exercise the existing Issues editor in isolation with its real panel script.
  const editor=await browser.newPage({viewport:{width:390,height:844}});
+ editor.setDefaultTimeout(5000);
  editor.on('pageerror',e=>errors.push(e.message));
  await editor.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -263,11 +264,11 @@ try {
  });
  await editor.goto(`http://127.0.0.1:${server.address().port}/editor-fixture.html?panel=club-issues&issueGame=${game.id}`);
  await editor.evaluate(()=>window.SNHMemberClubIssuesPanel.onPanelShown(['events_editor']));
- await editor.getByRole('button',{name:'Edit',exact:true}).waitFor();
+ await editor.getByRole('button',{name:'Edit note',exact:true}).waitFor();
  const filters=editor.getByRole('group',{name:'Filter notes by status',exact:true});
  assert.equal(await filters.getByRole('button').count(),4);
  const filterHeight=await filters.getByRole('button',{name:'In progress',exact:true}).evaluate(n=>n.getBoundingClientRect().height);
- assert.ok(filterHeight>=48,'header filters have prominent touch targets');
+ assert.ok(filterHeight>=40,'compact filters meet the current 40px design minimum');
  assert.equal(await filters.getByRole('button',{name:'In progress',exact:true}).getAttribute('aria-pressed'),'true');
  assert.equal(await editor.locator('#ci-game-select').inputValue(),game.id);
  await filters.getByRole('button',{name:'All',exact:true}).click();
@@ -280,13 +281,14 @@ try {
  await editor.screenshot({path:path.join(output,'notes-header-desktop.png')});
  assert.equal(await editor.locator('#ci-game-select').inputValue(),'');
  assert.equal(await editor.getByRole('button',{name:'In progress',exact:true}).getAttribute('aria-current'),'true');
- await editor.getByRole('button',{name:'Edit',exact:true}).first().click();
+ await editor.getByRole('button',{name:'Edit note',exact:true}).first().click();
  await editor.getByLabel('Public machine summary (optional)',{exact:true}).fill('New public symptom');
  await editor.getByRole('button',{name:'Save changes',exact:true}).click();
  await editor.getByText('Saved.',{exact:true}).waitFor();
  assert.equal(await editor.evaluate(()=>window.__saved[0].fields.publicSummary),'New public symptom');
  await editor.evaluate(()=>window.SNHMemberClubIssuesPanel.onPanelShown([]));
  assert.equal(await editor.getByLabel('Public machine summary (optional)',{exact:true}).isVisible(),false);
+ await editor.getByRole('button',{name:'Add a note',exact:true}).click();
  await editor.getByLabel('Title',{exact:true}).fill('Member report');
  await editor.getByRole('button',{name:'Add note',exact:true}).click();
  await editor.getByText('Saved.',{exact:true}).waitFor();
@@ -298,7 +300,7 @@ try {
  await editor.setViewportSize({width:390,height:844});
  await editor.screenshot({path:path.join(output,'notes-game-filter-phone.png')});
  assert.equal(await editor.getByText('Other game note',{exact:true}).count(),0);
- await editor.getByRole('button',{name:'Edit',exact:true}).click();
+ await editor.getByRole('button',{name:'Edit note',exact:true}).click();
  await editor.getByRole('button',{name:'Cancel editing',exact:true}).waitFor();
  await editor.getByLabel('Title',{exact:true}).fill('Unsaved edit');
  editor.once('dialog',dialog=>dialog.dismiss());
@@ -311,7 +313,7 @@ try {
  assert.equal(new URL(editor.url()).searchParams.has('issueGame'),false);
  assert.equal(await editor.getByLabel('Title',{exact:true}).inputValue(),'');
  assert.equal(await editor.getByRole('button',{name:'Save changes',exact:true}).count(),0);
- await editor.getByRole('heading',{name:'Add a note',exact:true}).waitFor();
+ await editor.getByRole('button',{name:'Add a note',exact:true}).waitFor();
  await editor.evaluate(()=>window.SNHMemberClubIssuesPanel.onPanelShown(['events_editor']));
  assert.equal(new URL(editor.url()).searchParams.has('issueGame'),false,'cleared game filter stays cleared on panel re-entry');
  await editor.getByText('Other game note',{exact:true}).waitFor();

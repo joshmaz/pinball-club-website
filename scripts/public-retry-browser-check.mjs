@@ -11,6 +11,8 @@ try {
     page.setDefaultTimeout(6000);
     const paths = [];
     let recovered = false;
+    let unblock;
+    const holdRetry = new Promise(resolve => { unblock = resolve; });
     const id = '6c76d069-3d02-443f-8c33-3f0da3946609';
     const payload = dataset === 'games'
       ? JSON.parse(await readFile(new URL('./fixtures/games.json', import.meta.url)))
@@ -24,6 +26,7 @@ try {
         json: { schemaVersion:1, mode:'json-first', revision:id }
       });
       if (pathname === '/snapshots/' + dataset + '.json') {
+        if (paths.filter(p => p === pathname).length === 2) await holdRetry;
         return route.fulfill(recovered ? {json:payload} : {status:503, body:'private diagnostic'});
       }
       if (pathname === '/' + dataset + '.html' ||
@@ -39,6 +42,10 @@ try {
     assert.doesNotMatch(await page.locator('body').innerText(), /private diagnostic|Details:/);
     await retry.focus();
     await page.keyboard.press('Enter');
+    assert.equal(await retry.isDisabled(), true);
+    assert.match(await page.locator('[role=status]').filter({hasText:'Loading the'}).innerText(), /Loading the/);
+    await retry.evaluate(button => button.click());
+    unblock();
     await page.waitForFunction(() => document.activeElement?.matches('button[data-retry]:enabled'));
     recovered = true;
     await retry.click();
