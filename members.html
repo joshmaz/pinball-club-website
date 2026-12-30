@@ -1565,12 +1565,16 @@
         !!currentAdminMemberId && row.member_id !== currentAdminMemberId);
     }
 
-    function adminHasUnsaved() {
+    function membershipChanged() {
       return !!adminDraft && adminDraft.fullAccess !== adminDraft.originalFullAccess;
     }
 
+    function adminHasUnsaved() {
+      return membershipChanged() || !!(adminDraft && adminDraft.pendingRoles && adminDraft.pendingRoles.size);
+    }
+
     function adminConfirmDiscard() {
-      return !adminHasUnsaved() || window.confirm("Discard unsaved membership changes?");
+      return !adminHasUnsaved() || window.confirm("Discard unsaved member changes?");
     }
 
     function adminCell(tr, value) {
@@ -1729,14 +1733,14 @@
       var feedback = document.createElement("span"); feedback.setAttribute("role", "status"); form.appendChild(feedback);
       function updateDraft() {
         adminDraft.fullAccess = choice.value === "full";
-        save.disabled = adminSaving || !adminHasUnsaved() || (adminDraft.fullAccess && !emailVerified);
-        save.textContent = adminSaving ? "Saving…" : adminHasUnsaved() ? "Save membership (unsaved changes)" : "Save membership";
-        if (adminHasUnsaved()) feedback.textContent = "Unsaved membership changes";
+        save.disabled = adminSaving || !membershipChanged() || (adminDraft.fullAccess && !emailVerified);
+        save.textContent = adminSaving ? "Saving…" : membershipChanged() ? "Save membership (unsaved changes)" : "Save membership";
+        if (membershipChanged()) feedback.textContent = "Unsaved membership changes";
       }
       [choice].forEach(function (el) { el.addEventListener("change", updateDraft); el.addEventListener("input", updateDraft); });
       updateDraft();
       form.addEventListener("submit", async function (ev) {
-        ev.preventDefault(); if (adminSaving || !adminHasUnsaved()) return;
+        ev.preventDefault(); if (adminSaving || !membershipChanged()) return;
         if (adminDraft.fullAccess && !emailVerified) {
           feedback.textContent = "This account must verify its email before receiving Full Access."; return;
         }
@@ -1759,6 +1763,9 @@
         await onMemberAdminPanelShown(true);
         memberAdminStatus.textContent = "Club designation saved for " + adminMemberName(row) + ".";
       });
+      var draft = adminDraft;
+      var pending = draft.pendingRoles || (draft.pendingRoles = new Map());
+      var removals = new Map();
       var rolesTitle = document.createElement("h4"); rolesTitle.textContent = "Website permissions · assigned roles"; box.appendChild(rolesTitle);
       var roleList = document.createElement("ul"); roleList.className = "members-admin-role-list";
       rolePresentation.assignments(row.role_slugs || []).forEach(function (slug) {
@@ -1768,10 +1775,11 @@
           var remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Remove " + roleName;
           remove.setAttribute("data-member-focus", row.member_id);
           remove.setAttribute("aria-label", "Remove " + roleName + " from " + adminMemberName(row));
-          remove.addEventListener("click", async function () {
-            if (!window.confirm(rolePresentation.removalMessage(row.role_slugs || [], slug, adminMemberName(row)))) return;
-            try { await window.SNHMemberPortal.revokeMemberRole(row.member_id, slug); await onMemberAdminPanelShown(true); memberAdminStatus.textContent = roleName + " removed from " + adminMemberName(row) + "."; }
-            catch (err) { memberAdminStatus.textContent = "Role removal failed: " + rolePresentation.errorMessage(err); }
+          removals.set(slug, remove);
+          remove.addEventListener("click", function () {
+            if (draft.savingRoles) return;
+            pending.set(slug, "Remove");
+            reviewRoles();
           }); li.appendChild(remove);
         }
         roleList.appendChild(li);
@@ -1783,23 +1791,80 @@
       rolePresentation.renderAccess(accessSummary, row.role_slugs || []); box.appendChild(accessSummary);
       var grant = document.createElement("form"); grant.className = "members-admin-editor-form";
       var grantLabel = document.createElement("label"); grantLabel.textContent = "Assign a website role";
-      var select = document.createElement("select"); select.required = true;
+      var select = document.createElement("select");
       var placeholder = document.createElement("option"); placeholder.value = ""; placeholder.textContent = "Select a role"; select.appendChild(placeholder);
+      var options = new Map();
       (window.SNHMemberPortal.ASSIGNABLE_MEMBER_ROLES || []).filter(function (slug) { return adminMayManageRole(slug) && !(row.role_slugs || []).includes(slug); }).forEach(function (slug) {
         var opt = document.createElement("option"); opt.value = slug; opt.textContent = rolePresentation.name(slug); select.appendChild(opt);
+        options.set(slug, opt);
       });
       grantLabel.appendChild(select); grant.appendChild(grantLabel);
       select.setAttribute("data-member-focus", row.member_id);
-      var grantButton = document.createElement("button"); grantButton.setAttribute("data-member-focus", row.member_id); grantButton.type = "submit"; grantButton.textContent = "Assign role"; grant.appendChild(grantButton);
-      select.disabled = !emailVerified; grantButton.disabled = !emailVerified;
-      if (select.options.length === 1) grant.hidden = true;
-      grant.addEventListener("submit", async function (ev) {
-        ev.preventDefault(); if (!emailVerified || !select.value || !adminMayManageRole(select.value)) return;
-        grantButton.disabled = true; grantButton.textContent = "Saving…";
-        try { await window.SNHMemberPortal.grantMemberRole(row.member_id, select.value); var granted = select.value; await onMemberAdminPanelShown(true); memberAdminStatus.textContent = rolePresentation.name(granted) + " assigned to " + adminMemberName(row) + "."; }
-        catch (err) { memberAdminStatus.textContent = "Role assignment failed: " + rolePresentation.errorMessage(err); grantButton.disabled = false; grantButton.textContent = "Assign role"; }
+      var grantButton = document.createElement("button"); grantButton.type = "submit"; grantButton.textContent = "Add to changes"; grant.appendChild(grantButton);
+      if (options.size) box.appendChild(grant);
+      var review = document.createElement("div");
+      var summary = document.createElement("p"); summary.setAttribute("role", "status");
+      var list = document.createElement("ul"); list.className = "members-admin-role-list";
+      var previewTitle = document.createElement("h5"); previewTitle.textContent = "Permissions after saving";
+      var preview = document.createElement("div");
+      var saveRoles = document.createElement("button"); saveRoles.type = "button";
+      var cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Cancel changes";
+      var error = document.createElement("p"); error.setAttribute("role", "alert");
+      var actions = document.createElement("div"); actions.className = "members-admin-editor-form";
+      actions.append(saveRoles, cancel);
+      review.append(summary, list, previewTitle, preview, actions, error);
+      if (options.size || removals.size) box.appendChild(review);
+
+      function reviewRoles() {
+        var busy = !!draft.savingRoles;
+        review.hidden = !pending.size;
+        summary.textContent = "Pending changes for " + adminMemberName(row) + ". Saving sends one email.";
+        list.replaceChildren(); error.textContent = "";
+        options.forEach(function (option, slug) { option.disabled = pending.has(slug); });
+        removals.forEach(function (button, slug) { button.disabled = busy || pending.has(slug); });
+        select.disabled = grantButton.disabled = busy || !emailVerified;
+        cancel.disabled = saveRoles.disabled = busy;
+        saveRoles.textContent = busy ? "Saving…" : "Save role changes";
+        var projected = new Set(row.role_slugs || []);
+        pending.forEach(function (action, slug) {
+          if (action === "Add") projected.add(slug);
+          else projected.delete(slug);
+          var item = document.createElement("li");
+          item.textContent = action + " " + rolePresentation.name(slug) + " ";
+          var undo = document.createElement("button"); undo.type = "button"; undo.textContent = "Undo";
+          undo.disabled = busy;
+          undo.setAttribute("aria-label", "Undo " + action.toLowerCase() + " " + rolePresentation.name(slug));
+          undo.addEventListener("click", function () { pending.delete(slug); reviewRoles(); });
+          item.appendChild(undo); list.appendChild(item);
+        });
+        rolePresentation.renderAccess(preview, Array.from(projected));
+      }
+      grant.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        if (draft.savingRoles || !emailVerified || !options.has(select.value)) return;
+        pending.set(select.value, "Add"); select.value = ""; reviewRoles();
       });
-      if (rolePresentation.assignable(userRoles).length) box.appendChild(grant);
+      cancel.addEventListener("click", function () { pending.clear(); select.value = ""; reviewRoles(); });
+      saveRoles.addEventListener("click", async function () {
+        if (!pending.size || draft.savingRoles) return;
+        var added = [], removed = [];
+        pending.forEach(function (action, slug) { (action === "Add" ? added : removed).push(slug); });
+        draft.savingRoles = true; reviewRoles();
+        try {
+          await window.SNHMemberPortal.saveMemberRoles(row.member_id, added, removed);
+          pending.clear();
+        } catch (err) {
+          draft.savingRoles = false; reviewRoles();
+          error.textContent = "Role save failed: " + rolePresentation.errorMessage(err);
+          return;
+        }
+        draft.savingRoles = false; reviewRoles();
+        memberAdminStatus.textContent = "Roles saved for " + adminMemberName(row) + ". Refresh to see updated roles.";
+        try {
+          if (await onMemberAdminPanelShown(true)) memberAdminStatus.textContent = "Roles saved for " + adminMemberName(row) + ".";
+        } catch (_) { /* Keep the refresh instruction if the list is unavailable. */ }
+      });
+      reviewRoles();
       var targetProtected = (row.role_slugs || []).some(function (slug) { return slug === "membership_admin" || slug === "club_admin"; });
       var mayDelete = userRoles.includes("club_admin") || (userRoles.includes("membership_admin") && !targetProtected);
       if (mayDelete && currentAdminMemberId && row.member_id !== currentAdminMemberId) {

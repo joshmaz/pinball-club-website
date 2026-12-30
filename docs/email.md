@@ -143,6 +143,13 @@ the affected member profile is required. The messages use the Resend templates
 `snhpc-full-access-deactivated-v1`. They are registered in the Email template
 tester and follow the dispatcher delivery safeguards.
 
+Member Management uses `snh_save_member_roles` from
+`20261229232205_batch_member_roles.sql`. Each save with effective changes
+queues one plain-text `member_roles_changed` summary through the dispatcher.
+The event key ends with the same UUID stored in `audit_log.metadata.role_save_id`
+on each grant and revocation. An invalid recipient or queue failure rolls back
+the entire save. Individual writes outside this RPC retain the notices above.
+
 ## Activation
 
 1. Apply the migration and deploy `notification-dispatch` with its configured

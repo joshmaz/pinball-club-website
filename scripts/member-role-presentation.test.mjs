@@ -126,12 +126,12 @@ test('real expanded row uses canonical names, assigned-only removal and delegati
     const root = new Element('tbody');
     const deletionControls = [];
     context.window.SNHAccountDeletion = { mount: (parent, options) => {
-      assert.match(parent.children.at(-1).textContent, /Assign a website role/);
+      assert.match(parent.children.at(-1).textContent, /Save role changes/);
       deletionControls.push(options);
     } };
     Object.assign(context, {
       rolePresentation: ui, memberAdminTableBody: root, adminDraft: null, adminSaving: false,
-      adminMemberName: () => 'Alex', adminHasUnsaved: () => false,
+      adminMemberName: () => 'Alex', membershipChanged: () => false,
       currentAdminMemberId: 'actor', session: { user: { id: 'actor-user' } },
       adminMayManageRole: slug => auth.canAssignMemberRole([actor], slug),
       adminMayRemoveRole: (_, slug) => auth.canAssignMemberRole([actor], slug), userRoles: [actor]
@@ -149,7 +149,7 @@ test('real expanded row uses canonical names, assigned-only removal and delegati
     const buttons = all(root, el => el.tag === 'button');
     assert.equal(buttons.some(el => el.textContent === 'Remove Games Admin'), actor !== 'membership_editor');
     assert.equal(buttons.filter(el => el.textContent === 'Remove Games Admin').length, actor === 'membership_editor' ? 0 : 1);
-    assert.equal(buttons.some(el => el.textContent === 'Assign role'), actor !== 'membership_editor');
+    assert.equal(buttons.some(el => el.textContent === 'Add to changes'), actor !== 'membership_editor');
     const options = all(root, el => el.tag === 'option' && el.value && auth.ROLE_CATALOG[el.value]);
     for (const option of options) {
       assert.equal(option.textContent, auth.ROLE_CATALOG[option.value].displayName);
@@ -165,13 +165,13 @@ test('expanded row blocks unverified grants, permits deactivation and removal, a
       const root = new Element('tbody'), calls = [];
       context.window.SNHAccountDeletion = { mount() {} };
       Object.assign(context.window.SNHMemberPortal, {
-        grantMemberRole: async (...args) => calls.push(['role', ...args]),
+        saveMemberRoles: async (...args) => calls.push(['role', ...args]),
         setMemberMembership: async (...args) => calls.push(['membership', ...args])
       });
       Object.assign(context, {
         rolePresentation: ui, memberAdminTableBody: root, adminDraft: null, adminSaving: false,
         adminMemberName: () => 'Alex', currentAdminMemberId: 'actor', session: { user: { id: 'actor' } },
-        adminHasUnsaved: () => context.adminDraft.fullAccess !== context.adminDraft.originalFullAccess,
+        membershipChanged: () => context.adminDraft.fullAccess !== context.adminDraft.originalFullAccess,
         adminMayManageRole: slug => auth.canAssignMemberRole(['club_admin'], slug),
         adminMayRemoveRole: () => true, userRoles: ['club_admin'],
         memberAdminStatus: new Element('p'), onMemberAdminPanelShown: async () => {}, adminRender() {}
@@ -193,7 +193,23 @@ test('expanded row blocks unverified grants, permits deactivation and removal, a
       if (emailVerified !== true) assert.match(root.textContent, /must verify its email before receiving website roles or Full Access/);
       roleSelect.value = 'photos_editor';
       await grant.listeners.submit({ preventDefault() {} });
-      assert.equal(calls.filter(call => call[0] === 'role').length, emailVerified === true ? 1 : 0);
+      assert.equal(calls.length, 0);
+      const click = label => all(root, el => el.tag === 'button' && el.textContent === label)[0].listeners.click();
+      if (emailVerified === true) {
+        click('Undo');
+        roleSelect.value = 'events_editor';
+        await grant.listeners.submit({ preventDefault() {} });
+      }
+      click('Remove Games Editor');
+      assert.equal(calls.length, 0);
+      await click('Save role changes');
+      assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+        ['role', 'target', emailVerified === true ? ['events_editor'] : [], ['games_editor']]
+      ]);
+      click('Remove Games Editor');
+      click('Cancel changes');
+      await click('Save role changes');
+      assert.equal(calls.length, 1);
       // Even a programmatic selection cannot bypass the verification guard.
       context.adminDraft.originalFullAccess = false;
       choice.value = 'full'; choice.listeners.change();
@@ -230,7 +246,6 @@ test('directory wiring retains search, pagination, expansion, focus and unsaved 
   for (const text of ['memberMatchesDirectoryFilter(row, mode, query)', 'filtered.slice((adminPage - 1) * adminPageSize, adminPage * adminPageSize)',
     'aria-expanded', 'aria-controls', 'restore.focus()', 'if (!adminConfirmDiscard()) return;', 'beforeunload']) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /slug\.replace\(/);
-  assert.match(html, /rolePresentation\.name\(granted\) \+ " assigned to "/);
 });
 
 

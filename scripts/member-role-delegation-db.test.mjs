@@ -7,7 +7,7 @@ const uid = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const migration = async name => db.exec(await readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8'));
 const query = async sql => (await db.query(sql)).rows;
 const deploymentNotes = await readFile(new URL('../docs/account-deletion-and-membership-trends.md', import.meta.url), 'utf8');
-const inventorySql = deploymentNotes.match(/```sql\n([\s\S]*?)\n```/)[1];
+const inventorySql = deploymentNotes.replace(/\r/g, '').match(/```sql\n([\s\S]*?)\n```/)[1];
 try {
   await db.exec(`
     create role anon; create role authenticated;
@@ -138,6 +138,56 @@ try {
   // No actor: isolate the last-administrator trigger from its self-removal check.
   await assert.rejects(query(`delete from member_roles where role_slug='club_admin'`), /last Club Admin/);
   assert.equal((await query("select count(*)::int n from member_roles where role_slug='club_admin'"))[0].n, 1);
+  await db.exec(`
+    create table notification_outbox(event_key text unique, kind text, recipient_member_id uuid,
+      recipient_email text, subject text, body text, template_variables jsonb);
+    update members set email='alex@example.org' where id='${uid(4)}';
+    delete from member_roles where member_id='${uid(4)}';
+  `);
+  await migration('20261120180000_member_role_membership_change_notifications.sql');
+  await migration('20261229232205_batch_member_roles.sql');
+  const batch = async (add, remove = [], actor = 3) => {
+    await db.exec(`set role authenticated; set request.jwt.claim.sub='${uid(actor)}'`);
+    try {
+      await db.query('select snh_save_member_roles($1,$2,$3)', [uid(4), add, remove]);
+    } finally { await db.exec('reset role'); }
+  };
+  const four = ['events_editor','games_editor','photos_editor','membership_editor'];
+  const notices = () => query('select * from notification_outbox');
+  const audits = () => query("select * from audit_log where metadata ? 'role_save_id'");
+  await assert.rejects(batch(['events_editor'], [], 1), /not authorized/);
+  await assert.rejects(batch(['events_editor','club_admin'], [], 2), /not authorized/);
+  await assert.rejects(batch(['events_editor'], ['events_editor']), /Invalid role changes/);
+  assert.equal((await notices()).length, 0);
+  assert.equal((await audits()).length, 0);
+  await batch(four);
+  const messages = await notices();
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].recipient_member_id, uid(4));
+  assert.match(messages[0].body, /Added: Events Editor, Games Editor, Membership Editor, Photos Editor/);
+  const entries = await audits();
+  assert.equal(entries.length, 4);
+  for (const entry of entries) {
+    assert.equal(entry.actor_user_id, uid(3));
+    assert.equal(entry.metadata.member_id, uid(4));
+    assert.equal(messages[0].event_key, 'member_roles_changed:' + entry.metadata.role_save_id);
+    assert.ok(four.includes(entry.new_data.role_slug));
+  }
+  await batch(four, ['games_admin']);
+  await assert.rejects(batch(['games_admin','invalid']), /assignable/);
+  assert.equal((await notices()).length, 1);
+  assert.equal((await audits()).length, 4);
+  assert.equal((await query(`select * from member_roles where member_id='${uid(4)}'`)).length, 4);
+  await batch(['games_admin'], ['games_editor','photos_editor']);
+  assert.equal((await notices()).length, 2);
+  const mixed = (await notices()).find(row => row.event_key !== messages[0].event_key);
+  assert.match(mixed.body, /Added: Games Admin/);
+  assert.match(mixed.body, /Removed: Games Editor, Photos Editor/);
+  assert.equal((await audits()).length, 7);
+  // A direct write still uses its original template after a batch.
+  await query(`select snh_grant_member_role('${uid(4)}','photos_editor')`);
+  assert.equal((await notices()).filter(row => row.kind === 'member_role_granted').length, 1);
+  console.log('PASS: batch role notifications, linked audits, rollback and individual notices.');
   console.log('PASS: verified access grants, permitted removals, audit preservation, delegation matrix, client RLS, and administrator guards.');
 } finally {
   await db.close();
