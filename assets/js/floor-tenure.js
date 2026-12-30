@@ -123,9 +123,6 @@
       note.textContent = mode === 'all'
         ? 'Some games keep coming back for another ball. We add up their recorded stays at both club locations and skip the time away. A ≥ or “Partial data” label means some dates are missing.'
         : 'Fresh arrivals and familiar favorites. See how long each game has been on the floor this time around. Games that moved with us may show their April 2026 Bridge Street arrival.';
-      if (mode === 'all' && staging && !history) {
-        note.textContent += ' Some older stays may be missing from this view.';
-      }
     }
     controls.addEventListener('change', render);
     render();
