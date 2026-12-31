@@ -519,3 +519,21 @@ test('one administrator warning persists through failed checks and clears on rec
  assert.equal(warning.hidden,true);
  assert.equal(next,null);
 });
+
+test('Website Health appears only for admins on Overview and reflects Operations failures',async()=>{
+ const f=fixture(null,[{job:'pinballmap_ingest',status:'failed',result:{}}],{backlog_status:'delayed',oldest_pending_age_seconds:3600},'preview',[],{search:''});
+ f.location.hostname='staging.snhpinballclub.com';
+ const checks=[];
+ f.window.SNHWebsiteHealth={render:(_parent,options)=>checks.push(options)};
+ f.panel.init(['membership_admin']);
+ await f.panel.load();
+ assert.equal(checks.length,0);
+ f.panel.init(['club_admin']);
+ await f.panel.load();
+ assert.equal(checks.length,1);
+ assert.equal(checks[0].environment,'staging');
+ assert.equal(checks[0].jobs.issues,1);
+ assert.match(checks[0].email.issues,/Delivery delayed.*2 failed messages/);
+ await f.click('Jobs');
+ assert.equal(checks.length,1);
+});

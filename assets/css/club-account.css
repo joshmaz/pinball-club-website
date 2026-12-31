@@ -1034,3 +1034,23 @@ details[open] > summary > .dues-month::before { content: "▾"; }
   border: 1px solid var(--club-line);
   border-radius: var(--club-radius);
 }
+
+/* Operations overview */
+.website-health { border: 1px solid var(--club-line); border-radius: .75rem; padding: 1rem 1.2rem; margin-bottom: 1.5rem; }
+.website-health-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.website-health-heading h4 { margin: 0; font-size: 1.15rem; }
+.website-health-heading span { color: var(--club-teal); font-weight: 700; font-size: .85rem; }
+.website-health-heading small { margin-left: auto; color: var(--club-muted); }
+.website-health ul { list-style: none; padding: 0; margin: .8rem 0; }
+.website-health li { border-top: 1px solid var(--club-line); display: grid; grid-template-columns: 11rem 8rem minmax(0,1fr); gap: .5rem; padding: .75rem 0; align-items: baseline; font-size: .92rem; }
+.website-health li > a { font-weight: 600; color: var(--club-teal); }
+.website-health li > span { border-radius: 1rem; padding: .15rem .65rem; font-weight: 700; font-size: .8rem; width: fit-content; background: #edf0f4; color: #414955; }
+.website-health li .health-good { background: #dbf4e9; color: #115843; }
+.website-health li .health-warning { background: #ffedcd; color: #814005; }
+.website-health li div { overflow-wrap: anywhere; }
+.website-health > p { margin-bottom: 0; font-size: .84rem; color: var(--club-muted); }
+@media (max-width: 950px) {
+  .website-health li { grid-template-columns: 1fr auto; }
+  .website-health li div { grid-column: 1 / -1; }
+  .website-health-heading small { width: 100%; }
+}
