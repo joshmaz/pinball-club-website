@@ -100,7 +100,7 @@ test('Reply-To falls back to the original sender and permanent rejection is dist
   assert.equal(JSON.parse(f.sends[0].body).reply_to, 'sender@example.org');
 });
 
-test('the signed receipt only commits routing while the scheduled invocation owns forwarding', async () => {
+test('signed receipts route once and scheduled inbox work never claims automatic forwards', async () => {
   const { readFile } = await import('node:fs/promises');
   const ts = (await import('typescript')).default;
   const { getInboundSample, isInboundStaging } = await import('../supabase/functions/inbound-email/samples.mjs');
@@ -109,15 +109,9 @@ test('the signed receipt only commits routing while the scheduled invocation own
   const code = ts.transpileModule(input.replace(/^import .*;\r?\n/gm, ''),
     { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const calls = [];
-  const job = { id: 'job-1', attempt: 1, inbound_id: 'synthetic-inbound', destination: 'fixture@example.org' };
-  const replies = {
-    snh_claim_inbound_email: [],
-    snh_claim_email_forward: [job, null],
-    snh_prepare_email_forward: 'ready',
-  };
   const client = { rpc: async (name, args) => {
     calls.push([name, args]);
-    return { data: name === 'snh_claim_email_forward' ? replies[name].shift() : replies[name] };
+    return { data: name === 'snh_claim_inbound_email' ? [] : null };
   } };
   const env = { SUPABASE_URL: 'https://fixture.supabase.co', INBOUND_EMAIL_WORKER_SECRET: 'scheduled',
     RESEND_INBOUND_WEBHOOK_SECRET: 'signed', RESEND_INBOUND_API_KEY: 'fixture' };
@@ -129,19 +123,14 @@ test('the signed receipt only commits routing while the scheduled invocation own
     }
   }
   new Function('Deno', 'createClient', 'Webhook', 'getInboundSample', 'isInboundStaging', 'classifyInbound',
-    'getReceivedEmail', 'forwardReceived', code)(
+    'getReceivedEmail', code)(
     { env: { get: key => env[key] }, serve: callback => { handler = callback; } },
     () => client, Webhook, getInboundSample, isInboundStaging, classifyInbound, null,
-    async options => {
-      assert.equal(options.idempotencyKey, 'club-forward/job-1');
-      assert.equal(await options.stillEligible(), 'ready');
-      return { outcome: 'accepted', providerId: 'fixture-accepted' };
-    },
   );
   const receive = signature => handler(new Request('https://fixture.test', {
     method: 'POST', headers: { 'webhook-signature': signature },
     body: JSON.stringify({ type: 'email.received', data: {
-      email_id: job.inbound_id, from: 'sender@example.org', to: mail.to, cc: mail.cc, bcc: mail.bcc,
+      email_id: 'synthetic-inbound', from: 'sender@example.org', to: mail.to, cc: mail.cc, bcc: mail.bcc,
       subject: mail.subject, created_at: new Date().toISOString(),
     } }),
   }));
@@ -154,7 +143,7 @@ test('the signed receipt only commits routing while the scheduled invocation own
   assert.equal((await handler(new Request('https://fixture.test', {
     method: 'POST', headers: { 'x-inbound-worker-secret': 'scheduled' },
   }))).status, 200);
-  assert.equal(calls.find(([name]) => name === 'snh_finish_email_forward')[1].p_provider, 'fixture-accepted');
+  assert.deepEqual(calls.map(([name]) => name), ['snh_route_inbound_email', 'snh_claim_inbound_email']);
 });
 
 test('staging can generate an unassigned sample without routing it to a club mailbox', async () => {
