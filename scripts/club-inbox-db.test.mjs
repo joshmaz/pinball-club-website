@@ -130,7 +130,7 @@ test('Club Inbox routes only new human mail to eligible assigned accounts', asyn
   }
 });
 
-test('alias routing isolates private mail and tracks one accepted forward across retries', async () => {
+test('retiring automatic forwarding preserves historical usage, private aliases and shared mail', async () => {
   const db = new PGlite();
   const query = async (sql, params = []) => (await db.query(sql, params)).rows;
   const value = async (sql, params) => Object.values((await query(sql, params))[0])[0];
@@ -404,6 +404,19 @@ test('alias routing isolates private mail and tracks one accepted forward across
     assert.notEqual(await revision(board),current);
     assert.doesNotMatch(JSON.stringify(await query('select * from public.audit_log')), /fixture subject|board@example/);
     await db.exec('reset role');
+    // The preceding pre-upgrade fixtures supply real forwarding history for this migration.
+    const oldJobs = await value("select count(*) from public.operations_job_runs where job='email_forward'");
+    await db.exec(await readMigration('20261231015000_retire_alias_worker.sql'));
+    assert.equal(await value("select to_regprocedure('public.snh_claim_email_forward()')"), null);
+    await receive(711, [board]);
+    await receive(712, ['Name <FIXTURE+extra@snhpinballclub.com>']);
+    await receive(713, [board, support, alias, support]);
+    await receive(713, [board, support]);
+    await receive(714, ['new-unknown@snhpinballclub.com']);
+    assert.deepEqual(await query('select recipients from public.snh_inbound_email where resend_id in ($1,$2,$3,$4) order by resend_id',
+      [uid(711),uid(712),uid(713),uid(714)]), [{recipients:[support]}, {recipients:['new-unknown@snhpinballclub.com']}]);
+    assert.equal(await value("select count(*) from public.operations_job_runs where job='email_forward'"), oldJobs);
+    assert.equal((await value("select public.snh_operations_email_event($1)", [first.id])).alias, alias);
     await verifyMirror(db, value, stranded);
   } finally {
     await db.close();

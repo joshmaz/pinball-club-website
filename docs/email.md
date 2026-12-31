@@ -263,7 +263,7 @@ Auth email templates are edited in Supabase Dashboard → Authentication → Ema
 
 ## Inbound email
 
-Resend receives mail for the club's custom domain. The former Cloudflare Email Routing forward from support to the operator inbox was temporary and has been removed.
+Cloudflare delivers aliases directly and routes shared addresses to their configured Resend inboxes. Unmatched addresses stay on Drop.
 
 Members with the **Inbox** role and Club Administrators can use **Club Inbox** in the signed-in navigation to review mail for Info, Support, Webmaster and other addresses handled by Resend. Club Administrators grant the Inbox role through Member Management and manage recipient assignments under **Club Inbox → Alert settings**. Each of Info, Support and Webmaster starts with **None**. Assign an eligible verified Inbox member or Club Administrator to receive alerts for that address. Inbox members can see the current assignments.
 
@@ -294,28 +294,12 @@ Shared inboxes cannot be deleted here.
 Members with an active alias see the subject-line access notice in My Account.
 Give external mailbox owners the same notice when setting up their alias.
 
-The worker uses the original Resend receiving ID. It sends the text and HTML
-parts and the original attachments with their content IDs to one resolved
-destination. Replies use the original Reply-To when supplied, otherwise the
-original sender. Destinations on the club domain, its subdomains, and Resend
-inbound domains are blocked. The worker also blocks re-forwarding mail with
-the club forwarding marker or the configured forwarding From address. Check
-that a legacy external mailbox has no rule that routes mail back to the club domain.
-
-**Operations → Messaging → Outbound** shows provider-accepted forwards over
-30 days and includes them in the displayed outbound total. Bounces and failed
-attempts with a final failure have separate counts. Resend's account limits
-still apply. The existing live notification dispatcher has its own limit of
-100 per rolling day and 10 per run. Shared inbox notifications and forwarding
-failure alerts use that queue. Failure alerts go to the Webmaster's verified
-external account address, avoiding another trip through Club Inbox. Forward jobs use the inbound worker and Resend
-idempotency, with a five-attempt limit and a cutoff inside Resend's 24-hour
-idempotency window.
-
-In **Operations → Overview → Recent system activity**, select **Email forwards**
-or **Unassigned email**. The admin-only log includes recipient address, subject,
-arrival time and outcome for up to 30 days. Forwarded content and attachments
-stay in Resend and in memory during forwarding.
+Cloudflare delivers aliases directly. The website never queues a second
+automatic copy. When Resend reports a shared inbox and an alias together,
+only shared recipients appear in Club Inbox. Alias-only messages stay private.
+Shared mailbox alerts and manual Unassigned forwarding remain available.
+Operations retains historical forwarding counts and audit events. These are
+not delivery statistics for Cloudflare.
 
 **Club Inbox → Unassigned** lists visible messages whose recipients have no
 shared mailbox or alias route. A Website Administrator can confirm one external destination
@@ -326,27 +310,22 @@ destination within 23 hours. In staging, choose **Operations → Messaging → I
 in the sample generator, then find the sample in **Club Inbox → Unassigned**.
 Forwarding the sample records a simulated result.
 
-For staging verification, apply the alias migration and use the staging
-versions of the two existing Edge Functions. Set `EMAIL_FORWARD_WEBMASTER_USER_ID`
-to the Auth user ID of the Webmaster's club admin account in that project.
-That account needs a verified external email for the failure alerts.
-Set `EMAIL_FORWARD_FROM` to a verified club address in the test Resend account.
-Use receiving read access through `RESEND_INBOUND_API_KEY` and sending access
-through `RESEND_API_KEY`. The existing staging inbound sample path records
-fixture outcomes without contacting Resend. Staging simulates alias changes. For bounce tracking,
-subscribe the same signed endpoint to `email.bounced` in the isolated provider
-setup and verify acceptance and bounce reporting with synthetic mail. Use an
-isolated provider integration check for attachment and Reply-To rendering.
+### Verifying Club Inbox
 
-### Production rollout
+Staging simulates alias changes and manual forwarding. The signed inbound
+webhook still receives shared messages and the scheduled worker classifies
+them. Keep the receiving credentials and webhook signing secret configured.
+Manual forwarding from Unassigned still uses `EMAIL_FORWARD_FROM`,
+`RESEND_INBOUND_API_KEY` and `RESEND_API_KEY`. The retired automatic worker's
+Webmaster failure recipient and bounce handler are no longer required.
+
+### Production migration history
 
 The production migration ledger records `email_forwarding_aliases` as
 `20261205231441` and `rescue_unassigned_mail` as `20261205231455`.
 These correspond to repository migrations `20261205155951` and
-`20261205223934`. The existing production Resend inbound webhook subscribes
-to both `email.received` and `email.bounced`. Before enabling a live alias,
-check the production forwarding From address and the Webmaster alert recipient
-in Edge Function secrets.
+`20261205223934`. The later `retire_alias_worker` migration retains
+historical delivery records and manual forwarding.
 
 ## Secrets checklist
 
@@ -413,21 +392,6 @@ releasing the member panel. A new problem starts its timer on the next sync.
 - The health response contains counts only. The directory remains the place
   to inspect individual rules. No new scheduled job is required.
 
-#### Live acceptance and legacy retirement
-
-On the next approved change, verify that activation delivers exactly once
-after verification and that revocation removes only the managed rule. Leave
-owner test aliases alone. Use approved external mailboxes for these checks.
-
-| Check | Expected observation |
-| --- | --- |
-| HTML and small attachment | Formatting and attachment survive delivery. |
-| CC and BCC | Intended recipients receive one copy each. BCC stays private. |
-| Same-account and external senders | Compare Sent, Inbox, unread state and Club Inbox after refresh. |
-| Reply and loop prevention | A reply reaches the intended recipient without a forwarding loop. |
-| Shared inbox and unmatched address | Shared mail and notifications still arrive. Unmatched mail drops. |
-
-Record outcomes without message bodies or addresses. After stabilization,
-check outstanding forwarding jobs before retiring the alias enqueue branch
-of snh_route_inbound_email and drainForwards in inbound-email. Preserve
-shared ingestion, notifications, audit records and outbound reporting.
+Automatic alias forwarding through the website has been retired. For future
+routing checks, confirm mixed recipients receive one copy each and BCC stays
+private. Keep catch-all Drop and leave unrelated aliases unchanged.
