@@ -828,7 +828,7 @@
     void loadSource();
   }
 
-  function receiptEnvironment() {
+  function websiteEnvironment() {
     var host = window.location?.hostname;
     if (host === 'staging.snhpinballclub.com') return 'Staging';
     if (host === 'snhpinballclub.com' || host === 'www.snhpinballclub.com') return 'Production';
@@ -839,7 +839,7 @@
     var panel = document.getElementById('publishing-receipts');
     if (!panel) return;
     var list = document.getElementById('publishing-receipt-list');
-    panel.hidden = !allowed || !receiptEnvironment();
+    panel.hidden = !allowed || !websiteEnvironment();
     list.replaceChildren();
     panel.ontoggle = function () {
       if (panel.open && !panel.hidden) void renderSnapshotReceipts(list);
@@ -849,7 +849,7 @@
   }
 
   async function renderSnapshotReceipts(parent) {
-    var environment = receiptEnvironment();
+    var environment = websiteEnvironment();
     if (!allowed || !environment) return;
     var section = el('section', null, parent);
     section.className = 'publication-receipts';
@@ -1517,8 +1517,42 @@
     catch (error) { snapshot=null; content.replaceChildren(); status.textContent='Operations could not load: ' + (error.message || 'Check your administrator access and deployment.'); }
     finally { busy=false; setBusy(); }
   }
+  var routingTimer, routingGeneration = 0;
+  function monitorRouting() {
+    var warning = document.getElementById('routing-warning');
+    if (!warning) return;
+    var generation = ++routingGeneration;
+    if (routingTimer) window.clearTimeout(routingTimer);
+    warning.hidden = true;
+    // Staging simulates forwarding and has no Cloudflare sync.
+    if (!allowed || websiteEnvironment() !== 'Production') return;
+    var message = document.getElementById('routing-warning-message');
+    async function check() {
+      var text = '';
+      try {
+        var health = await rpc('snh_route_health');
+        if (!health?.total || health.stale) {
+          text = 'Some routes have no recent verification. Check the scheduled sync before relying on forwarding.';
+        }
+        if (health?.problems) {
+          text += (text ? ' ' : '') + health.problems +
+            (health.problems === 1 ? ' route has' : ' routes have') +
+            ' failed repeated checks for at least 20 minutes.';
+        }
+      } catch (error) {
+        text = 'Routing status is unavailable. Check the scheduled sync.';
+      }
+      if (!allowed || generation !== routingGeneration) return;
+      if (message.textContent !== text) message.textContent = text;
+      warning.hidden = !text;
+      routingTimer = window.setTimeout(check, 10 * 60 * 1000);
+    }
+    void check();
+  }
+
   function init(roles) {
     allowed=roles.indexOf('club_admin')!==-1;
+    monitorRouting();
     initPublishingReceipts();
     if (initialized || !allowed) return;
     root=document.getElementById('member-panel-operations'); if (!root) return;

@@ -186,6 +186,27 @@ test('alias routing isolates private mail and tracks one accepted forward across
     await db.exec(await readMigration('20261229195604_alias_notices.sql'));
     await db.exec(await readMigration('20261229223000_cloudflare_alias_verification.sql'));
     await db.exec(await readMigration('20261230010000_delete_directory_alias.sql'));
+    await db.exec(await readMigration('20261231010811_route_health.sql'));
+    await db.exec('begin');
+    const health = () => value('select public.snh_route_health()');
+    await assert.rejects(health(), {code:'42501'});
+    await db.exec('rollback; begin');
+    await query("select set_config('request.jwt.claim.sub',$1,true)", [actor]);
+    await db.exec(`insert into private.snh_routing_state(address,status)
+      select address,'pending' from jsonb_to_recordset(public.snh_routing_snapshot(null)) as d(address text)`);
+    const healthy = await health();
+    assert.ok(healthy.total > 0);
+    assert.deepEqual(healthy, {total:healthy.total, stale:0, problems:0});
+    await db.exec("update private.snh_routing_state set status='conflict'");
+    assert.deepEqual(await health(), healthy);
+    await db.exec("update private.snh_routing_state set problem_since=now()-interval '21 minutes'");
+    await db.exec("update private.snh_routing_state set status='error',checked_at=now()");
+    assert.equal((await health()).problems, healthy.total);
+    await db.exec("update private.snh_routing_state set status='active',checked_at=now()-interval '31 minutes'");
+    assert.deepEqual(await health(), {...healthy, stale:healthy.total});
+    await db.exec("update private.snh_routing_state set checked_at=now()");
+    assert.deepEqual(await health(), healthy);
+    await db.exec('rollback');
     const directory = (edit, webmaster) => value('select public.snh_alias_directory($1,$2)', [edit, webmaster]);
     const save = (address, options = {}) => value(
       'select public.snh_save_alias($1,$2,$3,$4,$5,$6,$7,$8,$9)',
