@@ -16,6 +16,7 @@ function setup(t,name,options={}) {
  MATCHPLAY_API_TOKEN:'private-token',NOTIFICATION_DISPATCH_SECRET:'private-dispatch',...options.env};
  const fakeFetch=async(input,init={})=>{
   const url=new URL(input); calls.push({url,init});
+  if (url.hostname === 'api.cloudflare.com') return options.cloudflare(url, init);
   if(url.hostname==='api.resend.com') {
    if (options.resendTimeout) throw new Error('timeout');
    if(options.sentResponse) return Response.json(options.sentResponse);
@@ -547,4 +548,36 @@ test('Membership and PayPal preview templates lock the destination and action UR
   assert.equal(email.template.variables.ACTION_URL,'https://staging.snhpinballclub.com/members.html?panel='+panel);
   for(const field of fields) assert.equal(email.template.variables[field.key],field.sample);
  }
+});
+
+
+test('Cloudflare forwarding is admin only and returns aggregate routing outcomes', async t => {
+ const action = { action: 'cloudflare_forwarding' };
+ const env = { CLOUDFLARE_FORWARDING_ANALYTICS_TOKEN: 'test-token' };
+ const denied = setup(t, 'operations', { role: 'inbox_member', env });
+ assert.equal((await denied.request(action)).status, 403);
+ assert.equal(denied.calls.some(call => call.url.hostname === 'api.cloudflare.com'), false);
+ const f = setup(t, 'operations', { env, cloudflare(url, init) {
+   assert.equal(init.headers.Authorization, 'Bearer test-token');
+   if (url.pathname.endsWith('/email/routing')) return Response.json({ result: { enabled: true } });
+   const { variables } = JSON.parse(init.body);
+   const rows = [['delivered','forward',8], ['deliveryFailed','forward',1],
+     ['rejected','',2], ['dropped','drop',3], ['delivered','worker',9]];
+   return Response.json({ data: { viewer: { zones: [{ emailRoutingAdaptiveGroups:
+     rows.map(([status, action, count]) => ({count, dimensions:{date:variables.end,status,action}}))
+   }] } } });
+ } });
+ const result = await (await f.request(action)).json();
+ assert.equal(result.enabled, true);
+ assert.equal(result.days.length, 30);
+ assert.deepEqual(result.days.at(-1), {
+   date: result.checkedAt.slice(0,10), forwarded: 8, failed: 1, rejected: 2, dropped: 3
+ });
+ assert.equal(result.days[0].forwarded, 0);
+ const unavailable = setup(t, 'operations', { env, cloudflare(url) {
+   return url.pathname.endsWith('/email/routing')
+     ? Response.json({result:{enabled:false}})
+     : Response.json({errors:[{message:'provider detail'}]});
+ } });
+ assert.deepEqual(await (await unavailable.request(action)).json(), {enabled:false,days:null});
 });

@@ -1069,3 +1069,38 @@ details[open] > summary > .dues-month::before { content: "▾"; }
   .website-health li div { grid-column: 1 / -1; }
   .website-health-heading small { width: 100%; }
 }
+
+.operations-forwarding {
+  border: 1px solid var(--club-line);
+  border-radius: .75rem;
+  padding: 1rem;
+  margin-block: 1rem;
+  max-width: 40rem;
+}
+.operations-forwarding-chart {
+  display: flex;
+  gap: 2px;
+  height: 7rem;
+  border-bottom: 1px solid var(--club-line);
+}
+.operations-forwarding-chart > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.operations-forwarding [data-outcome="forwarded"] { --outcome-color: #228469; }
+.operations-forwarding [data-outcome="failed"] { --outcome-color: #be443d; }
+.operations-forwarding [data-outcome="rejected"] { --outcome-color: #7f5da8; }
+.operations-forwarding [data-outcome="dropped"] { --outcome-color: #b47b24; }
+.operations-forwarding-chart span { background: var(--outcome-color); }
+.operations-forwarding-legend { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
+.operations-forwarding-legend span::before {
+  content: '';
+  display: inline-block;
+  width: .7em;
+  height: .7em;
+  margin-right: .35em;
+  background: var(--outcome-color);
+}
+.operations-forwarding > a { display: inline-block; margin-top: .65rem; }

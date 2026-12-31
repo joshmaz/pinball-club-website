@@ -605,6 +605,93 @@
     }
   }
 
+  var forwardingRequest, forwardingFetchedAt = 0, forwardingRange = 7;
+  function renderCloudflareForwarding(parent) {
+    var card = el('section', null, parent);
+    card.className = 'operations-forwarding';
+    el('h4', 'Cloudflare Forwarding', card);
+    var content = el('div', null, card);
+    var link = el('a', 'Troubleshoot in Cloudflare', card);
+    link.href = 'https://dash.cloudflare.com/?to=/:account/snhpinballclub.com/email/routing';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    el('p', 'Checking Cloudflare...', content).setAttribute('role', 'status');
+    if (!forwardingRequest || Date.now() - forwardingFetchedAt > 60000) {
+      forwardingFetchedAt = Date.now();
+      forwardingRequest = edge('cloudflare_forwarding').catch(function () { return {}; });
+    }
+    void forwardingRequest.then(function (data) {
+      if (!card.isConnected) return;
+      var outcomes = { forwarded: 'Forwarded', failed: 'Failed', rejected: 'Rejected', dropped: 'Dropped' };
+      var keys = Object.keys(outcomes);
+      function total(days, key) {
+        return days.reduce(function (sum, day) { return sum + day[key]; }, 0);
+      }
+      function draw() {
+        content.replaceChildren();
+        var status = data.enabled === true ? 'Enabled' : data.enabled === false ? 'Disabled' : 'Status unavailable';
+        var days = data.days;
+        var warning = data.enabled === false ? 'Forwarding is disabled.' : '';
+        if (days) {
+          var recent = days.slice(-7), previous = days.slice(-14, -7);
+          var exceptions = function (rows) { return total(rows, 'dropped') + total(rows, 'rejected'); };
+          if (!warning && total(recent, 'failed')) warning = 'Cloudflare reported delivery failures in the last 7 days.';
+          if (!warning && exceptions(recent) >= Math.max(3, 3 * exceptions(previous))) {
+            warning = 'Drops and rejections rose in the last 7 days.';
+          }
+        }
+        el('strong', status, content);
+        if (warning) {
+          var alert = el('p', 'Needs review. ' + warning, content);
+          alert.setAttribute('role', 'alert');
+        }
+        if (!days) { el('p', 'Routing statistics unavailable.', content); return; }
+        var rangeLabel = el('label', 'Show ', content);
+        var range = el('select', null, rangeLabel);
+        [7, 30].forEach(function (n) { el('option', 'Last ' + n + ' days', range).value = String(n); });
+        range.value = String(forwardingRange);
+        range.addEventListener('change', function () {
+          forwardingRange = Number(range.value);
+          draw();
+          content.querySelector('select').focus();
+        });
+        var visible = days.slice(-forwardingRange);
+        var summary = keys.map(function (key) { return total(visible, key) + ' ' + outcomes[key].toLowerCase(); });
+        el('p', summary.join(' / '), content);
+        var chart = el('div', null, content);
+        chart.className = 'operations-forwarding-chart';
+        chart.setAttribute('aria-hidden', 'true');
+        var height = Math.max(1, ...visible.map(function (day) {
+          return keys.reduce(function (sum, key) { return sum + day[key]; }, 0);
+        }));
+        visible.forEach(function (day) {
+          var bar = el('div', null, chart);
+          bar.title = day.date + ' / ' + keys.map(function (key) { return day[key] + ' ' + outcomes[key].toLowerCase(); }).join(' / ');
+          keys.forEach(function (key) {
+            if (!day[key]) return;
+            var segment = el('span', null, bar);
+            segment.dataset.outcome = key;
+            segment.style.height = (day[key] / height * 100) + '%';
+          });
+        });
+        el('small', visible[0].date + ' to ' + visible.at(-1).date + ' UTC', content);
+        var legend = el('p', null, content);
+        legend.className = 'operations-forwarding-legend';
+        keys.forEach(function (key) { el('span', outcomes[key], legend).dataset.outcome = key; });
+        var details = el('details', null, content);
+        el('summary', 'Daily counts', details);
+        var rows = table(['Date (UTC)', ...keys.map(function (key) { return outcomes[key]; })], details);
+        visible.forEach(function (day) {
+          var row = el('tr', null, rows);
+          cell(row, day.date);
+          keys.forEach(function (key) { cell(row, day[key]); });
+        });
+        el('small', 'Checked ' + date(data.checkedAt), content);
+      }
+      draw();
+    });
+  }
+
   function renderSystemActivity(parent) {
     var recent = el('details', null, parent);
     recent.open = systemLogExpanded;
@@ -1183,6 +1270,7 @@
       renderMessagingTabs();
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
+      renderCloudflareForwarding(content);
       renderNotificationQueueDetails(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
