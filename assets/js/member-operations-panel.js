@@ -761,39 +761,6 @@
     });
   }
 
-  async function renderSnapshotReceipts(parent) {
-    var section = el('section', null, parent);
-    section.className = 'operations-provider';
-    el('h4', 'Snapshot publication receipts', section);
-    var message = el('p', 'Loading publication receipts…', section);
-    try {
-      var receipts = await rpc('snh_list_snapshot_publish_receipts');
-      if (!Array.isArray(receipts) || !receipts.length) {
-        message.textContent = 'No publication receipts recorded yet.';
-        return;
-      }
-      message.textContent = 'Latest ' + receipts.length + ' confirmed snapshot publications.';
-      receipts.forEach(function (receipt) {
-        var entry = el('details', null, section);
-        var label = receipt.dataset === 'games' ? 'Games' : 'Events';
-        var origin = receipt.origin === 'reconciliation' ? 'Reconciliation repair' : 'Queued edit';
-        el('summary', label + ' · ' + origin + ' · ' + date(receipt.published_at), entry);
-        var params = new URLSearchParams({ region: 'us-east-1', prefix: 'snapshots/' + receipt.dataset + '.json', versionId: receipt.s3_version });
-        var version = el('a', 'S3 version ' + receipt.s3_version, el('p', null, entry));
-        version.href = 'https://us-east-1.console.aws.amazon.com/s3/object/snhpc-staging-snapshots-049145893448-us-east-1?' + params.toString();
-        version.target = '_blank';
-        version.rel = 'noopener noreferrer';
-        var records = el('ul', null, entry);
-        receipt.changes.forEach(function (record) {
-          el('li', record.kind + ' · ' + record.title + ' (' + record.id + ')', records);
-        });
-        if (receipt.revisions.length) el('p', receipt.revisions.length + ' queue revisions processed.', entry);
-      });
-    } catch {
-      message.textContent = 'Publication receipts are unavailable.';
-    }
-  }
-
   function renderSnapshotSource(parent) {
     if (!allowed || !window.SNHPublicData?.snapshotEnvironment?.()) return;
     var panel = el('section', null, parent);
@@ -859,6 +826,97 @@
       syncControls();
     }
     void loadSource();
+  }
+
+  function receiptEnvironment() {
+    var host = window.location?.hostname;
+    if (host === 'staging.snhpinballclub.com') return 'Staging';
+    if (host === 'snhpinballclub.com' || host === 'www.snhpinballclub.com') return 'Production';
+    return null;
+  }
+
+  function initPublishingReceipts() {
+    var panel = document.getElementById('publishing-receipts');
+    if (!panel) return;
+    var list = document.getElementById('publishing-receipt-list');
+    panel.hidden = !allowed || !receiptEnvironment();
+    list.replaceChildren();
+    panel.ontoggle = function () {
+      if (panel.open && !panel.hidden) void renderSnapshotReceipts(list);
+      else list.replaceChildren();
+    };
+    if (panel.open) panel.ontoggle();
+  }
+
+  async function renderSnapshotReceipts(parent) {
+    var environment = receiptEnvironment();
+    if (!allowed || !environment) return;
+    var section = el('section', null, parent);
+    section.className = 'publication-receipts';
+    el('h4', environment + ' · Confirmed publications', section);
+    el('p', 'A receipt confirms the file was saved. Visitors may still see a cached copy. A check that finds no changes leaves the publication time unchanged.', section);
+    var refresh = el('button', 'Refresh receipts', section);
+    refresh.type = 'button';
+    refresh.disabled = true;
+    var message = el('p', 'Loading publication receipts…', section);
+    message.setAttribute('role', 'status');
+    var history = el('div', null, section);
+
+    async function loadReceipts() {
+      refresh.disabled = true;
+      history.replaceChildren();
+      message.textContent = 'Loading publication receipts…';
+      try {
+        var receipts = await rpc('snh_list_snapshot_publish_receipts');
+        if (!allowed) return;
+        if (!Array.isArray(receipts)) throw new Error('Invalid receipt list');
+        if (!receipts.length) {
+          message.textContent = 'No publication receipts recorded yet.';
+          return;
+        }
+        message.textContent = 'Most recent receipts, up to 20 across both datasets.';
+        ['games', 'events'].forEach(function (dataset) {
+          var rows = receipts.filter(function (row) { return row.dataset === dataset; });
+          var group = el('section', null, history);
+          el('h5', dataset === 'games' ? 'Games' : 'Events', group);
+          if (!rows.length) {
+            el('p', 'No receipt in the recent history.', group);
+            return;
+          }
+          rows.forEach(function (receipt, index) {
+            var entry = el('details', null, group);
+            var origin = receipt.origin === 'reconciliation' ? 'Reconciliation repair' : 'Queued edit';
+            var count = receipt.changes.length;
+            var summary = count ? count + (count === 1 ? ' change' : ' changes') : 'No record changes';
+            el('summary', (index === 0 ? 'Latest · ' : '') + date(receipt.published_at) + ' · ' + origin + ' · ' + summary, entry);
+            if (count) {
+              var records = el('ul', null, entry);
+              receipt.changes.forEach(function (record) {
+                el('li', record.kind + ' · ' + record.title + ' (' + record.id + ')', records);
+              });
+            }
+            if (receipt.revisions.length) el('p', 'Queue revisions processed · ' + receipt.revisions.length, entry);
+            el('p', 'Receipt ' + receipt.id, entry);
+            if (!receipt.s3_version) return;
+            var version = 'S3 version ' + receipt.s3_version;
+            if (environment === 'Staging') {
+              var params = new URLSearchParams({ region: 'us-east-1', prefix: 'snapshots/' + dataset + '.json', versionId: receipt.s3_version });
+              var link = el('a', version, entry);
+              link.href = 'https://us-east-1.console.aws.amazon.com/s3/object/snhpc-staging-snapshots-049145893448-us-east-1?' + params.toString();
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+            } else el('p', version, entry);
+          });
+        });
+      } catch (error) {
+        history.replaceChildren();
+        message.textContent = error.code === '42501' ? 'Only website administrators can view publication receipts.' : 'Publication receipts are unavailable. Try refreshing.';
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+    refresh.addEventListener('click', loadReceipts);
+    await loadReceipts();
   }
 
   function render() {
@@ -1461,6 +1519,7 @@
   }
   function init(roles) {
     allowed=roles.indexOf('club_admin')!==-1;
+    initPublishingReceipts();
     if (initialized || !allowed) return;
     root=document.getElementById('member-panel-operations'); if (!root) return;
     if (window.SNHMemberRoutes) current = window.SNHMemberRoutes.read().operationsSection || 'overview';

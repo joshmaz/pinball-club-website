@@ -18,6 +18,7 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  if(name==='snh_operations_paypal') return {data:messaging.paypal};
  if(name==='snh_operations_run_paypal') {calls.push({name,args});return {data:true};}
  calls.push({name,args});
+ if(name==='snh_list_snapshot_publish_receipts') return messaging.receipts;
  if(name==='snh_operations_system_log_page') {
   const start=args.p_before_id ? systemLog.findIndex(run=>run.id===args.p_before_id)+1 : 0;
   const matching=systemLog.slice(start).filter(run=>args.p_source ? run.job===args.p_source :
@@ -421,4 +422,56 @@ test('Operations uses the server thread count, status, previews and mailbox curs
  await f.click('Show all mail');
  assert.equal(requests().at(-1).attention,false);
  assert.equal(requests().at(-1).before,null);
+});
+
+function receiptFixture(hostname, receipts, roles = ['club_admin']) {
+ const messaging = {search:'', receipts};
+ const f = fixture(null, [], null, 'preview', [], messaging);
+ f.location.hostname = hostname;
+ const panel = {open:false};
+ const list = f.nodes.get('operations-content');
+ f.nodes.set('publishing-receipts', panel);
+ f.nodes.set('publishing-receipt-list', list);
+ f.panel.init(roles);
+ return {f, panel, list, messaging,
+  open: async () => {panel.open=true; panel.ontoggle(); await new Promise(r=>setImmediate(r));},
+  text: () => list.querySelectorAll('h4,h5,p,summary,li,a').map(n=>n.textContent).join(' ')};
+}
+const receipt = {id:'ref1',dataset:'games',published_at:'2026-12-30T15:00:00Z',origin:'queued edit',
+ changes:[{kind:'added',title:'Flash',id:'game1'}],revisions:['rev'],s3_version:'version+1'};
+
+test('production receipts load on demand, preserve a no-op refresh and never link to staging',async()=>{
+ const view = receiptFixture('snhpinballclub.com',{data:[receipt]});
+ assert.equal(view.panel.hidden,false);
+ assert.equal(view.f.calls.length,0);
+ await view.open();
+ const initial = view.text();
+ assert.match(initial,/Production.*Games.*Latest.*Queued edit.*added · Flash.*ref1.*version\+1.*Events.*No receipt/);
+ assert.equal(view.list.querySelectorAll('a').length,0);
+ await view.f.click('Refresh receipts');
+ assert.equal(view.text(),initial);
+ assert.equal(view.f.calls.filter(c=>c.name==='snh_list_snapshot_publish_receipts').length,2);
+});
+test('staging distinguishes empty, confirmed, unavailable and denied receipts',async()=>{
+ const view = receiptFixture('staging.snhpinballclub.com',{data:[]});
+ await view.open();
+ assert.match(view.text(),/No publication receipts/);
+ view.messaging.receipts={data:[{...receipt,dataset:'events',origin:'reconciliation'}]};
+ await view.f.click('Refresh receipts');
+ assert.match(view.text(),/Staging.*Events.*Reconciliation repair/);
+ assert.match(view.list.querySelectorAll('a')[0].href,/staging-snapshots.*events.*version%2B1/);
+ view.messaging.receipts={data:null};
+ await view.f.click('Refresh receipts');
+ assert.match(view.text(),/unavailable/);
+ assert.doesNotMatch(view.text(),/Flash/);
+ view.messaging.receipts={error:{code:'42501'}};
+ await view.f.click('Refresh receipts');
+ assert.match(view.text(),/Only website administrators/);
+});
+test('non-admins and unknown hosts cannot request receipts',async()=>{
+ for(const view of [receiptFixture('staging.snhpinballclub.com',{},['events_editor']),receiptFixture('preview.example',{})]){
+  await view.open();
+  assert.equal(view.panel.hidden,true);
+  assert.equal(view.f.calls.length,0);
+ }
 });
