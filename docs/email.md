@@ -385,3 +385,39 @@ does not send either email. No credential or verification link is included in th
 - Verify the sending domain in [Resend Domains](https://resend.com/domains) before changing the SMTP sender address.
 - Check delivery in Resend → Emails and Supabase → Authentication → Logs after template or SMTP changes.
 - Avoid trailing spaces in the SMTP host field (`smtp.resend.com` only).
+
+### Administrator routing warning (#436)
+
+The production member area checks routing health when a website administrator
+opens the page and every ten minutes while it remains open. It shows one
+warning above the member panels and sends no mail. Staging simulates routing,
+so it does not poll live status. Apply the route_health migration before
+releasing the member panel. A new problem starts its timer on the next sync.
+
+- Repeated discrepancies must persist for at least 20 minutes and have a
+  subsequent check. A missing check or a check older than 30 minutes is
+  reported separately. Ordinary pending verification is quiet while fresh.
+- Open Club Inbox → Address Directory and check the affected rows. For a
+  stale check, inspect the scheduled inbound-email run and provider access.
+  Keep catch-all Drop in place. The warning clears on the next healthy poll.
+- The health response contains counts only. The directory remains the place
+  to inspect individual rules. No new scheduled job is required.
+
+#### Live acceptance and legacy retirement
+
+On the next approved change, verify that activation delivers exactly once
+after verification and that revocation removes only the managed rule. Leave
+owner test aliases alone. Use approved external mailboxes for these checks.
+
+| Check | Expected observation |
+| --- | --- |
+| HTML and small attachment | Formatting and attachment survive delivery. |
+| CC and BCC | Intended recipients receive one copy each. BCC stays private. |
+| Same-account and external senders | Compare Sent, Inbox, unread state and Club Inbox after refresh. |
+| Reply and loop prevention | A reply reaches the intended recipient without a forwarding loop. |
+| Shared inbox and unmatched address | Shared mail and notifications still arrive. Unmatched mail drops. |
+
+Record outcomes without message bodies or addresses. After stabilization,
+check outstanding forwarding jobs before retiring the alias enqueue branch
+of snh_route_inbound_email and drainForwards in inbound-email. Preserve
+shared ingestion, notifications, audit records and outbound reporting.
