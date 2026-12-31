@@ -1,5 +1,5 @@
 (function () {
-  var forwardUsage, selectedEmailEvent;
+  var selectedEmailEvent;
   var pinTipsLastSuccess, paypal;
   var systemLog = null, systemLogSource = '', systemLogExpanded = false;
   var systemLogExclusions = new Set(), systemLogVersion = 0, systemExclusionsExpanded = false;
@@ -134,12 +134,15 @@
       area.querySelectorAll('button, input, select').forEach(function (n) { n.disabled = busy || (n.unavailable ? n.unavailable() : false); });
     });
   }
+  function isMonitoredIntegration(row) {
+    return row.provider !== 'pinside' || row.resource_type !== 'club_profile';
+  }
   function hasUnresolvedError(row) {
     return Boolean(row.last_error_at && (!row.last_success_at ||
       Date.parse(row.last_error_at) >= Date.parse(row.last_success_at)));
   }
   function integrationsByAttention() {
-    var providers = [...new Set(Object.keys(names).concat(snapshot.integrations.map(function (row) { return row.provider; })))];
+    var providers = [...new Set(Object.keys(names).concat(snapshot.integrations.filter(isMonitoredIntegration).map(function (row) { return row.provider; })))];
     return providers.map(function (key) {
       var rows = providerRows(key);
       return { key: key, name: Object.hasOwn(names, key) ? names[key] : key, rows: rows, needsAttention: rows.some(hasUnresolvedError) };
@@ -157,7 +160,7 @@
     return el('tbody', null, t);
   }
   function cell(row, text) { return el('td', text, row); }
-  function providerRows(provider) { return snapshot.integrations.filter(function (r) { return r.provider === provider; }); }
+  function providerRows(provider) { return snapshot.integrations.filter(function (r) { return r.provider === provider && isMonitoredIntegration(r); }); }
   function runOutcome(run) {
     if (!run) return 'Not recorded';
     if (run.status === 'running') return Date.now() - new Date(run.started_at).getTime() > 600000 ? 'Completion unknown' : 'Running';
@@ -600,29 +603,6 @@
       el('p', 'Last backlog cleared: ' + date(health.last_backlog_cleared_at), details);
       el('p', 'Peak pending in latest backlog: ' + (health.peak_backlog_depth ?? 'Not recorded'), details);
     }
-  }
-
-  function renderForwardUsage(parent) {
-    el('h4', 'Forwarding usage', parent);
-    if (!forwardUsage) {
-      el('p', 'Forwarding usage unavailable.', parent);
-      return;
-    }
-    el('p', (forwardUsage.notifications_24h + forwardUsage.forwards_24h) +
-      ' outbound messages accepted in the last 24 hours, including ' + forwardUsage.forwards_24h + ' forwards.', parent);
-    el('p', 'Alias activity in the last 30 days. Provider acceptance does not guarantee delivery.', parent);
-    if (!forwardUsage.aliases.length) {
-      el('p', 'No active aliases or recent forward activity.', parent);
-      return;
-    }
-    var rows = table(['Alias', 'Accepted', 'Bounced', 'Failed'], parent);
-    forwardUsage.aliases.forEach(function (alias) {
-      var row = el('tr', null, rows);
-      cell(row, alias.address + (alias.enabled ? '' : ' · Disabled'));
-      cell(row, alias.accepted);
-      cell(row, alias.bounces);
-      cell(row, alias.failures);
-    });
   }
 
   function renderSystemActivity(parent) {
@@ -1111,7 +1091,8 @@
     }
     if (current === 'integrations') {
       if (!configuration) el('p', 'Configuration status unavailable. Deploy the Operations service and refresh.', content);
-      var unresolved = snapshot.integrations.filter(hasUnresolvedError);
+      el('p', 'Pinside club profile is link-only in Public Presence.', content);
+      var unresolved = snapshot.integrations.filter(isMonitoredIntegration).filter(hasUnresolvedError);
       var failedTests = unresolved.filter(function (row) { return row.resource_type === 'connection_test'; }).length;
       var failedRequests = unresolved.length - failedTests + Number(paypal?.failure === 'report');
       var summary = el('p', null, content);
@@ -1203,7 +1184,6 @@
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
       renderNotificationQueueDetails(content);
-      renderForwardUsage(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
       select.value = filter; select.addEventListener('change', async function () {
@@ -1238,6 +1218,15 @@
             });
           }
           button('Cancel',c,function () { mutate(async function () { await rpc('snh_operations_cancel_notification',{p_id:m.id}); return {message:'Pending notification canceled.'}; },'Cancel this queued notification to ' + m.recipient_email + '? It will not be sent.'); });
+        }
+        if (m.status === 'failed' && Object.hasOwn(m, 'acknowledged_at')) {
+          if (m.acknowledged_at) el('p', 'Acknowledged ' + date(m.acknowledged_at), c);
+          else button('Acknowledge', c, function () {
+            mutate(async function () {
+              await rpc('snh_operations_acknowledge_notification', {p_id: m.id});
+              return {message: 'Failure acknowledged and retained in Outbound history.'};
+            });
+          });
         }
         if (m.can_retry) button('Retry',c,function () { mutate(async function () { await rpc('snh_operations_retry',{p_id:m.id}); return {message:'Message queued for retry.'}; },'Queue this failed message for another delivery attempt?'); });
       });
@@ -1501,7 +1490,6 @@
       try { pinTipsLastSuccess = await rpc('snh_operations_pintips_last_success'); }
       catch { /* The latest attempt is still available. */ }
     }
-    try { forwardUsage = await rpc('snh_operations_forward_usage'); } catch { forwardUsage = null; }
     if (current === 'overview') {
       var eventId = new URLSearchParams(window.location?.search).get('forward');
       selectedEmailEvent = null;
