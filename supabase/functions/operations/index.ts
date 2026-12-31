@@ -23,6 +23,61 @@ function serviceKey() {
   catch { /* legacy configuration */ }
   return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 }
+// Only aggregated counts leave Cloudflare. Both requests use the club zone.
+async function forwardingAnalytics() {
+  const token = Deno.env.get("CLOUDFLARE_FORWARDING_ANALYTICS_TOKEN");
+  if (!token) return { enabled: null, days: null };
+  const zone = "6416f7358946cbc778fb87020ba75152";
+  const now = new Date();
+  const days = Array.from({length: 30}, (_, i) => ({
+    date: new Date(now.getTime() - (29 - i) * 86400000).toISOString().slice(0, 10),
+    forwarded: 0, failed: 0, rejected: 0, dropped: 0,
+  }));
+  async function request(path: string, body?: object) {
+    const response = await fetch("https://api.cloudflare.com/client/v4" + path, {
+      method: body ? "POST" : "GET",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error("Cloudflare unavailable");
+    const payload = await response.json();
+    if (payload.success === false || payload.errors?.length) throw new Error("Cloudflare unavailable");
+    return payload;
+  }
+
+  const [routing, analytics] = await Promise.allSettled([
+    request("/zones/" + zone + "/email/routing"),
+    request("/graphql", {
+      query: `query ($zone: string!, $start: Date!, $end: Date!) {
+        viewer { zones(filter: {zoneTag: $zone}) {
+          emailRoutingAdaptiveGroups(limit: 1000, filter: {
+            date_geq: $start, date_leq: $end, eventType: "incoming"
+          }) { count dimensions { date status action } }
+        } }
+      }`,
+      variables: { zone, start: days[0].date, end: days[29].date },
+    }),
+  ]);
+  const enabled = routing.status === "fulfilled" ? routing.value.result?.enabled : null;
+  const groups = analytics.status === "fulfilled"
+    ? analytics.value.data?.viewer?.zones?.[0]?.emailRoutingAdaptiveGroups : null;
+  const status = { enabled: typeof enabled === "boolean" ? enabled : null };
+  if (!Array.isArray(groups) || groups.length >= 1000) return { ...status, days: null };
+  for (const { count, dimensions } of groups) {
+    const day = days.find(row => row.date === dimensions?.date);
+    if (!day || !Number.isSafeInteger(count) || count < 0) return { ...status, days: null };
+    switch (dimensions.status) {
+      case "delivered": if (dimensions.action === "forward") day.forwarded += count; break;
+      case "deliveryFailed":
+      case "failed": day.failed += count; break;
+      case "rejected": day.rejected += count; break;
+      case "dropped": day.dropped += count; break;
+    }
+  }
+  return { ...status, days, checkedAt: now.toISOString() };
+}
+
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ error: "POST required" }, 405);
@@ -46,6 +101,7 @@ Deno.serve(async req => {
       return json({ error: "Access denied" }, 403);
     }
     const staging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
+    if (action === "cloudflare_forwarding") return json(await forwardingAnalytics());
     if (action === "snapshot_source_save") {
       const production = new URL(url).hostname === "dawypferbucqanrkcdkj.supabase.co";
       if ((!staging && !production) || !clubAdmin) return json({ error: "Website Administrator access required." }, 403);
