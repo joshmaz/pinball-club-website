@@ -37,7 +37,7 @@
   line-height: .98;
   letter-spacing: -.075em;
 }
-.games-intro em { display: inline-block; color: var(--floor-accent, var(--club-teal)); transform: rotate(-5deg); }
+.games-intro em { display: inline-block; color: var(--games-accent, var(--club-teal)); transform: rotate(-5deg); }
 .games-intro p { max-width: 78ch; margin: .5rem 0 0; font-size: 1rem; }
 
 .club-games .games-timeline-controls { background: var(--club-surface); padding: .75rem 1rem 1rem; border-color: var(--club-line); border-radius: var(--club-radius); margin-bottom: 1rem; }

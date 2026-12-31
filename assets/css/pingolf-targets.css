@@ -1,3 +1,31 @@
+#games-main { --games-accent: light-dark(#895000, #ffc15c); }
+.pingolf-views {
+  display: inline-flex;
+  gap: .18rem;
+  padding: .2rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--club-line);
+  border-radius: .55rem;
+  background: var(--club-soft);
+}
+.pingolf-views button {
+  min-height: 44px;
+  padding: .15rem .85rem;
+  border: 0;
+  border-radius: .35rem;
+  background: transparent;
+  color: var(--club-muted);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pingolf-views button[aria-pressed="true"] {
+  background: var(--club-surface);
+  color: var(--games-accent);
+  box-shadow: 0 1px 4px #0003;
+}
+.pingolf-views button:focus-visible { outline: 2px solid var(--games-accent); }
 .pingolf-controls {
   display: flex;
   flex-wrap: wrap;
@@ -115,7 +143,7 @@
     color: black;
   }
   body:has(#pingolf-course:not([hidden]) #pingolf-card:not([hidden])) :is(
-    #page-top, footer, .club-skip, .games-page-heading, .games-lineup-views, .pingolf-card-actions, .pingolf-card-alternates
+    #page-top, footer, .club-skip, .games-page-heading, .games-lineup-views, .games-intro, .pingolf-views, .pingolf-card-actions, .pingolf-card-alternates
   ) {
     display: none !important;
   }

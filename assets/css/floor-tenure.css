@@ -1,5 +1,5 @@
 .clubhouse .floor-page {
-  --floor-accent: light-dark(#a63b29, #ff9b80);
+  --games-accent: light-dark(#a63b29, #ff9b80);
   --floor-track: light-dark(#ede9df, #243843);
   --floor-rule: light-dark(#e5dfd3, #304654);
   background: light-dark(#f7f3e9, #0b151e);
@@ -7,7 +7,7 @@
   font: 1rem/1.45 system-ui, sans-serif;
   margin: 0;
 }
-.floor-main :is(.games-intro, .floor-panel) { max-width: 61rem; margin-inline: auto; }
+.floor-main .floor-panel { max-width: 61rem; margin-inline: auto; }
 .floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1.25rem; flex-wrap: wrap; }
 
 .floor-panel {
@@ -30,8 +30,8 @@
 .floor-view legend, .floor-view input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .floor-view label { display: flex; cursor: pointer; }
 .floor-view span { display: grid; place-items: center; min-height: 2.25rem; padding: .15rem .65rem; border-radius: .35rem; color: var(--club-muted); text-align: center; font-size: .78rem; font-weight: 750; }
-.floor-view input:checked + span { background: var(--club-surface); color: var(--floor-accent); box-shadow: 0 1px 4px #0003; }
-.floor-view input:focus-visible + span { outline: 2px solid var(--floor-accent); outline-offset: 1px; }
+.floor-view input:checked + span { background: var(--club-surface); color: var(--games-accent); box-shadow: 0 1px 4px #0003; }
+.floor-view input:focus-visible + span { outline: 2px solid var(--games-accent); outline-offset: 1px; }
 .floor-list { list-style: none; margin: 0; padding: 0; }
 .floor-row, .floor-axis {
   display: grid;
@@ -47,9 +47,9 @@
 .floor-row:hover, .floor-row:focus-within { background: light-dark(#faf6ed, #192e39); }
 .floor-game { display: flex; align-items: center; gap: .65rem; min-width: 0; font-size: .88rem; font-weight: 750; overflow-wrap: anywhere; }
 .floor-game .game-backglass-thumbnail { background: var(--floor-track); }
-.floor-game .game-backglass-thumbnail:is(:hover, :focus-visible)[href] { outline-color: var(--floor-accent); }
+.floor-game .game-backglass-thumbnail:is(:hover, :focus-visible)[href] { outline-color: var(--games-accent); }
 .floor-track { background: var(--floor-track); height: .68rem; border-radius: .18rem; overflow: hidden; }
-.floor-bar { display: block; height: 100%; background: linear-gradient(90deg, var(--floor-accent), light-dark(#be592d, #ffc080)); border-radius: inherit; }
+.floor-bar { display: block; height: 100%; background: linear-gradient(90deg, var(--games-accent), light-dark(#be592d, #ffc080)); border-radius: inherit; }
 .floor-duration { color: var(--club-ink); font: 700 .77rem var(--club-display); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
