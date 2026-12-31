@@ -7,7 +7,7 @@ import { getInboundSample } from "../inbound-email/samples.mjs";
 import { getReceivedEmail } from "../inbound-email/provider.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.56.1";
 import { getMatchplay } from "../matchplay-event-review/provider.mjs";
-import { saveStagingSnapshotSource } from "./snapshot-source.ts";
+import { saveSnapshotSource } from "./snapshot-source.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -47,14 +47,16 @@ Deno.serve(async req => {
     }
     const staging = new URL(url).hostname === "eptbdrwmcwogxcjleudv.supabase.co";
     if (action === "snapshot_source_save") {
-      if (!staging || !clubAdmin) return json({ error: "This setting is available to staging website administrators." }, 403);
+      const production = new URL(url).hostname === "dawypferbucqanrkcdkj.supabase.co";
+      if ((!staging && !production) || !clubAdmin) return json({ error: "Website Administrator access required." }, 403);
       if (!["database-first", "json-first"].includes(body.mode) ||
           typeof body.revision !== "string" || !uuid.test(body.revision)) {
         return json({ error: "Choose a source and reload the current revision." }, 400);
       }
-      const { status, error, preference } = await saveStagingSnapshotSource(body.mode, body.revision);
+      const environment = staging ? "staging" : "production";
+      const { status, error, preference } = await saveSnapshotSource(environment, body.mode, body.revision);
       if (error) return json({ error }, status);
-      console.info("staging_snapshot_source", JSON.stringify({ actor: auth.user.id, mode: body.mode, revision: preference.revision }));
+      console.info("snapshot_source", JSON.stringify({ environment, actor: auth.user.id, mode: body.mode, revision: preference.revision }));
       return json({ preference });
     }
     // The existing RPC calls the external-edit capability p_webmaster.

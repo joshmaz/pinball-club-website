@@ -762,11 +762,11 @@
   }
 
   function renderSnapshotSource(parent) {
-    if (window.location.hostname !== 'staging.snhpinballclub.com' || !allowed || !window.SNHPublicData) return;
+    if (!allowed || !window.SNHPublicData?.snapshotEnvironment?.()) return;
     var panel = el('section', null, parent);
     panel.className = 'operations-snapshot-source';
     el('h4', 'Public Games and Events read source', panel);
-    var sourceStatus = el('p', 'Checking the public settingâ€¦', panel);
+    var sourceStatus = el('p', 'Checking the public setting…', panel);
     sourceStatus.setAttribute('role', 'status');
     var controls = el('div', null, panel);
     controls.className = 'operations-snapshot-source-controls';
@@ -779,10 +779,10 @@
       if (saving || !currentSource || source.value === currentSource.mode) return;
       saving = true;
       save.disabled = source.disabled = refreshSource.disabled = true;
-      sourceStatus.textContent = 'Publishing source preferenceâ€¦';
+      sourceStatus.textContent = 'Publishing source preference…';
       try {
         var saved = await edge('snapshot_source_save', { mode: source.value, revision: currentSource.revision });
-        sourceStatus.textContent = 'Saved. Waiting for confirmation through CloudFrontâ€¦';
+        sourceStatus.textContent = 'Saved. Waiting for confirmation through CloudFront…';
         for (var attempt = 0; attempt < 5; attempt++) {
           var observed = await window.SNHPublicData.readSourcePreference().catch(function () { return null; });
           if (observed && observed.revision === saved.preference.revision) {
@@ -820,7 +820,7 @@
     async function loadSource() {
       currentSource = null;
       syncControls();
-      sourceStatus.textContent = 'Checking the public settingâ€¦';
+      sourceStatus.textContent = 'Checking the public setting…';
       try { setSource(await window.SNHPublicData.readSourcePreference()); }
       catch { sourceStatus.textContent = 'The public setting is unavailable. Readers default to Database first.'; }
       syncControls();

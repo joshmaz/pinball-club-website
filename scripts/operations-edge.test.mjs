@@ -7,7 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import { mailbox, sendForwardPayload } from '../supabase/functions/inbound-email/forward.mjs';
 import { getInboundSample, sampleId } from '../supabase/functions/inbound-email/samples.mjs';
 const sources = {};
-for (const name of ['operations','notification-dispatch','email-template-tester']) sources[name] = ts.transpileModule(
+for (const name of ['operations','notification-dispatch','email-template-tester']) sources[name] = "const saveSnapshotSource = saveStagingSnapshotSource;\n" + ts.transpileModule(
  await readFile(new URL(`../supabase/functions/${name}/index.ts`,import.meta.url),'utf8').then(s=>s.replace(/^import .*;\r?\n/gm,'')),
  {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText;
 function setup(t,name,options={}) {
@@ -81,20 +81,30 @@ test('Operations rejects non-admins before configuration or tests',async t=>{
  assert.equal((await f.request({action:'test_matchplay'})).status,403);
  assert.equal(f.calls.length,2);
 });
-test('snapshot source changes require a staging website administrator and a valid revision', async t => {
+test('snapshot source changes require a website administrator on a supported project and a valid revision', async t => {
  const env = { SUPABASE_URL:'https://eptbdrwmcwogxcjleudv.supabase.co' };
  const revision = '6c76d069-3d02-443f-8c33-3f0da3946609';
  const request = { action:'snapshot_source_save', mode:'json-first', revision };
  const denied = setup(t,'operations',{ role:'inbox_member', env, saveSnapshotSource:async () => assert.fail('denied write') });
  assert.equal((await denied.request(request)).status,403);
- const other = setup(t,'operations',{ saveSnapshotSource:async () => assert.fail('nonstaging write') });
+ const other = setup(t,'operations',{ saveSnapshotSource:async () => assert.fail('unknown project write') });
  assert.equal((await other.request(request)).status,403);
- const admin = setup(t,'operations',{ env, saveSnapshotSource:async (mode, expectedRevision) => {
+ const admin = setup(t,'operations',{ env, saveSnapshotSource:async (environment, mode, expectedRevision) => {
+  assert.equal(environment,'staging');
   assert.equal(expectedRevision,revision);
   return { status:200, preference:{ schemaVersion:1, mode, revision } };
  }});
  assert.equal((await admin.request({ ...request, revision:null })).status,400);
  assert.equal((await (await admin.request(request)).json()).preference.mode,'json-first');
+ const production = setup(t,'operations',{
+  env:{ SUPABASE_URL:'https://dawypferbucqanrkcdkj.supabase.co' },
+  saveSnapshotSource:async (environment, mode, expectedRevision) => {
+   assert.equal(environment,'production');
+   assert.equal(expectedRevision,revision);
+   return { status:200, preference:{ schemaVersion:1, mode, revision } };
+  }
+ });
+ assert.equal((await (await production.request({...request,mode:'database-first'})).json()).preference.mode,'database-first');
 });
 test('Template inventory documents the dispatcher templates and requires administrator access',async t=>{
  const denied=setup(t,'email-template-tester',{denied:true});

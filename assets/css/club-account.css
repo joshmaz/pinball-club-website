@@ -961,6 +961,21 @@
   color-scheme: light;
 }
 
+.operations-snapshot-source { margin-block-end: 1.5rem; padding-block-end: 1.25rem; border-block-end: 1px solid var(--club-line); }
+.operations-snapshot-source-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+.operations-snapshot-source-controls label { display: grid; gap: .3rem; min-width: 0; max-width: 100%; }
+.operations-snapshot-source-controls select {
+  box-sizing: border-box;
+  font: inherit;
+  min-height: 44px;
+  max-width: 100%;
+  padding: .55rem .7rem;
+  border: 1px solid var(--club-control-line);
+  border-radius: var(--club-radius);
+  background: var(--club-surface);
+  color: var(--club-ink);
+}
+
 #dues-overview { margin-bottom: 1.5rem; }
 #dues-overview h4 { margin: 1.25rem 0 .5rem; }
 #dues-overview p:not(.members-admin-stat) { font-size: .9rem; margin: .6rem 0; }

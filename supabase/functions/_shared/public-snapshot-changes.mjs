@@ -45,3 +45,20 @@ export async function publishQueuedChanges(dataset, { readQueue, readPublished, 
   await acknowledge(dataset, revisions);
   return { outcome: write ? 'published' : 'unchanged', queued: ids.length, exported: changed.length, version: write?.VersionId };
 }
+
+export async function reconcilePublishedSnapshot(dataset, { readQueue, readPublished, exportAll, writeRepair, reportDrift }) {
+  const queuedBefore = await readQueue(dataset, 1);
+  const published = await readPublished(dataset);
+  if (published.data && queuedBefore.length) return { outcome: 'deferred' };
+
+  const current = await exportAll(dataset);
+  if (published.data && (await readQueue(dataset, 1)).length) return { outcome: 'deferred' };
+
+  const changes = describeSnapshotChanges(published.data ?? [], current);
+  if (published.data && !changes.length) return { outcome: 'no drift' };
+  const counts = { added: 0, changed: 0, removed: 0 };
+  for (const { kind } of changes) counts[kind]++;
+  await reportDrift(dataset, counts, published.problem);
+  const { VersionId, receiptId } = await writeRepair(dataset, published, current, changes);
+  return { outcome: 'repaired', counts, version: VersionId, receiptId };
+}
