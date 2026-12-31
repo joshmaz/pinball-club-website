@@ -641,13 +641,15 @@
             warning = 'Drops and rejections rose in the last 7 days.';
           }
         }
-        el('strong', status, content);
+        var controls = el('div', null, content);
+        controls.className = 'operations-forwarding-controls';
+        el('strong', status, controls);
         if (warning) {
           var alert = el('p', 'Needs review. ' + warning, content);
           alert.setAttribute('role', 'alert');
         }
         if (!days) { el('p', 'Routing statistics unavailable.', content); return; }
-        var rangeLabel = el('label', 'Show ', content);
+        var rangeLabel = el('label', 'Show ', controls);
         var range = el('select', null, rangeLabel);
         [7, 30].forEach(function (n) { el('option', 'Last ' + n + ' days', range).value = String(n); });
         range.value = String(forwardingRange);

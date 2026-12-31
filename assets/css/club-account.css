@@ -1074,6 +1074,12 @@ details[open] > summary > .dues-month::before { content: "▾"; }
   margin-block: 1rem;
   max-width: 40rem;
 }
+.operations-forwarding-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1rem;
+}
 .operations-forwarding-chart {
   display: flex;
   gap: 2px;
