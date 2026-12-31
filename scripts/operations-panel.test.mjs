@@ -40,7 +40,7 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  }
  vm.runInNewContext(inboxSource,{window,document:{createElement:el}});
  vm.runInNewContext(source,{window,URLSearchParams,document:{createElement:el,getElementById:id=>nodes.get(id)}});
- return {panel:window.SNHMemberOperationsPanel,nodes,calls,location:window.location,confirm:v=>{confirmation=v;},buttons:()=>root.querySelectorAll('button'),
+ return {window,panel:window.SNHMemberOperationsPanel,nodes,calls,location:window.location,confirm:v=>{confirmation=v;},buttons:()=>root.querySelectorAll('button'),
  click:async text=>{const b=root.querySelectorAll('button').find(n=>n.textContent===text);assert.ok(b,text);await b.listeners.click();await new Promise(r=>setImmediate(r));}};
 }
 test('non-admin never loads Operations data',async()=>{const f=fixture();f.panel.init(['membership_admin']);await f.panel.load();assert.equal(f.calls.length,0);});
@@ -474,4 +474,48 @@ test('non-admins and unknown hosts cannot request receipts',async()=>{
   assert.equal(view.panel.hidden,true);
   assert.equal(view.f.calls.length,0);
  }
+});
+
+test('one administrator warning persists through failed checks and clears on recovery',async()=>{
+ const f=fixture(null,[],null,'preview',[],{search:''});
+ const warning={}, message={textContent:''};
+ f.nodes.set('routing-warning',warning);
+ f.nodes.set('routing-warning-message',message);
+ let next, calls=0, writes=0, text='';
+ Object.defineProperty(message,'textContent',{get(){return text;},set(value){writes++;text=value;}});
+ let health={total:8,stale:0,problems:1};
+ f.window.snhSupabase.rpc=async name=>{
+  assert.equal(name,'snh_route_health');
+  calls++;
+  return health ? {data:health} : {error:{message:'failed'}};
+ };
+ f.window.setTimeout=(fn,ms)=>{assert.equal(ms,600000);next=fn;return 1;};
+ f.window.clearTimeout=()=>{next=null;};
+ f.location.hostname='staging.snhpinballclub.com';
+ f.panel.init(['club_admin']);
+ assert.equal(calls,0);
+ f.location.hostname='snhpinballclub.com';
+ f.panel.init(['membership_admin']);
+ assert.equal(calls,0);
+ f.panel.init(['club_admin']);
+ await new Promise(r=>setImmediate(r));
+ assert.equal(warning.hidden,false);
+ assert.match(text,/1 route has/);
+ await next();
+ assert.equal(writes,1);
+ health={total:8,stale:2,problems:0};
+ await next();
+ assert.match(text,/no recent verification/);
+ health=null;
+ await next();
+ assert.match(text,/unavailable/);
+ health={total:8,stale:0,problems:0};
+ await next();
+ assert.equal(warning.hidden,true);
+ health.problems=2;
+ await next();
+ assert.match(text,/2 routes have/);
+ f.panel.init([]);
+ assert.equal(warning.hidden,true);
+ assert.equal(next,null);
 });
