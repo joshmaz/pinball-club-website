@@ -1,17 +1,30 @@
 /**
  * Pinball Map user_submissions → RPC payload for snh_pinballmap_upsert_from_activity.
- * Mirrors scripts/merge_pinballmap_into_games.py (subset; keep in sync when changing rules).
+ * Movement decisions are based on listing IDs, never inferred physical cabinets.
  */
 
 const RE_PINBALLMAP_SUFFIX = / \(([^)]+, \d{4})\)\s*$/;
 const LEGACY_PINBALLMAP_LOCATION_ID = 8908;
 const HAINES_ADDRESS = "Haines St";
 const BRIDGE_ADDRESS = "Bridge St";
+// Only verified club aliases. Never infer a match from a street name alone.
+const clubAddresses = new Map([
+  ["134 haines street, nashua, nh", HAINES_ADDRESS],
+  ["48 bridge st, unit 3a, nashua", BRIDGE_ADDRESS],
+  ["haines st", HAINES_ADDRESS],
+  ["bridge st", BRIDGE_ADDRESS],
+]);
+function storedSite(location: number, address: string) {
+  if (location !== LEGACY_PINBALLMAP_LOCATION_ID) return address;
+  return clubAddresses.get(address.trim().toLowerCase()) ?? address;
+}
+
 const HAINES_LAST_DAY = "2026-04-23";
 const BRIDGE_FIRST_DAY = "2026-04-24";
 
 export type DbGame = {
   id: string;
+  deleted_at?: string | null;
   slug: string;
   title: string;
   map_at_club: boolean;
@@ -33,11 +46,12 @@ export type DbStint = {
   joined_club_date: string | null;
   left_club_date: string | null;
   date_unknown: boolean;
-  /** Used to match PostgREST RPC stint row selection (joined_club_date desc, created_at desc). */
   created_at?: string | null;
 };
 
 export type ActivityRow = {
+  deleted_at?: string | null;
+  location_id?: number;
   id?: number | string;
   submission_type?: string;
   comment?: string | null;
@@ -56,6 +70,7 @@ export type MachineDetail = {
 };
 
 export type ActivityPayload = {
+  afterInstant?: number;
   meta?: { location_id?: number | string; location_name?: string };
   user_submissions?: ActivityRow[];
   machine_details?: MachineDetail[];
@@ -66,7 +81,8 @@ export function buildPinballConditionPayload(activity: ActivityPayload): {
   rows: Record<string, unknown>[];
 } {
   const meta = activity.meta || {};
-  const locationId = Number(meta.location_id ?? LEGACY_PINBALLMAP_LOCATION_ID) || LEGACY_PINBALLMAP_LOCATION_ID;
+  const locationId =
+    Number(meta.location_id ?? LEGACY_PINBALLMAP_LOCATION_ID) || LEGACY_PINBALLMAP_LOCATION_ID;
   const rows: Record<string, unknown>[] = [];
   for (const row of activity.user_submissions || []) {
     if (row.submission_type !== "new_condition") continue;
@@ -96,75 +112,12 @@ function normalizeMapTitle(machineName: string): string {
   return s;
 }
 
-function toYmd(createdAt: string): string {
-  if (!createdAt) return "";
-  const dt = new Date(createdAt.replace("Z", "+00:00"));
-  if (Number.isNaN(dt.getTime())) return "";
-  return dt.toISOString().slice(0, 10);
-}
-
-class MachineState {
-  machineIds = new Set<number>();
-  addDates: string[] = [];
-  removeDates: string[] = [];
-
-  addEvent(kind: string, ymd: string, mid: number | null) {
-    if (mid != null) this.machineIds.add(mid);
-    if (kind === "new_lmx") this.addDates.push(ymd);
-    else if (kind === "remove_machine") this.removeDates.push(ymd);
-  }
-}
-
-function inferJoinAndLeave(
-  addDates: string[],
-  removeDates: string[]
-): { join: string | null; leave: string | null; on: boolean; currentJoin: string | null } {
-  const events: [string, "add" | "remove"][] = [];
-  for (const d of addDates) events.push([d, "add"]);
-  for (const d of removeDates) events.push([d, "remove"]);
-  events.sort((a, b) => {
-    if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
-    return a[1] === "add" ? -1 : 1;
-  });
-  let on = false;
-  let firstJoin: string | null = null;
-  let lastLeft: string | null = null;
-  let currentJoin: string | null = null;
-  for (const [d, k] of events) {
-    if (k === "add") {
-      if (!firstJoin) firstJoin = d;
-      if (!on) currentJoin = d;
-      on = true;
-    } else {
-      if (on) lastLeft = d;
-      on = false;
-    }
-  }
-  if (on) return { join: firstJoin, leave: null, on: true, currentJoin };
-  return { join: firstJoin, leave: lastLeft, on: false, currentJoin: null };
-}
-
 function parseYearMfr(machineName: string): { mfr: string | null; yr: string | null } {
   const m = /\(([^)]+), (\d{4})\)\s*$/.exec(machineName.trim());
   if (!m) return { mfr: null, yr: null };
   const inner = m[1].trim();
   if (inner.includes(")")) return { mfr: null, yr: null };
   return { mfr: inner, yr: m[2].trim() };
-}
-
-function machineIdFromGame(
-  stints: DbStint[],
-  locationId: number
-): number | null {
-  for (const st of stints) {
-    if (st.pinball_map_location_id === locationId && st.pinball_map_machine_id != null) {
-      return st.pinball_map_machine_id;
-    }
-  }
-  for (const st of stints) {
-    if (st.pinball_map_machine_id != null) return st.pinball_map_machine_id;
-  }
-  return null;
 }
 
 function addressForLocation(locationId: number, meta: ActivityPayload["meta"]): string {
@@ -174,123 +127,142 @@ function addressForLocation(locationId: number, meta: ActivityPayload["meta"]): 
   return `Pinball Map location ${locationId}`;
 }
 
-function chooseCanonicalStint(
-  locationId: number,
-  join: string | null,
-  leave: string | null,
-  on: boolean,
-  fallbackAddress: string
-): { address: string; joined: string | null; left: string | null } {
-  if (locationId !== LEGACY_PINBALLMAP_LOCATION_ID) {
-    return { address: fallbackAddress, joined: join, left: leave };
+const localDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" });
+type Movement = {
+  id: number;
+  machine: number;
+  name: string;
+  raw: string;
+  instant: number;
+  day: string;
+  arrival: boolean;
+};
+type Visit = { start: Movement; end?: Movement; address: string };
+type Review = { reason: string; machine: number; ids: number[] };
+
+// Club-confirmed corrections at location 8908. Only collapse a complete, unchanged
+// sequence; any new movement in its date range goes through normal review.
+function reconcileClubVisits(events: Map<number, Movement>) {
+  function continuousVisit(models: number[], from: string, to: string, expected: [number, number, string][]) {
+    const rows = [...events.values()]
+      .filter(r => models.includes(r.machine) && r.day >= from && r.day <= to)
+      .sort((a, b) => a.instant - b.instant || a.id - b.id);
+    if (rows.length !== expected.length || !rows.every((r, i) => {
+      const [id, machine, day] = expected[i];
+      return r.id === id && r.machine === machine && r.day === day && r.arrival === (i % 2 === 0);
+    })) return;
+    // Preserve the original arrival time and use the confirmed model at departure.
+    const first = rows[0], last = rows[rows.length - 1];
+    events.set(first.id, { ...first, machine: last.machine, name: last.name });
+    for (const row of rows.slice(1, -1)) events.delete(row.id);
   }
 
-  if (join && join >= BRIDGE_FIRST_DAY) {
-    return { address: BRIDGE_ADDRESS, joined: join, left: leave };
-  }
-  if (leave && leave <= HAINES_LAST_DAY) {
-    return { address: HAINES_ADDRESS, joined: join, left: leave };
-  }
-  if (join && join < BRIDGE_FIRST_DAY && (on || !leave || leave >= BRIDGE_FIRST_DAY)) {
-    return { address: BRIDGE_ADDRESS, joined: BRIDGE_FIRST_DAY, left: leave };
-  }
-  if (!join && on) {
-    return { address: BRIDGE_ADDRESS, joined: BRIDGE_FIRST_DAY, left: null };
-  }
-  return { address: HAINES_ADDRESS, joined: join, left: leave };
+  // Enhanced lighting led to a mistaken LE listing. One Rush Premium throughout.
+  continuousVisit([3433, 3432], "2024-04-18", "2024-08-29", [
+    [387628, 3433, "2024-04-18"], [391001, 3433, "2024-05-02"],
+    [391002, 3433, "2024-05-02"], [406853, 3433, "2024-06-24"],
+    [406854, 3432, "2024-06-24"], [425562, 3432, "2024-08-29"],
+  ]);
+  // The Bally Game Show never left on September 26.
+  continuousVisit([760], "2024-09-05", "2025-04-13", [
+    [427749, 760, "2024-09-05"], [433531, 760, "2024-09-26"],
+    [433568, 760, "2024-09-26"], [488862, 760, "2025-04-13"],
+  ]);
 }
 
-function effectiveMapAtClub(g: DbGame): boolean {
-  if (g.manual_at_club_override !== null && g.manual_at_club_override !== undefined) {
-    return !!g.manual_at_club_override;
+export function reconstructVisits(activity: ActivityPayload) {
+  const location = Number(activity.meta?.location_id ?? LEGACY_PINBALLMAP_LOCATION_ID);
+  const events = new Map<number, Movement>();
+  const reviews: Review[] = [];
+  const blocked = new Set<number>();
+  function flag(reason: string, ...rows: Movement[]) {
+    for (const row of rows) blocked.add(row.machine);
+    reviews.push({ reason, machine: rows[0].machine, ids: rows.map((r) => r.id) });
   }
-  return !!g.map_at_club;
-}
-
-function normYmd(v: string | null | undefined): string | null {
-  if (v == null) return null;
-  const s = String(v).trim();
-  if (!s) return null;
-  return s.length >= 10 ? s.slice(0, 10) : s;
-}
-
-function normMachineId(v: unknown): number | null {
-  if (v === undefined || v === null) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-
-/** True when two stint addresses refer to the same club site (Haines vs Bridge) for Pinball Map 8908. */
-function pinballStintAddressesMatch(locId: number, a: string, b: string): boolean {
-  const ta = a.trim().toLowerCase();
-  const tb = b.trim().toLowerCase();
-  if (ta === tb) return true;
-  if (locId !== LEGACY_PINBALLMAP_LOCATION_ID) return false;
-  const haines = (s: string) => s === "haines st" || s.includes("haines street");
-  const bridge = (s: string) => s === "bridge st" || (s.includes("bridge st") && s.includes("nashua"));
-  if (haines(ta) && haines(tb)) return true;
-  if (bridge(ta) && bridge(tb)) return true;
-  return false;
-}
-
-/** Same row the RPC targets for update/insert (snh_pinballmap_upsert_from_activity). */
-function findRpcMatchedStint(
-  gameId: string,
-  locId: number,
-  stintAddress: string,
-  stints: DbStint[],
-): DbStint | null {
-  const cand = stints.filter(
-    (s) =>
-      s.game_id === gameId &&
-      (s.pinball_map_location_id ?? locId) === locId &&
-      pinballStintAddressesMatch(locId, stintAddress, s.address),
-  );
-  cand.sort((a, b) => {
-    const aNull = !a.joined_club_date;
-    const bNull = !b.joined_club_date;
-    if (aNull !== bNull) return aNull ? 1 : -1;
-    const ja = normYmd(a.joined_club_date) || "";
-    const jb = normYmd(b.joined_club_date) || "";
-    if (ja !== jb) return ja < jb ? 1 : -1;
-    const ca = (a.created_at || "").trim();
-    const cb = (b.created_at || "").trim();
-    if (ca !== cb) return ca < cb ? 1 : -1;
-    return 0;
-  });
-  return cand[0] || null;
-}
-
-/** True when JSON stint fields that the RPC would write already match the DB row. */
-function stintMatchesDb(stint: Record<string, unknown>, db: DbStint | null, locId: number): boolean {
-  if (!db) return false;
-  const loc = Number(stint.pinballMapLocationId);
-  const dbLoc = db.pinball_map_location_id ?? locId;
-  if (loc !== dbLoc) return false;
-  if (!pinballStintAddressesMatch(locId, String(stint.address || ""), db.address)) return false;
-
-  if (Object.prototype.hasOwnProperty.call(stint, "joinedClubDate")) {
-    if (normYmd(stint.joinedClubDate as string) !== normYmd(db.joined_club_date)) return false;
+  for (const row of activity.user_submissions ?? []) {
+    if (row.deleted_at || !["new_lmx", "remove_machine"].includes(row.submission_type ?? "")) continue;
+    if (row.location_id != null && Number(row.location_id) !== location) continue;
+    const id = Number(row.id),
+      machine = Number(row.machine_id),
+      raw = row.created_at ?? "";
+    const instant = Date.parse(raw);
+    if (
+      !Number.isSafeInteger(id) ||
+      id <= 0 ||
+      !Number.isSafeInteger(machine) ||
+      machine <= 0 ||
+      !Number.isFinite(instant) ||
+      !/(Z|[+-]\d\d:\d\d)$/.test(raw)
+    )
+      throw Error("Invalid listing movement");
+    const event = {
+      id,
+      machine,
+      raw,
+      instant,
+      name: normalizeMapTitle(row.machine_name ?? ""),
+      day: localDay.format(instant),
+      arrival: row.submission_type === "new_lmx",
+    };
+    const prev = events.get(id);
+    if (prev && JSON.stringify(prev) !== JSON.stringify(event)) throw Error("Conflicting submission ID");
+    events.set(id, event);
   }
-  if (Object.prototype.hasOwnProperty.call(stint, "leftClubDate")) {
-    if (normYmd(stint.leftClubDate as string | null) !== normYmd(db.left_club_date)) return false;
+  if (location === LEGACY_PINBALLMAP_LOCATION_ID) reconcileClubVisits(events);
+  const visits = new Map<number, Visit[]>();
+  const ordered = [...events.values()].sort((a, b) => a.instant - b.instant || a.id - b.id);
+  const byDay = new Map<string, Movement[]>();
+  for (const event of ordered) {
+    const { machine, day } = event;
+    const list = visits.get(machine) ?? [];
+    visits.set(machine, list);
+    const last = list.at(-1);
+    const sameDay = byDay.get(day) ?? [];
+    for (const other of sameDay) {
+      if (other.machine === machine) flag("same-day movements", other, event);
+      else if (
+        other.arrival !== event.arrival &&
+        event.name &&
+        other.name.replace(/\s*\([^()]+\)$/, "").toLowerCase() ===
+          event.name.replace(/\s*\([^()]+\)$/, "").toLowerCase()
+      ) {
+        // Owner verified separate Star Wars cabinets in #447. Never merge editions.
+        if (!(location === 8908 && other.id === 679030 && event.id === 679031))
+          flag("possible edition change", other, event);
+      }
+    }
+    sameDay.push(event);
+    byDay.set(day, sameDay);
+    if (event.arrival) {
+      if (last && !last.end) flag("consecutive arrivals", last.start, event);
+      list.push({
+        start: event,
+        address:
+          location === LEGACY_PINBALLMAP_LOCATION_ID
+            ? day < BRIDGE_FIRST_DAY
+              ? HAINES_ADDRESS
+              : BRIDGE_ADDRESS
+            : addressForLocation(location, activity.meta),
+      });
+    } else if (!last || last.end) flag("unmatched departure", event);
+    else last.end = event;
   }
-  if (Object.prototype.hasOwnProperty.call(stint, "pinballMapMachineId")) {
-    const p = normMachineId(stint.pinballMapMachineId);
-    const d = db.pinball_map_machine_id == null ? null : Number(db.pinball_map_machine_id);
-    const dNorm = d != null && Number.isFinite(d) ? d : null;
-    if (p !== dNorm) return false;
-  }
-  return true;
+  for (const list of visits.values())
+    for (const v of list) {
+      if (v.address === HAINES_ADDRESS && (!v.end || v.end.day > HAINES_LAST_DAY))
+        flag("unresolved move boundary", v.start);
+    }
+  return { visits, reviews, blocked };
 }
 
 export function buildPinballRpcPayload(
   activity: ActivityPayload,
   games: DbGame[],
-  stintsByGameId: Map<string, DbStint[]>
+  stintsByGameId: Map<string, DbStint[]>,
 ): {
   location_id: number;
   location_address: string;
+  reviews: Review[];
   updates: Record<string, unknown>[];
   creates: Record<string, unknown>[];
 } {
@@ -325,169 +297,154 @@ export function buildPinballRpcPayload(
     return out;
   }
 
-  const byKey = new Map<string, MachineState>();
-  const sampleName = new Map<string, string>();
-  const midToKey = new Map<number, string>();
-
-  for (const row of subs) {
-    const key = normalizeMapTitle(row.machine_name || "");
-    const mid = row.machine_id != null ? Number(row.machine_id) : null;
-    if (mid != null && key) midToKey.set(mid, key);
-  }
-
-  for (const row of subs) {
-    const st = row.submission_type;
-    if (st !== "new_lmx" && st !== "remove_machine") continue;
-    const key = normalizeMapTitle(row.machine_name || "");
-    if (!key) continue;
-    const ymd = toYmd(row.created_at || "");
-    if (!ymd) continue;
-    const mid = row.machine_id != null ? Number(row.machine_id) : null;
-    if (!byKey.has(key)) byKey.set(key, new MachineState());
-    byKey.get(key)!.addEvent(String(st), ymd, Number.isFinite(mid) ? mid : null);
-    if (!sampleName.has(key)) sampleName.set(key, row.machine_name || key);
-  }
-
-  const inferred = new Map<
-    string,
-    { join: string | null; leave: string | null; on: boolean; currentJoin: string | null; repId: number | null }
-  >();
-  for (const [key, st] of byKey) {
-    const { join, leave, on, currentJoin } = inferJoinAndLeave(st.addDates, st.removeDates);
-    const repId = st.machineIds.size ? Math.min(...st.machineIds) : null;
-    inferred.set(key, { join, leave, on, currentJoin, repId });
-  }
-
-  const allTitles = new Set(games.map((g) => g.title.trim()).filter(Boolean));
-  const inferredLower = new Map<string, string>();
-  for (const k of inferred.keys()) {
-    const kl = k.toLowerCase();
-    if (!inferredLower.has(kl)) inferredLower.set(kl, k);
-  }
-
-  function findCanonicalShort(shortKey: string, repMachineId: number | null): string | null {
-    const sk = (shortKey || "").trim();
-    if (!sk) return null;
-    if (allTitles.has(sk)) return sk;
-    const skl = sk.toLowerCase();
-    const prefixMatches = [...allTitles].filter((t) => t.toLowerCase().startsWith(skl + " ("));
-    if (!prefixMatches.length) return null;
-    if (prefixMatches.length === 1) return prefixMatches[0];
-    if (repMachineId != null) {
-      for (const g of games) {
-        if (!prefixMatches.includes(g.title)) continue;
-        const st = stintsByGameId.get(g.id) || [];
-        if (machineIdFromGame(st, locationId) === repMachineId) return g.title;
+  const { visits, reviews, blocked } = reconstructVisits(activity);
+  const updates: Record<string, unknown>[] = [],
+    creates: Record<string, unknown>[] = [];
+  const titleKey = (name: string) =>
+    normalizeMapTitle(name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const aliases = (name: string) =>
+    titleKey(name)
+      .replace(/^(the|a|an) /, "")
+      .replace(/ (the|a|an)$/, "");
+  const names = [...visits.values()].map((list) => aliases(list.at(-1)?.start.name ?? ""));
+  for (const [machine, list] of visits) {
+    if (!list.length || blocked.has(machine)) continue;
+    const latest = list.at(-1)!;
+    const title = latest.start.name;
+    const key = titleKey(title);
+    const on = !latest.end;
+    const review = (reason: string) => reviews.push({ reason, machine, ids: list.map((v) => v.start.id) });
+    const linked = games.filter((g) =>
+      stintsByGameId
+        .get(g.id)
+        ?.some((s) => s.pinball_map_location_id === locationId && s.pinball_map_machine_id === machine),
+    );
+    if (linked.length > 1 || linked[0]?.deleted_at) {
+      review("ambiguous or archived game");
+      continue;
+    }
+    const metadata = metadataFromDetail(machine);
+    const stint = (v: Visit) => ({
+      address: v.address,
+      pinballMapLocationId: locationId,
+      pinballMapMachineId: machine,
+      joinedClubDate: v.start.day,
+      ...(v.end ? { leftClubDate: v.end.day } : {}),
+    });
+    // Historical gaps require the separate reviewed backfill, never a scheduled repair.
+    const eligible = (v: Visit) => v.start.instant > (activity.afterInstant ?? -Infinity);
+    const game = linked[0];
+    if (!game) {
+      const slug = key.replaceAll(" ", "-");
+      if (
+        !key ||
+        names.filter((n) => n === aliases(title)).length !== 1 ||
+        games.some(
+          (g) =>
+            g.slug === slug ||
+            aliases(g.title) === aliases(title) ||
+            titleKey(g.title).startsWith(key + " ") ||
+            key.startsWith(titleKey(g.title) + " ") ||
+            (metadata.opdbId && metadata.opdbId === g.opdb_id) ||
+            (metadata.ipdbUrl && metadata.ipdbUrl === g.ipdb_url),
+        )
+      ) {
+        review("unresolved title or model identity");
+        continue;
+      }
+      if (!list.every(eligible)) {
+        review("historical identity requires review");
+        continue;
+      }
+      const { mfr, yr } = parseYearMfr(
+        subs.find((r) => Number(r.id) === latest.start.id)?.machine_name ?? "",
+      );
+      creates.push({
+        slug,
+        title,
+        details: "Listed on Pinball Map on " + list[0].start.day + ".",
+        manufacturer: mfr,
+        releaseDate: yr ? yr + "-01-01" : null,
+        ...metadata,
+        mapAtClub: on,
+        locationStints: list.map(stint),
+      });
+      continue;
+    }
+    const existing = stintsByGameId.get(game.id) ?? [];
+    if (
+      game.manual_at_club_override != null ||
+      existing.some(
+        (s) =>
+          s.date_unknown ||
+          !s.joined_club_date ||
+          s.pinball_map_machine_id !== machine ||
+          s.pinball_map_location_id !== locationId,
+      )
+    ) {
+      review("manual override, unknown dates or mixed identity");
+      continue;
+    }
+    const changes: Visit[] = [];
+    let conflict = false;
+    for (const row of existing) {
+      const visit = list.find((v) => v.start.day === row.joined_club_date);
+      if (
+        !visit ||
+        storedSite(locationId, row.address) !== visit.address ||
+        (row.left_club_date && row.left_club_date !== visit.end?.day)
+      ) {
+        conflict = true;
+        break;
+      }
+      if (!row.left_club_date && visit.end) {
+        if (visit.end.instant <= (activity.afterInstant ?? -Infinity)) conflict = true;
+        else changes.push({ ...visit, address: row.address });
       }
     }
-    return prefixMatches.reduce((a, b) => (a.length >= b.length ? a : b));
-  }
-
-  function resolveInferredKey(title: string, game: DbGame): string | null {
-    const t = (title || "").trim();
-    if (!t) return null;
-    if (inferred.has(t)) return t;
-    const kl = t.toLowerCase();
-    if (inferredLower.has(kl)) return inferredLower.get(kl)!;
-    const prefixKeys = [...inferred.keys()].filter((ik) => ik && kl.startsWith(ik.toLowerCase() + " ("));
-    if (prefixKeys.length) return prefixKeys.reduce((a, b) => (a.length >= b.length ? a : b));
-    const midG = machineIdFromGame(stintsByGameId.get(game.id) || [], locationId);
-    if (midG != null && midToKey.has(midG)) return midToKey.get(midG)!;
-    return null;
-  }
-
-  const updates: Record<string, unknown>[] = [];
-
-  for (const g of games) {
-    const mapKey = resolveInferredKey(g.title, g);
-    if (!mapKey) continue;
-    const inf = inferred.get(mapKey);
-    if (!inf) continue;
-    const stintJoin = inf.on ? (inf.currentJoin || inf.join) : inf.join;
-    const canonical = chooseCanonicalStint(locationId, stintJoin, inf.leave, inf.on, locationAddress);
-    const stint: Record<string, unknown> = {
-      address: canonical.address,
-      pinballMapLocationId: locationId,
-    };
-    if (canonical.joined) stint.joinedClubDate = canonical.joined;
-    if (canonical.left && !inf.on) stint.leftClubDate = canonical.left;
-    else if (inf.on) stint.leftClubDate = null;
-    if (inf.repId != null) stint.pinballMapMachineId = inf.repId;
-
-    const dbStint = findRpcMatchedStint(g.id, locationId, canonical.address, stintsByGameId.get(g.id) || []);
-    const mapMatches = inf.on === effectiveMapAtClub(g);
-    const stintMatches = dbStint != null && stintMatchesDb(stint, dbStint, locationId);
-
-    const metadata = metadataFromDetail(inf.repId);
-    const missingMetadata: Record<string, unknown> = {};
-    if (!g.manufacturer && metadata.manufacturer) missingMetadata.manufacturer = metadata.manufacturer;
-    if (!g.release_date && metadata.releaseDate) missingMetadata.releaseDate = metadata.releaseDate;
-    if (!g.ipdb_url && metadata.ipdbUrl) missingMetadata.ipdbUrl = metadata.ipdbUrl;
-    if (!g.opdb_id && metadata.opdbId) {
-      missingMetadata.opdbId = metadata.opdbId;
-      missingMetadata.opdbMatchedVia = metadata.opdbMatchedVia;
-      missingMetadata.opdbCanonicalName = metadata.opdbCanonicalName;
+    if (conflict) {
+      review("partial history or corrected visit");
+      continue;
     }
-    if (mapMatches && stintMatches && Object.keys(missingMetadata).length === 0) continue;
-
-    updates.push({
-      slug: g.slug,
-      title: g.title,
-      mapAtClub: inf.on,
-      stint,
-      ...missingMetadata,
-    });
+    for (const visit of list) {
+      if (existing.some((s) => s.joined_club_date === visit.start.day)) continue;
+      if (!eligible(visit)) {
+        conflict = true;
+        break;
+      }
+      changes.push(visit);
+    }
+    if (conflict) {
+      review("historical gap");
+      continue;
+    }
+    if (
+      !changes.length &&
+      game.map_at_club !== on &&
+      (latest.end ?? latest.start).instant <= (activity.afterInstant ?? -Infinity)
+    ) {
+      review("historical presence differs");
+      continue;
+    }
+    const missing: Record<string, unknown> = {};
+    if (!game.manufacturer && metadata.manufacturer) missing.manufacturer = metadata.manufacturer;
+    if (!game.release_date && metadata.releaseDate) missing.releaseDate = metadata.releaseDate;
+    if (!game.ipdb_url && metadata.ipdbUrl) missing.ipdbUrl = metadata.ipdbUrl;
+    if (!game.opdb_id && metadata.opdbId)
+      Object.assign(missing, {
+        opdbId: metadata.opdbId,
+        opdbMatchedVia: metadata.opdbMatchedVia,
+        opdbCanonicalName: metadata.opdbCanonicalName,
+      });
+    const base = { slug: game.slug, title: game.title, mapAtClub: on };
+    if (!changes.length && (game.map_at_club !== on || Object.keys(missing).length))
+      updates.push({ ...base, ...missing });
+    changes
+      .sort((a, b) => a.start.instant - b.start.instant)
+      .forEach((v, i) => updates.push({ ...base, ...(i ? {} : missing), stint: stint(v) }));
   }
-
-  const creates: Record<string, unknown>[] = [];
-  for (const [key, inf] of inferred) {
-    if (allTitles.has(key)) continue;
-    if (findCanonicalShort(key, inf.repId) != null) continue;
-    const mname = sampleName.get(key) || key;
-    const { mfr, yr } = parseYearMfr(mname);
-    const metadata = metadataFromDetail(inf.repId);
-    const rel = typeof metadata.releaseDate === "string"
-      ? metadata.releaseDate
-      : yr && yr.length === 4
-        ? `${yr}-01-01`
-        : null;
-    const parts: string[] = [];
-    if (mfr && yr) parts.push(`${yr} ${mfr}.`);
-    parts.push("From Pinball Map location activity (not on our site list before).");
-    if (inf.join) parts.push(`First listed on the map on ${inf.join}.`);
-    if (inf.leave) parts.push(`Removed from the map on ${inf.leave}.`);
-    else if (inf.on && inf.join) parts.push("Still on the map as of the latest activity.");
-    const deets = parts.join(" ");
-
-    const stintJoin = inf.on ? (inf.currentJoin || inf.join) : inf.join;
-    const canonical = chooseCanonicalStint(locationId, stintJoin, inf.leave, inf.on, locationAddress);
-    const stint: Record<string, unknown> = {
-      address: canonical.address,
-      pinballMapLocationId: locationId,
-    };
-    if (canonical.joined) stint.joinedClubDate = canonical.joined;
-    if (canonical.left && !inf.on) stint.leftClubDate = canonical.left;
-    if (inf.repId != null) stint.pinballMapMachineId = inf.repId;
-
-    const slug = key
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-
-    creates.push({
-      slug,
-      title: key,
-      details: deets,
-      mapAtClub: inf.on,
-      releaseDate: rel,
-      manufacturer: metadata.manufacturer || mfr,
-      ipdbUrl: metadata.ipdbUrl,
-      opdbId: metadata.opdbId,
-      opdbMatchedVia: metadata.opdbMatchedVia,
-      opdbCanonicalName: metadata.opdbCanonicalName,
-      locationStints: [stint],
-    });
-  }
-
-  return { location_id: locationId, location_address: locationAddress, updates, creates };
+  return { location_id: locationId, location_address: locationAddress, updates, creates, reviews };
 }

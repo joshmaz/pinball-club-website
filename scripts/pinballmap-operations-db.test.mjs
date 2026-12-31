@@ -377,6 +377,26 @@ test('Pinball Map Operations: actual changes, rollback, partial failures, author
   await finish(id,'Image insertion failed');await db.exec('reset role');
   assert.equal((await q("select count(*)::int n from games where slug='rollback-photo'"))[0].n,0,'photo failure rolls back new game so next run retries');
   assert.equal((await result(id)).change_count,0);
+  // First visit closes, then the same model returns to the new premises.
+  const applyVisits=async (creates,updates)=>{
+    const run=await begin();
+    await q('select snh_pinballmap_upsert_from_activity($1)',[{...payload,run_id:run,creates,updates}]);
+    await finish(run);
+    return result(run);
+  };
+  const listing={slug:'return-test',title:'Return Test',mapAtClub:true};
+  const haines={pinballMapLocationId:8908,pinballMapMachineId:456,address:'Haines St',joinedClubDate:'2026-04-01'};
+  const bridge={...haines,address:'Bridge St',joinedClubDate:'2026-04-25'};
+  await applyVisits([{...listing,locationStints:[haines]}],[]);
+  const changes=[{...listing,stint:{...haines,leftClubDate:'2026-04-23'}},{...listing,stint:bridge}];
+  await applyVisits([],changes);
+  const visits=()=>q("select id, address, left_club_date::text departure from game_location_stints where pinball_map_machine_id=456 order by joined_club_date");
+  const before=await visits();
+  assert.deepEqual(before.map(v=>[v.address,v.departure]),[['Haines St','2026-04-23'],['Bridge St',null]]);
+  const outbox=await q('select count(*) from notification_outbox');
+  assert.equal((await applyVisits([],changes)).change_count,0);
+  assert.deepEqual(await visits(),before);
+  assert.deepEqual(await q('select count(*) from notification_outbox'),outbox);
   await db.exec('reset role; drop schema cron cascade');s=await snapshot();assert.equal(s.schedule,null);
  } finally {await db.close();}
 });

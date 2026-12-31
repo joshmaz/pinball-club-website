@@ -128,20 +128,23 @@ Deno.serve(async (req) => {
       `https://pinballmap.com/api/v1/user_submissions/location.json?${baseQs}`;
     const activityUrl = new URL(rawActivityBase.replace(/([?&])location_id=/g, "$1id="));
     activityUrl.searchParams.set("api_token", pinballMapApiToken);
-    const activityBase = activityUrl.toString();
 
     stage = "Pinball Map activity fetch";
     const merged: ActivityPayload = { meta: { location_id: locationId }, user_submissions: [] };
-    const seen = new Set<string>();
-    for (let page = 1; page <= 80; page += 1) {
-      const sep = activityBase.includes("?") ? "&" : "?";
-      const url = activityBase.includes("page=") ? activityBase : `${activityBase}${sep}page=${page}`;
+    const seen = new Set<number>();
+    let expected = 0, pages = 0, firstPage = "";
+    // Re-read page one after pagination to catch a moving feed before any writes.
+    for (let page = 1; page <= 81; page += 1) {
+      const replay = pages > 0 && page > pages;
+      const requested = replay ? 1 : page;
+      activityUrl.searchParams.set("page", String(requested));
+      const url = activityUrl.toString();
       const actRes = await fetch(url, { signal: fetchSignal });
       if (!actRes.ok) {
         stage = `Pinball Map activity fetch (HTTP ${actRes.status})`;
         return await outcome({ ok: false, error: `Pinball Map fetch failed: ${actRes.status}` }, 502);
       }
-      let pageJson = (await actRes.json()) as ActivityPayload & { errors?: string };
+      let pageJson = (await actRes.json()) as ActivityPayload & { errors?: string; pagy?: { page:number; pages:number; count:number } };
       if (pageJson.errors && pageJson.errors.toLowerCase().includes("failed to find location") && url.includes("location_id=")) {
         const retryUrl = url.replace(/([?&])location_id=/g, "$1id=");
         const retry = await fetch(retryUrl, { signal: fetchSignal });
@@ -149,22 +152,36 @@ Deno.serve(async (req) => {
           stage = `Pinball Map activity fetch (HTTP ${retry.status})`;
           return await outcome({ ok: false, error: `Pinball Map fetch failed: ${retry.status}` }, 502);
         }
-        pageJson = (await retry.json()) as ActivityPayload & { errors?: string };
+        pageJson = (await retry.json()) as ActivityPayload & { errors?: string; pagy?: { page:number; pages:number; count:number } };
       }
       if (pageJson.errors) {
         return await outcome({ ok: false, error: `Pinball Map API error: ${pageJson.errors}` }, 502);
       }
-      if (page === 1) merged.meta = { ...merged.meta, ...(pageJson.meta || {}) };
-      const subs = pageJson.user_submissions || [];
-      for (const row of subs) {
-        const id = `${row.submission_type}|${row.created_at}|${row.machine_name}|${row.machine_id}`;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        merged.user_submissions!.push(row);
+      const batch = pageJson.user_submissions ?? [];
+      const pagination = pageJson.pagy;
+      if (!pagination || pagination.page !== requested || !batch.length ||
+          !Number.isSafeInteger(pagination.pages) || pagination.pages < 1 || pagination.pages > 80 ||
+          !Number.isSafeInteger(pagination.count) || pagination.count < 1) throw Error("Invalid pagination");
+      if (page === 1) {
+        expected = pagination.count;
+        pages = pagination.pages;
+        firstPage = JSON.stringify(batch);
       }
-      if (subs.length < 50) break;
-      if (page === 80) { stage = "Activity pagination limit reached"; throw new Error(stage); }
+      if (pagination.pages !== pages || pagination.count !== expected) throw Error("Changing feed");
+      if (replay) {
+        if (JSON.stringify(batch) !== firstPage || seen.size !== expected) throw Error("Partial feed");
+        break;
+      }
+      for (const row of batch) {
+        const id = Number(row.id);
+        if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id) || Number(row.location_id) !== locationId)
+          throw Error("Invalid or repeated submission");
+        seen.add(id);
+        if (!row.deleted_at) merged.user_submissions!.push(row);
+      }
     }
+    // #447 retrieval instant. Older movements require a separate reviewed backfill.
+    if (locationId === 8908) merged.afterInstant = Date.parse("2026-12-30T03:38:58.690Z");
     const rawDetailsUrl =
       Deno.env.get("PINBALLMAP_MACHINE_DETAILS_URL") ||
       `https://pinballmap.com/api/v1/locations/${locationId}/machine_details.json`;
@@ -193,7 +210,7 @@ Deno.serve(async (req) => {
     // createClient sets the correct headers for both legacy JWT and new secret API keys.
 
     stage = "Catalog read";
-    const { data: gameRows, error: gErr } = await supabase.from("games").select("id,slug,title,map_at_club,manual_at_club_override,release_date,manufacturer,ipdb_url,opdb_id,opdb_matched_via,opdb_canonical_name");
+    const { data: gameRows, error: gErr } = await supabase.from("games").select("id,deleted_at,slug,title,map_at_club,manual_at_club_override,release_date,manufacturer,ipdb_url,opdb_id,opdb_matched_via,opdb_canonical_name");
     if (gErr) return await outcome({ ok: false, error: gErr.message }, 500);
 
     const { data: stintRows, error: sErr } = await supabase.from("game_location_stints").select(
@@ -231,6 +248,10 @@ Deno.serve(async (req) => {
       warning = `New-game OPDB: ${newGameOpdb.unmatched.length} unmatched, ${newGameOpdb.ambiguous.length} ambiguous, ${newGameOpdb.withoutImages.length} matched without images. Review these games in Games Editor.`;
     }
 
+    if (payload.reviews?.length) {
+      const summary = payload.reviews.slice(0, 8).map(r => r.machine + " " + r.reason).join(", ");
+      warning = [warning, "Listing review (" + payload.reviews.length + "): " + summary].filter(Boolean).join(" ");
+    }
     stage = "Catalog import";
     (payload as Record<string, unknown>).run_id = runId;
     const { data, error } = await supabase.rpc("snh_pinballmap_upsert_from_activity", {
@@ -296,6 +317,7 @@ Deno.serve(async (req) => {
       imageSync,
       imageSyncWarning,
       conditions: conditionResult,
+      reviews: payload.reviews,
       counts: {
         updates: payload.updates.length,
         creates: payload.creates.length,
