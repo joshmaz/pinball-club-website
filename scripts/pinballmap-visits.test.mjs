@@ -42,10 +42,10 @@ const row = {
 };
 const stored = (...rows) => new Map([["g", rows]]);
 
-test("both #447 snapshots reproduce listing evidence independently of input order", async () => {
+test("both #447 snapshots preserve gaps after confirmed corrections independently of input order", async () => {
   for (const [path, count, pairs] of [
-    ["data/pinballmap-location-8908-activity.json", 103, 143],
-    ["feed.json", null, 145],
+    ["data/pinballmap-location-8908-activity.json", 102, 140],
+    ["feed.json", null, 142],
   ]) {
     const input = JSON.parse(await read(archive + path));
     const result = reconstructVisits(input);
@@ -72,14 +72,7 @@ test("both #447 snapshots reproduce listing evidence independently of input orde
       );
     } else {
       assert.equal(all.filter((v) => !v.end).length, 20);
-      assert.deepEqual(
-        result.reviews.map((r) => r.ids),
-        [
-          [391001, 391002],
-          [406853, 406854],
-          [433531, 433568],
-        ],
-      );
+      assert.deepEqual(result.reviews, []);
       const star = all.filter((v) => [670074, 679030].includes(v.start.id));
       assert.equal(star.length, 2);
       assert.equal(star.find((v) => v.start.id === 670074).end.id, 679031);
@@ -187,4 +180,45 @@ test("verified address aliases preserve stored text on departure and reject othe
       assert.equal(held.reviews.length, 1);
     }
   }
+});
+
+test("confirmed Premium and Bally visits replay without changes, Grand Prix uses Eastern time", async () => {
+  const input = JSON.parse(await read(archive + "feed.json"));
+  const original = structuredClone(input);
+  const { visits } = reconstructVisits(input);
+  assert.deepEqual(input, original);
+  assert.equal(visits.has(3433), false);
+  const rush = visits.get(3432);
+  assert.equal(rush.length, 1);
+  assert.equal(rush[0].start.name, "Rush (Premium)");
+  assert.equal(visits.get(760).length, 3);
+  assert.equal(visits.get(793).at(-1).start.day, "2026-11-30");
+  for (const [machine, start, end] of [
+    [3432, "2024-04-18", "2024-08-29"], [760, "2024-09-05", "2025-04-13"],
+  ]) {
+    const visit = visits.get(machine).at(-1);
+    assert.deepEqual([visit.start.day, visit.end.day], [start, end]);
+    const rows = input.user_submissions.filter(r =>
+      [3432, 3433, 760].includes(r.machine_id) && r.id >= visit.start.id && r.id <= visit.end.id);
+    const result = plan(feed(...rows), [{ ...game, map_at_club: false }], stored({
+      ...row, pinball_map_machine_id: machine, joined_club_date: start, left_club_date: end,
+    }));
+    assert.deepEqual([result.updates, result.creates, result.reviews], [[], [], []]);
+  }
+});
+
+test("changed evidence, other locations and future movements retain normal review", async () => {
+  const input = JSON.parse(await read(archive + "feed.json"));
+  const rush = input.user_submissions.filter(r => [3432,3433].includes(r.machine_id));
+  const first = rush.find(r => r.id === 387628);
+  const extra = { ...first, id: 999999, created_at: "2024-05-04T10:00:00Z" };
+  for (const data of [
+    feed(...rush.filter(r => r.id !== 391002)),
+    feed(...rush, extra),
+    { meta: { location_id: 77 }, user_submissions: rush.map(r => ({ ...r, location_id: 77 })) },
+  ]) assert.ok(reconstructVisits(data).blocked.has(3433));
+  const future = { ...extra, created_at: "2027-01-01T15:00:00Z" };
+  const result = reconstructVisits(feed(...rush, future, { ...future, id: 1000000, submission_type: "remove_machine" }));
+  assert.ok(result.blocked.has(3433));
+  assert.equal(result.visits.get(3432).length, 1);
 });
