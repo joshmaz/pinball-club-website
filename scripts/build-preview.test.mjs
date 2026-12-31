@@ -78,7 +78,13 @@ test('missing public configuration fails before replacing prior output', async (
 
 test('symlinks cannot publish files from outside public directories', async (t) => {
   const root = await fixture(t);
-  await symlink(path.join(root, '.env'), path.join(root, 'assets', 'leak.txt'));
+  try {
+    await symlink(path.join(root, '.env'), path.join(root, 'assets', 'leak.txt'));
+  } catch (error) {
+    if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+    // A directory junction exercises the same link guard without elevated privileges.
+    await symlink(path.join(root, 'scripts'), path.join(root, 'assets', 'leak'), 'junction');
+  }
   await assert.rejects(buildSite(root, env), /Refusing to publish symlink/);
 });
 
