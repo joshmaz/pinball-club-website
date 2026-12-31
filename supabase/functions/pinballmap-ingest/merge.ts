@@ -140,6 +140,36 @@ type Movement = {
 type Visit = { start: Movement; end?: Movement; address: string };
 type Review = { reason: string; machine: number; ids: number[] };
 
+// Club-confirmed corrections at location 8908. Only collapse a complete, unchanged
+// sequence; any new movement in its date range goes through normal review.
+function reconcileClubVisits(events: Map<number, Movement>) {
+  function continuousVisit(models: number[], from: string, to: string, expected: [number, number, string][]) {
+    const rows = [...events.values()]
+      .filter(r => models.includes(r.machine) && r.day >= from && r.day <= to)
+      .sort((a, b) => a.instant - b.instant || a.id - b.id);
+    if (rows.length !== expected.length || !rows.every((r, i) => {
+      const [id, machine, day] = expected[i];
+      return r.id === id && r.machine === machine && r.day === day && r.arrival === (i % 2 === 0);
+    })) return;
+    // Preserve the original arrival time and use the confirmed model at departure.
+    const first = rows[0], last = rows[rows.length - 1];
+    events.set(first.id, { ...first, machine: last.machine, name: last.name });
+    for (const row of rows.slice(1, -1)) events.delete(row.id);
+  }
+
+  // Enhanced lighting led to a mistaken LE listing. One Rush Premium throughout.
+  continuousVisit([3433, 3432], "2024-04-18", "2024-08-29", [
+    [387628, 3433, "2024-04-18"], [391001, 3433, "2024-05-02"],
+    [391002, 3433, "2024-05-02"], [406853, 3433, "2024-06-24"],
+    [406854, 3432, "2024-06-24"], [425562, 3432, "2024-08-29"],
+  ]);
+  // The Bally Game Show never left on September 26.
+  continuousVisit([760], "2024-09-05", "2025-04-13", [
+    [427749, 760, "2024-09-05"], [433531, 760, "2024-09-26"],
+    [433568, 760, "2024-09-26"], [488862, 760, "2025-04-13"],
+  ]);
+}
+
 export function reconstructVisits(activity: ActivityPayload) {
   const location = Number(activity.meta?.location_id ?? LEGACY_PINBALLMAP_LOCATION_ID);
   const events = new Map<number, Movement>();
@@ -178,6 +208,7 @@ export function reconstructVisits(activity: ActivityPayload) {
     if (prev && JSON.stringify(prev) !== JSON.stringify(event)) throw Error("Conflicting submission ID");
     events.set(id, event);
   }
+  if (location === LEGACY_PINBALLMAP_LOCATION_ID) reconcileClubVisits(events);
   const visits = new Map<number, Visit[]>();
   const ordered = [...events.values()].sort((a, b) => a.instant - b.instant || a.id - b.id);
   const byDay = new Map<string, Movement[]>();
