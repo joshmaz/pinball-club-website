@@ -319,6 +319,14 @@ Manual forwarding from Unassigned still uses `EMAIL_FORWARD_FROM`,
 `RESEND_INBOUND_API_KEY` and `RESEND_API_KEY`. The retired automatic worker's
 Webmaster failure recipient and bounce handler are no longer required.
 
+### Production migration history
+
+The production migration ledger records `email_forwarding_aliases` as
+`20261205231441` and `rescue_unassigned_mail` as `20261205231455`.
+These correspond to repository migrations `20261205155951` and
+`20261205223934`. The later `retire_alias_worker` migration retains
+historical delivery records and manual forwarding.
+
 ## Secrets checklist
 
 | Secret | Local `.env` | Supabase Edge secrets | Supabase Auth SMTP |
