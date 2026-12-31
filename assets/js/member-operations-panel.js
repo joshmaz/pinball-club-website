@@ -57,6 +57,7 @@
       if (!snapshot) await load();
       else if (messagingView === 'inbound') await loadInbound(false);
       else if (messagingView === 'templates') await loadTemplates();
+      else if (messagingView === 'forwarding') render();
       else await loadMessages(false);
     }
     else if (!snapshot || (current === 'overview' && !systemLog)) await load();
@@ -1270,7 +1271,7 @@
       renderMessagingTabs();
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
-      renderCloudflareForwarding(content);
+      if (messagingView === 'forwarding') { renderCloudflareForwarding(content); setBusy(); return; }
       renderNotificationQueueDetails(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
@@ -1420,7 +1421,7 @@
     views.className = 'operations-messaging-views';
     views.setAttribute('role', 'group');
     views.setAttribute('aria-label', 'Messaging views');
-    Object.entries({ outbound: 'Outbound', inbound: 'Inbound', templates: 'Templates' }).forEach(function ([view, label]) {
+    Object.entries({ outbound: 'Outbound', inbound: 'Inbound', templates: 'Templates', forwarding: 'Cloudflare Forwarding' }).forEach(function ([view, label]) {
       var tab = button(label, views, function () {
         if (busy) return;
         messagingView = view;
@@ -1595,7 +1596,7 @@
     try { configuration = await edge('configuration'); } catch { configuration=null; }
     if (current === 'messaging' && messagingView === 'inbound') await fetchInbound(false);
     else if (current === 'messaging' && messagingView === 'templates') await loadTemplateTesterConfiguration();
-    else if (current === 'messaging') await fetchMessages(false);
+    else if (current === 'messaging' && messagingView === 'outbound') await fetchMessages(false);
     render();
   }
   async function load() {
@@ -1657,7 +1658,7 @@
         systemLogExpanded = true;
       }
       var view = params.get('mail');
-      if (view === 'inbound' || view === 'templates') messagingView = view;
+      if (['inbound', 'templates', 'forwarding'].includes(view)) messagingView = view;
     }
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');
     tabs=document.getElementById('operations-sections');

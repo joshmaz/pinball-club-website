@@ -541,13 +541,13 @@ test('Website Health appears only for admins on Overview and reflects Operations
 });
 
 
-test('Forwarding card shows an alert, daily bars and both time ranges', async () => {
+test('Forwarding has its own deep link, alert and chart ranges', async () => {
  const days = Array.from({length:30}, (_,i) => ({
    date:new Date(Date.UTC(2026,11,i+2)).toISOString().slice(0,10),
    forwarded:i===29?8:0, failed:i===29?1:0, rejected:0, dropped:i===29?1:0
  }));
  const f = fixture(null,[],null,'preview',[],{
-   search:'?section=messaging', forwarding:{enabled:true, days, checkedAt:'2026-12-31T18:00:00Z'}
+   search:'?section=messaging&mail=forwarding', forwarding:{enabled:true, days, checkedAt:'2026-12-31T18:00:00Z'}
  });
  f.panel.init(['club_admin']);
  await f.panel.load();
@@ -565,4 +565,26 @@ test('Forwarding card shows an alert, daily bars and both time ranges', async ()
  range.listeners.change();
  assert.equal(chart().children.length,30);
  assert.match(text(card),/Daily counts/);
+});
+
+test('Outbound and Forwarding load only their own data', async () => {
+ const f = fixture(null, [], null, 'preview', [], {search:'?section=messaging'});
+ const content = f.nodes.get('operations-content');
+ const queueCalls = () => f.calls.filter(call => call.name === 'snh_operations_messages').length;
+ const forwardingCalls = () => f.calls.filter(call => call.body?.action === 'cloudflare_forwarding').length;
+ const forwardingCards = () => content.querySelectorAll('section').filter(el => el.className === 'operations-forwarding');
+ f.panel.init(['club_admin']);
+ await f.panel.load();
+ assert.equal(queueCalls(), 1);
+ assert.equal(forwardingCalls(), 0);
+ assert.equal(forwardingCards().length, 0);
+ await f.click('Cloudflare Forwarding');
+ assert.match(f.location.search, /mail=forwarding/);
+ assert.equal(forwardingCards().length, 1);
+ assert.equal(queueCalls(), 1);
+ assert.equal(forwardingCalls(), 1);
+ await f.click('Outbound');
+ assert.doesNotMatch(f.location.search, /mail=/);
+ assert.equal(forwardingCards().length, 0);
+ assert.equal(queueCalls(), 2);
 });
