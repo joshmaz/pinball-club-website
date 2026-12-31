@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
-const script=new URL('./apply-event-time-recovery.mjs',import.meta.url);
+const script=path.join(import.meta.dirname,'apply-event-time-recovery.mjs');
 for(const scenario of ['apply','changed','concurrent','dry-run']) test(`recovery safely handles ${scenario}`,async t=>{
  const dir=await mkdtemp(path.join(tmpdir(),'event-recovery-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  const id='21c40393-4962-4b98-ad70-9655ba6601fe';
@@ -26,7 +27,7 @@ for(const scenario of ['apply','changed','concurrent','dry-run']) test(`recovery
  };
  `);
  const journal=path.join(dir,'journal');
- const result=spawnSync(process.execPath,['--import',path.join(dir,'mock.mjs'),script.pathname,path.join(dir,'proposal.json'),journal,...(scenario==='dry-run'?[]:['--apply'])],{encoding:'utf8',env:{...process.env,SUPABASE_URL:'https://example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only'}});
+ const result=spawnSync(process.execPath,['--import',pathToFileURL(path.join(dir,'mock.mjs')).href,script,path.join(dir,'proposal.json'),journal,...(scenario==='dry-run'?[]:['--apply'])],{encoding:'utf8',env:{...process.env,SUPABASE_URL:'https://example.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'test-only'}});
  assert.equal(result.status,0,result.stderr);
  const backup=JSON.parse(await readFile(journal+'.backup.json','utf8'));
  assert.equal(backup.ready.length,scenario==='changed'?0:1);
