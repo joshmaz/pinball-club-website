@@ -52,7 +52,8 @@ try {
  assert.deepEqual((await page.locator('.games-machine-metadata').allTextContents()).map(value=>value.split(' · ').at(-1)),Array(await cardCount()).fill('EM'));
  await eraCheck('Electromechanical').uncheck();await page.getByRole('heading',{name:'No matching games',exact:true}).waitFor();
  await eraGroup.getByRole('button',{name:'All eras',exact:true}).click();assert.equal(await cardCount(),initialCount);
- await page.locator('[data-games-view=timeline]').click();
+ await page.locator('a[href="club-timeline.html"]').click();
+ await page.locator('.games-era-disclosure summary').click();
  await page.locator('#games-show-all').check();
  assert.equal(await cardCount(),catalog.games.length);
  await eraCheck('Electromechanical').uncheck();await eraCheck('Solid State').uncheck();await eraCheck('Modern').uncheck();

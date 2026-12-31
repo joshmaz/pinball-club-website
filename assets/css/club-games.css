@@ -14,8 +14,15 @@
   font: inherit;
   cursor: pointer;
 }
-.games-lineup-views a { display: inline-flex; align-items: center; text-decoration: none; }
+.games-lineup-views a { margin: 0; display: inline-flex; align-items: center; text-decoration: none; }
 .games-lineup-views a:hover { text-decoration: underline; }
+@media (max-width: 42rem) {
+  .games-timeline-date-input-row label { flex-basis: 100%; }
+  .games-timeline-date-input-row input { flex: 1; min-width: 0; }
+  nav.games-lineup-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .games-lineup-views a { justify-content: center; text-align: center; padding-inline: .25rem; font-size: .9rem; }
+}
+.games-lineup-views a[aria-current="page"],
 .games-lineup-views button[aria-pressed="true"] {
   background: var(--club-soft);
   border-color: var(--club-teal);

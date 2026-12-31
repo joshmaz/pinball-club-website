@@ -44,13 +44,16 @@
   </div>
     </header>
     <main id="games-main">
-        <section class="club-page-heading games-page-heading">
-            <div>
-                <a href="games.html">← Back to Games</a>
-                <h1>Pingolf Targets</h1>
-                <p class="club-lead">Practice on today’s lineup or copy an objective into Match&nbsp;Play.</p>
-            </div>
-        </section>
+        <div class="club-page-heading games-page-heading">
+            <h1 id="games-hero-title">Our games</h1>
+        </div>
+        <nav class="games-lineup-views" aria-label="Game library">
+            <a href="games.html">On the floor now</a>
+            <a href="club-timeline.html">Club timeline</a>
+            <a href="pingolf-targets.html" aria-current="page">Pingolf Targets</a>
+            <a href="on-the-floor.html">Time on Tilt</a>
+        </nav>
+        <p class="club-lead">Practice on today’s lineup or copy an objective into Match&nbsp;Play.</p>
         <div class="games-lineup-views pingolf-views" role="group" aria-label="Pingolf views">
             <button id="pingolf-targets-view" type="button" aria-pressed="true" aria-controls="pingolf-browse">Targets</button>
             <button id="pingolf-course-view" type="button" aria-pressed="false" aria-controls="pingolf-course">Select a course</button>

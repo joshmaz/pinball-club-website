@@ -115,7 +115,7 @@
     color: black;
   }
   body:has(#pingolf-course:not([hidden]) #pingolf-card:not([hidden])) :is(
-    #page-top, footer, .club-skip, .games-page-heading, .pingolf-views, .pingolf-card-actions, .pingolf-card-alternates
+    #page-top, footer, .club-skip, .games-page-heading, .games-lineup-views, .pingolf-card-actions, .pingolf-card-alternates
   ) {
     display: none !important;
   }
