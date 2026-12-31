@@ -310,17 +310,22 @@ destination within 23 hours. In staging, choose **Operations → Messaging → I
 in the sample generator, then find the sample in **Club Inbox → Unassigned**.
 Forwarding the sample records a simulated result.
 
-For staging verification, apply the alias migration and use the staging
-versions of the two existing Edge Functions. Set `EMAIL_FORWARD_WEBMASTER_USER_ID`
-to the Auth user ID of the Webmaster's club admin account in that project.
-That account needs a verified external email for the failure alerts.
-Set `EMAIL_FORWARD_FROM` to a verified club address in the test Resend account.
-Use receiving read access through `RESEND_INBOUND_API_KEY` and sending access
-through `RESEND_API_KEY`. The existing staging inbound sample path records
-fixture outcomes without contacting Resend. Staging simulates alias changes. For bounce tracking,
-subscribe the same signed endpoint to `email.bounced` in the isolated provider
-setup and verify acceptance and bounce reporting with synthetic mail. Use an
-isolated provider integration check for attachment and Reply-To rendering.
+### Verifying Club Inbox
+
+Staging simulates alias changes and manual forwarding. The signed inbound
+webhook still receives shared messages and the scheduled worker classifies
+them. Keep the receiving credentials and webhook signing secret configured.
+Manual forwarding from Unassigned still uses `EMAIL_FORWARD_FROM`,
+`RESEND_INBOUND_API_KEY` and `RESEND_API_KEY`. The retired automatic worker's
+Webmaster failure recipient and bounce handler are no longer required.
+
+### Production migration history
+
+The production migration ledger records `email_forwarding_aliases` as
+`20261205231441` and `rescue_unassigned_mail` as `20261205231455`.
+These correspond to repository migrations `20261205155951` and
+`20261205223934`. The later `retire_alias_worker` migration retains
+historical delivery records and manual forwarding.
 
 ## Secrets checklist
 
