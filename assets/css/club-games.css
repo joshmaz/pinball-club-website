@@ -14,14 +14,32 @@
   font: inherit;
   cursor: pointer;
 }
-.games-lineup-views a { display: inline-flex; align-items: center; text-decoration: none; }
+.games-lineup-views a { margin: 0; display: inline-flex; align-items: center; text-decoration: none; }
 .games-lineup-views a:hover { text-decoration: underline; }
+@media (max-width: 42rem) {
+  .games-timeline-date-input-row label { flex-basis: 100%; }
+  .games-timeline-date-input-row input { flex: 1; min-width: 0; }
+  nav.games-lineup-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .games-lineup-views a { justify-content: center; text-align: center; padding-inline: .25rem; font-size: .9rem; }
+}
+.games-lineup-views a[aria-current="page"],
 .games-lineup-views button[aria-pressed="true"] {
   background: var(--club-soft);
   border-color: var(--club-teal);
   color: var(--club-teal);
   font-weight: 700;
 }
+.games-intro { margin-bottom: 1rem; }
+.games-intro h2 {
+  margin: 0;
+  font-size: clamp(1.85rem, 3vw, 2.4rem);
+  font-weight: 900;
+  line-height: .98;
+  letter-spacing: -.075em;
+}
+.games-intro em { display: inline-block; color: var(--games-accent, var(--club-teal)); transform: rotate(-5deg); }
+.games-intro p { max-width: 78ch; margin: .5rem 0 0; font-size: 1rem; }
+
 .club-games .games-timeline-controls { background: var(--club-surface); padding: .75rem 1rem 1rem; border-color: var(--club-line); border-radius: var(--club-radius); margin-bottom: 1rem; }
 .games-timeline-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
 .club-games .games-timeline-label { color: var(--club-teal); margin: 0; }
