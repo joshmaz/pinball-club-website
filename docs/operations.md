@@ -176,3 +176,9 @@ provides the site's 30-day job history independently of platform log retention.
 Apply the reviewed logging migration before deploying the updated pinballmap-ingest
 Edge Function. Netlify Deploy Previews use the configured staging backend and
 deploy the frontend only.
+
+### Historical delivery failures
+
+In Operations → Messaging → Outbound, use Acknowledge to clear a reviewed failure from Website Health. The failed message remains in Outbound history. If it is retried and fails again, it appears as a new warning.
+
+Outbound reports website-generated notifications. Use Cloudflare Email Routing’s Activity Log for alias forwarding outcomes. Pinside’s club profile is link-only in Public Presence.
