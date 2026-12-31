@@ -1071,9 +1071,6 @@ details[open] > summary > .dues-month::before { content: "▾"; }
 }
 
 .operations-forwarding {
-  border: 1px solid var(--club-line);
-  border-radius: .75rem;
-  padding: 1rem;
   margin-block: 1rem;
   max-width: 40rem;
 }
