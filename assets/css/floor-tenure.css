@@ -7,18 +7,8 @@
   font: 1rem/1.45 system-ui, sans-serif;
   margin: 0;
 }
-.floor-main :is(.floor-intro, .floor-panel) { max-width: 61rem; margin-inline: auto; }
+.floor-main :is(.games-intro, .floor-panel) { max-width: 61rem; margin-inline: auto; }
 .floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1.25rem; flex-wrap: wrap; }
-
-.floor-intro h2 {
-  margin: 0;
-  font-size: clamp(1.85rem, 3vw, 2.4rem);
-  font-weight: 900;
-  line-height: .98;
-  letter-spacing: -.075em;
-}
-.floor-intro em { display: inline-block; color: var(--floor-accent); transform: rotate(-5deg); }
-.floor-lead { margin: .5rem 0 0; font-size: 1rem; }
 
 .floor-panel {
   --chart-inset: clamp(.85rem, 3vw, 1.55rem);
