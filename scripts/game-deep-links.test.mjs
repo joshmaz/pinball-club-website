@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const gamesSource = read('assets/js/games.js').replace(/loadGames\(\);\s*$/, '');
 
-function library(search, records) {
+function library(search, records, timeline = false) {
   const nodes = new Map();
   const make = id => {
     const listeners = {};
@@ -23,16 +23,11 @@ function library(search, records) {
     'games-timeline', 'games-timeline-range', 'games-timeline-date', 'games-timeline-change',
     'games-lineup-title', 'games-date-form', 'games-date-submit']) make(id);
   nodes.get('games-date-form').querySelector = () => nodes.get('games-date-submit');
-  const viewButtons = ['now', 'timeline'].map(view => {
-    const button = make(view);
-    button.dataset.gamesView = view;
-    return button;
-  });
   const opened = [], rendered = [];
   const context = vm.createContext({ console, URLSearchParams,
-    document: { getElementById: id => nodes.get(id) || null, querySelector: () => null,
+    document: { getElementById: id => nodes.get(id) || null, querySelector: selector => timeline && selector === '#games-main[data-timeline]',
       createElement: () => make('note'),
-      querySelectorAll: selector => selector === '[data-games-view]' ? viewButtons : [] },
+      querySelectorAll: () => [] },
     window: { location: { search } } });
   vm.runInContext(gamesSource, context);
   context.fetchGamesCatalogPayload = async () => ({ games: records });
@@ -65,7 +60,6 @@ test('historical deep link enables full history and opens once', async () => {
   assert.equal(app.nodes.get('games-show-all').checked, true);
   assert.equal(app.nodes.get('games-date-input').disabled, true);
   assert.equal(app.nodes.get('games-timeline').hidden, false);
-  assert.equal(app.nodes.get('timeline')['aria-pressed'], 'true');
   assert.ok(app.rendered[0].includes('past'));
   assert.equal(app.rendered.length, 2, 'permission refresh rerenders without reopening the dialog');
 });
@@ -88,26 +82,19 @@ test('ordinary library visit keeps current lineup and shows no link error', asyn
   assert.deepEqual(app.rendered[0], ['current']);
 });
 
-test('timeline keeps its applied date when switching to today or all games and back', async () => {
-  const app = library('', [current, historical]);
+test('timeline starts today and retains its date across all games toggles', async () => {
+  const app = library('', [current, historical], true);
   const get = id => app.nodes.get(id);
   await app.context.loadGames();
-  assert.equal(get('games-timeline').hidden, true);
+  assert.equal(get('games-timeline').hidden, false);
+  assert.equal(get('games-date-input').value, app.context.todayIsoDate());
+  assert.deepEqual(app.rendered[0], ['current']);
 
-  get('timeline').dispatch('click');
   get('games-date-input').value = '2018-06-01';
   get('games-date-form').dispatch('submit');
   assert.deepEqual(app.rendered.at(-1), ['past']);
   assert.equal(get('games-lineup-title').textContent, 'Lineup on Jun 1, 2018');
   assert.equal(get('games-timeline-range')['aria-valuetext'], 'Jun 1, 2018');
-
-  get('games-date-input').value = '2018-07-01';
-  get('now').dispatch('click');
-  assert.equal(get('games-timeline').hidden, true);
-  assert.deepEqual(app.rendered.at(-1), ['current']);
-  get('timeline').dispatch('click');
-  assert.equal(get('games-date-input').value, '2018-06-01');
-  assert.deepEqual(app.rendered.at(-1), ['past']);
 
   get('games-show-all').checked = true;
   get('games-show-all').dispatch('change');
@@ -194,4 +181,26 @@ test('carousel links the active image and caption, excludes neighbors and suppre
   track.listeners.pointerup({ clientX: 50, clientY: 0 });
   track.listeners.click({ target: active, preventDefault() { prevented = true; } });
   assert.equal(prevented, false);
+});
+
+test('legacy full catalog links still show every machine', async () => {
+  const app = library('?view=all', [current, historical]);
+  await app.context.loadGames();
+  assert.deepEqual(app.rendered[0], ['current', 'past']);
+  assert.equal(app.nodes.get('games-timeline').hidden, false);
+  assert.equal(app.nodes.get('games-show-all').checked, true);
+});
+
+test('library pages share ordered links, one current page and one analytics loader', () => {
+  const pages = ['games.html', 'club-timeline.html', 'pingolf-targets.html', 'on-the-floor.html'];
+  for (const page of pages) {
+    const html = read(page);
+    assert.match(html, /<h1[^>]*>Our games<\/h1>/);
+    const nav = html.match(/<nav class="games-lineup-views"[^>]*>([\s\S]*?)<\/nav>/)[1];
+    const links = [...nav.matchAll(/<a href="([^"]+)"([^>]*)>/g)];
+    assert.deepEqual(links.map(link => link[1]), pages);
+    assert.deepEqual(links.filter(link => link[2].includes('aria-current="page"')).map(link => link[1]), [page]);
+    assert.equal(html.match(/umami-analytics\.js/g)?.length, 1);
+    assert.equal(html.includes('data-timeline'), page === 'club-timeline.html');
+  }
 });
