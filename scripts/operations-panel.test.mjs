@@ -5,7 +5,8 @@ import vm from 'node:vm';
 const source=await readFile(new URL('../assets/js/member-operations-panel.js',import.meta.url),'utf8');
 const inboxSource=await readFile(new URL('../assets/js/member-inbox-panel.js',import.meta.url),'utf8');
 function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='preview', systemLog=[], messaging={}) {
- function el(tag='div') {return {tag,children:[],dataset:{},attrs:{},listeners:{},textContent:'',
+ function el(tag='div') {return {tag,children:[],dataset:{},attrs:{},listeners:{},textContent:'',style:{},isConnected:true,
+ querySelector(selector){return this.querySelectorAll(selector)[0];},
  appendChild(n){this.children.push(n);},replaceChildren(){this.children=[];},setAttribute(k,v){this.attrs[k]=v;},
  addEventListener(k,v){this.listeners[k]=v;},reportValidity(){return true;},checkValidity(){return true;},focus(){this.focused=true;},
  querySelectorAll(selector){return this.children.flatMap(c=>[...(selector.split(',').map(s=>s.trim()).includes(c.tag)?[c]:[]),...c.querySelectorAll(selector)]);}};}
@@ -30,6 +31,7 @@ function fixture(pinballmap=null, jobs=[], notificationHealth=null, mode='previe
  },functions:{invoke:async(name,{body})=>{
  calls.push({name,body});
  if(name==='email-template-tester') return {data:body.action==='configuration'?messaging.config:{ok:true}};
+ if(body.action==='cloudflare_forwarding') return {data:messaging.forwarding || {enabled:null,days:null}};
  if(body.action==='inbound_list') return {data:messaging.inbound || {rows:[],attention:0}};
  return {data:name==='pinballmap-ingest'?{ok:true}:{providers:messaging.providers||[],dispatcher:{configured:true,mode}}};
  }}}};
@@ -536,4 +538,31 @@ test('Website Health appears only for admins on Overview and reflects Operations
  assert.match(checks[0].email.issues,/Delivery delayed.*2 failed messages/);
  await f.click('Jobs');
  assert.equal(checks.length,1);
+});
+
+
+test('Forwarding card shows an alert, daily bars and both time ranges', async () => {
+ const days = Array.from({length:30}, (_,i) => ({
+   date:new Date(Date.UTC(2026,11,i+2)).toISOString().slice(0,10),
+   forwarded:i===29?8:0, failed:i===29?1:0, rejected:0, dropped:i===29?1:0
+ }));
+ const f = fixture(null,[],null,'preview',[],{
+   search:'?section=messaging', forwarding:{enabled:true, days, checkedAt:'2026-12-31T18:00:00Z'}
+ });
+ f.panel.init(['club_admin']);
+ await f.panel.load();
+ await new Promise(resolve=>setImmediate(resolve));
+ const card = f.nodes.get('operations-content').querySelectorAll('section')
+   .find(section=>section.className==='operations-forwarding');
+ const text=node=>[node.textContent,...node.children.flatMap(text)].join(' ');
+ assert.match(text(card),/Enabled.*Needs review.*8 forwarded \/ 1 failed \/ 0 rejected \/ 1 dropped/);
+ const chart=()=>card.querySelectorAll('div').find(node=>node.className==='operations-forwarding-chart');
+ assert.equal(chart().children.length,7);
+ assert.equal(chart().children.at(-1).children.length,3);
+ assert.match(card.querySelector('a').href,/dash\.cloudflare\.com/);
+ const range=card.querySelector('select');
+ range.value='30';
+ range.listeners.change();
+ assert.equal(chart().children.length,30);
+ assert.match(text(card),/Daily counts/);
 });
