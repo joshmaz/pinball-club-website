@@ -7,30 +7,18 @@
   font: 1rem/1.45 system-ui, sans-serif;
   margin: 0;
 }
-.floor-main :is(.floor-hero, .floor-panel) { max-width: 61rem; margin-inline: auto; }
+.floor-main :is(.floor-intro, .floor-panel) { max-width: 61rem; margin-inline: auto; }
 .floor-heading { display: flex; justify-content: space-between; align-items: center; gap: .8rem 1.25rem; flex-wrap: wrap; }
 
-.floor-hero {
-  display: grid;
-  align-content: center;
-  gap: .75rem;
-  min-height: 14rem;
-  padding: clamp(1.25rem, 5vw, 3.5rem);
-  border-radius: 1rem;
-  border-bottom: .28rem solid #f38d55;
-  color: #fff6e5;
-  background: linear-gradient(90deg, #122531 24%, #122531eb 46%, #12253118 100%),
-    #122531 url("../images/home-club-pinball.webp") right 45% / cover no-repeat;
-}
-.floor-hero h2 {
+.floor-intro h2 {
   margin: 0;
-  font-size: clamp(2.75rem, 8.1vw, 6.25rem);
+  font-size: clamp(1.85rem, 3vw, 2.4rem);
   font-weight: 900;
   line-height: .98;
   letter-spacing: -.075em;
 }
-.floor-hero em { display: inline-block; color: #ffaf77; transform: rotate(-5deg); }
-.floor-lead { max-width: 27rem; margin: 0; color: #f0e8dc; font-size: clamp(.9rem, 2vw, 1.05rem); }
+.floor-intro em { display: inline-block; color: var(--floor-accent); transform: rotate(-5deg); }
+.floor-lead { margin: .5rem 0 0; font-size: 1rem; }
 
 .floor-panel {
   --chart-inset: clamp(.85rem, 3vw, 1.55rem);
@@ -75,7 +63,6 @@
 .floor-duration { color: var(--club-ink); font: 700 .77rem var(--club-display); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
-  .floor-hero { min-height: 11rem; background-image: linear-gradient(90deg, #122531 5%, #122531de 56%, #12253178 100%), url("../images/home-club-pinball.webp"); }
   .floor-heading { align-items: start; }
   .floor-controls { width: 100%; }
   .floor-view { width: 100%; box-sizing: border-box; }
