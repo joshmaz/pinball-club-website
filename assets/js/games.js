@@ -1610,7 +1610,6 @@ function gameCardForId(id) {
 async function loadGames() {
   const container = document.getElementById("games-list");
   const transitionBanner = document.getElementById("games-transition-banner");
-  const viewButtons = Array.from(document.querySelectorAll("[data-games-view]"));
   const lineupTitle = document.getElementById("games-lineup-title");
   const timelineControls = document.getElementById("games-timeline");
   const timelineRange = document.getElementById("games-timeline-range");
@@ -1637,12 +1636,13 @@ async function loadGames() {
     const linkedGame = linkedId ? sorted.find(game => String(game.id) === linkedId) : null;
     const showHistoryOnLoad = new URLSearchParams(window.location.search).get("view") === "all"
       || (linkedGame && !isGameActiveOnDate(linkedGame, todayIso));
-    let view = showHistoryOnLoad ? "timeline" : "now";
+    // Old catalog and retired-machine links still open history on games.html.
+    const historical = Boolean(document.querySelector("#games-main[data-timeline]") || showHistoryOnLoad);
     let selectedDate = todayIso;
     let currentLineup = [];
 
     function renderLineup() {
-      const emptyMessage = view === "now"
+      const emptyMessage = !historical
         ? "Open the Club timeline to explore past lineups."
         : "Choose another date or browse all games we’ve hosted.";
       renderGamesList(currentLineup, emptyMessage);
@@ -1668,7 +1668,6 @@ async function loadGames() {
     }
 
     function renderSnapshot(compare = false) {
-      const historical = view === "timeline";
       const showAll = historical && showAllCheckbox.checked;
       const date = historical ? selectedDate : todayIso;
       const dateLabel = formatDateLabel(date);
@@ -1682,9 +1681,6 @@ async function loadGames() {
         if (added || removed) change = `+${added} / −${removed} from previous date`;
       }
 
-      viewButtons.forEach(button => {
-        button.setAttribute("aria-pressed", String(button.dataset.gamesView === view));
-      });
       timelineControls.hidden = !historical;
       timelineControls.classList.toggle("games-timeline-controls--disabled", showAll);
       timelineRange.disabled = showAll;
@@ -1725,12 +1721,6 @@ async function loadGames() {
 
     showAllCheckbox.checked = Boolean(showHistoryOnLoad);
     showAllCheckbox.addEventListener("change", () => renderSnapshot());
-    viewButtons.forEach(button => button.addEventListener("click", () => {
-      if (button.dataset.gamesView === view) return;
-      view = button.dataset.gamesView;
-      dateInput.value = selectedDate;
-      renderSnapshot();
-    }));
     renderSnapshot();
 
     if (linkedGame) {

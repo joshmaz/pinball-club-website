@@ -6,8 +6,8 @@ Official site for the Southern New Hampshire Pinball Club, including public page
 
 - Public club pages (`index.html`, `events.html`, `games.html`, `about.html`, etc.), including the searchable Pingolf Targets library and printable nine-machine practice scorecard (`pingolf-targets.html`).
 - Home page "Right now" messaging (new venue lease update + Discord as the club's day-to-day chat)
-- Games page history explorer with:
-  - timeline slider (`Now` -> `Origins`)
+- Our games links the current lineup (`games.html`), Club timeline (`club-timeline.html`), Pingolf Targets (`pingolf-targets.html`) and Time on Tilt (`on-the-floor.html`). The timeline opens on today’s lineup and includes:
+  - timeline slider from today to earlier lineups
   - date jump input for custom snapshots
   - show-all mode for full historical lineup
   - between-locations messaging when no current lineup exists

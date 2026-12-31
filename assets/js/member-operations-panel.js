@@ -934,6 +934,7 @@
     var sectionTitles = { 'ai-usage': 'AI Usage' };
     el('h3', sectionTitles[current] || current.charAt(0).toUpperCase() + current.slice(1), content);
     if (current === 'overview') {
+      var healthArea = el('div', null, content);
       var cards = el('div', null, content); cards.className = 'operations-cards';
       if (featureFlags) featureFlags.renderHealth(cards, function () { void selectSection('feature-flags'); });
       var paypalCard = el('section', null, cards);
@@ -988,6 +989,20 @@
         }
       } else {
         el('p', 'Notification queue health unavailable', messagingCard);
+      }
+      if (allowed && window.SNHWebsiteHealth && websiteEnvironment()) {
+        var mailWarnings = (queueIssues || []).slice();
+        if (failed) mailWarnings.push(failed + (failed === 1 ? ' failed message' : ' failed messages'));
+        void window.SNHWebsiteHealth.render(healthArea, {
+          environment: websiteEnvironment().toLowerCase(),
+          jobs: { total: snapshot.jobs.length, issues: jobIssues.length },
+          email: {
+            issues: mailWarnings.join(' · '),
+            clear: notificationHealth?.backlog_status === 'clear' && !!notificationHealth.last_successful_run_at,
+            detail: pending + ' queued · Last dispatcher success ' + date(notificationHealth?.last_successful_run_at)
+          },
+          navigate: function (target) { void selectSection(target, target === 'messaging' ? '' : undefined); }
+        });
       }
       if (failed) button(failed + (failed === 1 ? ' failed message' : ' failed messages'), messagingCard, function () {
         selectSection('messaging', 'failed');
