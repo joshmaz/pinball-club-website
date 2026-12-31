@@ -92,6 +92,14 @@ test('Edge publisher skips idle work and acknowledges a changed revision only af
   assert.deepEqual(await publishQueuedChanges('events', worker),
     { outcome: 'published', queued: 1, exported: 0, version: 'new-version' });
   assert.deepEqual(calls, ['write', 'ack']);
+  calls.length = 0;
+  const unchanged = await publishQueuedChanges('events', {
+    ...worker,
+    exportRecords: async () => [data.eventFromRow(eventRow)],
+    writePublished: async () => assert.fail('unchanged data must not create a publication receipt'),
+  });
+  assert.equal(unchanged.outcome, 'unchanged');
+  assert.deepEqual(calls, ['ack']);
   await assert.rejects(publishQueuedChanges('events', {
     ...worker,
     writePublished: async () => { throw new Error('S3 rejected write'); },

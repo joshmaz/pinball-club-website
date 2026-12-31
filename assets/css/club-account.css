@@ -133,6 +133,12 @@
 .operations-email-template-samples[hidden], #member-panel-operations .operations-email-template-samples button[hidden] { display: none; }
 .operations-email-template-send { margin-top: 1rem; overflow-wrap: anywhere; }
 .operations-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+#publishing-receipts > summary { font-weight: 700; color: var(--club-teal); cursor: pointer; }
+.publication-receipts { overflow-wrap: anywhere; }
+.publication-receipts h5 { font-size: 1rem; margin: 1.25rem 0 .5rem; }
+.publication-receipts details { padding: .75rem 0; border-top: 1px solid var(--club-line); }
+.publication-receipts summary { cursor: pointer; line-height: 1.5; }
+.publication-receipts details[open] summary { font-weight: 600; }
 .operations-cards section, .operations-provider { border: 1px solid var(--club-line); border-radius: .5rem; padding: 1rem; margin-bottom: 1rem; }
 .operations-system-activity { grid-column: 1 / -1; min-width: 0; }
 .operations-table-wrap { overflow-x: auto; margin: 1rem 0; }
