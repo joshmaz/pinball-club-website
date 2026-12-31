@@ -57,6 +57,7 @@
       if (!snapshot) await load();
       else if (messagingView === 'inbound') await loadInbound(false);
       else if (messagingView === 'templates') await loadTemplates();
+      else if (messagingView === 'forwarding') render();
       else await loadMessages(false);
     }
     else if (!snapshot || (current === 'overview' && !systemLog)) await load();
@@ -640,13 +641,15 @@
             warning = 'Drops and rejections rose in the last 7 days.';
           }
         }
-        el('strong', status, content);
+        var controls = el('div', null, content);
+        controls.className = 'operations-forwarding-controls';
+        el('strong', status, controls);
         if (warning) {
           var alert = el('p', 'Needs review. ' + warning, content);
           alert.setAttribute('role', 'alert');
         }
         if (!days) { el('p', 'Routing statistics unavailable.', content); return; }
-        var rangeLabel = el('label', 'Show ', content);
+        var rangeLabel = el('label', 'Show ', controls);
         var range = el('select', null, rangeLabel);
         [7, 30].forEach(function (n) { el('option', 'Last ' + n + ' days', range).value = String(n); });
         range.value = String(forwardingRange);
@@ -1270,7 +1273,7 @@
       renderMessagingTabs();
       if (messagingView === 'inbound') { renderInbound(); setBusy(); return; }
       if (messagingView === 'templates') { renderTemplates(); setBusy(); return; }
-      renderCloudflareForwarding(content);
+      if (messagingView === 'forwarding') { renderCloudflareForwarding(content); setBusy(); return; }
       renderNotificationQueueDetails(content);
       var label = el('label', 'Status ', content), select = el('select', null, label);
       ['', 'pending','sending','sent','failed','canceled'].forEach(function (s) { var option = el('option', s || 'All statuses', select); option.value = s; });
@@ -1420,7 +1423,7 @@
     views.className = 'operations-messaging-views';
     views.setAttribute('role', 'group');
     views.setAttribute('aria-label', 'Messaging views');
-    Object.entries({ outbound: 'Outbound', inbound: 'Inbound', templates: 'Templates' }).forEach(function ([view, label]) {
+    Object.entries({ outbound: 'Outbound', inbound: 'Inbound', templates: 'Templates', forwarding: 'Cloudflare Forwarding' }).forEach(function ([view, label]) {
       var tab = button(label, views, function () {
         if (busy) return;
         messagingView = view;
@@ -1595,7 +1598,7 @@
     try { configuration = await edge('configuration'); } catch { configuration=null; }
     if (current === 'messaging' && messagingView === 'inbound') await fetchInbound(false);
     else if (current === 'messaging' && messagingView === 'templates') await loadTemplateTesterConfiguration();
-    else if (current === 'messaging') await fetchMessages(false);
+    else if (current === 'messaging' && messagingView === 'outbound') await fetchMessages(false);
     render();
   }
   async function load() {
@@ -1657,7 +1660,7 @@
         systemLogExpanded = true;
       }
       var view = params.get('mail');
-      if (view === 'inbound' || view === 'templates') messagingView = view;
+      if (['inbound', 'templates', 'forwarding'].includes(view)) messagingView = view;
     }
     initialized=true; content=document.getElementById('operations-content'); status=document.getElementById('operations-status');
     tabs=document.getElementById('operations-sections');

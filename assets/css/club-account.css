@@ -1071,11 +1071,14 @@ details[open] > summary > .dues-month::before { content: "▾"; }
 }
 
 .operations-forwarding {
-  border: 1px solid var(--club-line);
-  border-radius: .75rem;
-  padding: 1rem;
   margin-block: 1rem;
   max-width: 40rem;
+}
+.operations-forwarding-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1rem;
 }
 .operations-forwarding-chart {
   display: flex;
